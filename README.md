@@ -63,9 +63,8 @@ Open http://localhost:8787 in two browser tabs and join the same world code to p
 Everything (game files + world server) is one Cloudflare Worker, so it's a single deploy.
 
 1. In the Cloudflare dashboard go to **Workers & Pages → Create → Import a repository** and pick `sdenis13/island`.
-2. Use these settings:
-   - Build command: `npm run build`
-   - Deploy command: `npx wrangler deploy`
+2. Use deploy command `npx wrangler deploy`. The build command can stay empty: `wrangler.jsonc` tells wrangler to build
+   the game (`npm run build`) before every deploy.
 3. Deploy. You get an address like `https://island.<your-subdomain>.workers.dev`.
 
 From then on, every push to the main branch redeploys automatically.

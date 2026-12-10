@@ -3,6 +3,8 @@
   // Must match the Worker's name in Cloudflare (it defaults to the repo name).
   "name": "island",
   "main": "relay/worker.js",
+  // Build the game (into ./dist) before every deploy / dev run, so deploying works even without a separate build step.
+  "build": { "command": "npm run build" },
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
