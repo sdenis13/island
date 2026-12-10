@@ -13,6 +13,8 @@ const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle']; // m
 const PIECE_MATS = ['wood', 'drift', 'dark'];
 const MAX_PIECES = 30000;
 const PIECE_BATCH = 400;
+const REGROW_MS = 45 * 60 * 1000;   // must match src/vegetation.js
+const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil'];
 
 export default {
   async fetch(request, env) {
@@ -36,6 +38,9 @@ export class World extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS chunks (key TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS cut (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
+    this.lastSave = new Map(); // ws -> time of last player save
     this.chunks = null; // chunkKey -> Map("x,y,z" -> v), loaded on first use
     this.pieces = null; // id -> piece record, loaded on first use
     this.rate = new Map(); // ws -> {t, n}
@@ -91,8 +96,15 @@ export class World extends DurableObject {
     }
     const id = crypto.randomUUID().slice(0, 8);
     server.serializeAttachment({ id, name, joined: Date.now() });
+    // This player's saved position and inventory (players are recognised by name within a world).
+    let saved = null;
+    for (const row of this.sql.exec('SELECT data FROM players WHERE name = ?', name.toLowerCase())) saved = JSON.parse(row.data);
+    // Trees and rocks that were cut recently (older ones have grown back).
+    this.sql.exec('DELETE FROM cut WHERE at < ?', Date.now() - REGROW_MS);
+    const cut = [];
+    for (const row of this.sql.exec('SELECT id, at FROM cut')) cut.push([row.id, row.at]);
     server.send(JSON.stringify({
-      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(),
+      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut,
       peers: existing.map((ws) => { const a = this.info(ws); return { id: a.id, name: a.name }; }),
     }));
     // Send the saved terrain edits in batches, then a marker so the client knows the world is complete.
@@ -126,6 +138,8 @@ export class World extends DurableObject {
     try { msg = JSON.parse(message); } catch { return; }
     if (msg.t === 'edit') { this.edit(ws, me, msg); return; }
     if (msg.t === 'build') { this.build(ws, me, msg); return; }
+    if (msg.t === 'save') { this.savePlayer(ws, me, msg); return; }
+    if (msg.t === 'gather') { this.gather(ws, me, msg); return; }
     const to = msg.to;
     delete msg.to;
     msg.from = me.id;
@@ -199,11 +213,36 @@ export class World extends DurableObject {
     for (const p of this.peers()) p.send(out);
   }
 
+  // Save a player's position and inventory (at most every 2 s per player).
+  savePlayer(ws, me, msg) {
+    const now = Date.now();
+    if (now - (this.lastSave.get(ws) || 0) < 2000) return;
+    const fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+    if (!fin(msg.p, 3) || typeof msg.y !== 'number' || !Number.isFinite(msg.y) || !msg.inv || typeof msg.inv !== 'object') return;
+    if (Math.abs(msg.p[0]) > WORLD_HALF || Math.abs(msg.p[2]) > WORLD_HALF || msg.p[1] < Y_MIN || msg.p[1] > Y_MAX + 60) return;
+    const inv = {};
+    for (const k of RESOURCES) { const v = msg.inv[k]; inv[k] = Number.isInteger(v) && v >= 0 && v <= 100000 ? v : 0; }
+    this.lastSave.set(ws, now);
+    const rec = { p: msg.p.map((x) => +x.toFixed(2)), y: +msg.y.toFixed(3), inv, t: now };
+    this.sql.exec('INSERT INTO players (name, data) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data', me.name.toLowerCase(), JSON.stringify(rec));
+  }
+
+  // A tree, rock or driftwood log was gathered: remember when, and tell everyone.
+  gather(ws, me, msg) {
+    if (!this.rateOk(ws)) return;
+    if (typeof msg.id !== 'string' || !/^-?\d{1,3},-?\d{1,3},\d{1,4}$/.test(msg.id)) return;
+    const now = Date.now();
+    for (const row of this.sql.exec('SELECT at FROM cut WHERE id = ?', msg.id)) if (now - row.at < REGROW_MS) return; // already gone
+    this.sql.exec('INSERT INTO cut (id, at) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at', msg.id, now);
+    const out = JSON.stringify({ t: 'gather', id: msg.id, at: now, from: me.id });
+    for (const p of this.peers()) p.send(out);
+  }
+
   async webSocketClose(ws) { this.left(ws); }
   async webSocketError(ws) { this.left(ws); }
   left(ws) {
     const me = this.info(ws);
-    this.rate.delete(ws);
+    this.rate.delete(ws); this.lastSave.delete(ws);
     if (!me || me.gone) return;
     ws.serializeAttachment({ ...me, gone: true });
     const hostId = this.hostId(ws);

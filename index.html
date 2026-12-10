@@ -32,8 +32,10 @@
         <summary>How to play</summary>
         <div class="help">
           <p>WASD move · Mouse look · Shift sprint · Space jump / swim up · C dive · M map · Esc menu</p>
-          <p><b>1</b> Shovel: <b>left click</b> dig out a 1 m cube of ground, <b>right click</b> place soil back.</p>
-          <p><b>2–7</b> Build: plank, beam, pole, floor, wall, triangle. Pieces snap at ends, middles, corners and along edges.
+          <p><b>1</b> Shovel: <b>left click</b> dig out a 1 m cube of ground (gives soil, deep down stone), <b>right click</b> place soil back.</p>
+          <p><b>2</b> Axe: chop palms (palm wood) and jungle trees (hardwood), break rocks (stone), pick up driftwood on beaches. Trees grow back after 45 minutes.</p>
+          <p><b>3–8</b> Build: plank, beam, pole, floor, wall, triangle. Building costs wood (you get it back when you remove a piece).
+            Pieces need support: overhangs need poles or walls under them, or they fall down. Pieces snap at ends, middles, corners and along edges.
             <b>Wheel</b> turn, <b>Q/E</b> tilt, <b>Z/X</b> twist, <b>Shift+Wheel</b> length, <b>G</b> joint point, <b>T</b> angle step, <b>V</b> wood type.
             <b>Right click</b> removes a piece, <b>middle click</b> copies one.</p>
           <p>Swim or wade between the islands. Everything you dig is saved for everyone in your world.</p>
@@ -58,7 +60,7 @@
         <span id="copy-note" class="muted"></span>
       </div>
       <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · M map<br>
-        1 Shovel (left dig, right soil) · 2–7 build pieces (left build, right remove, middle copy)<br>
+        1 Shovel (left dig, right soil) · 2 Axe (chop, break, pick up) · 3–8 build pieces (left build, right remove, middle copy)<br>
         Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</p>
       <div class="row">
         <button class="btn-settings">Settings</button>
@@ -101,9 +103,10 @@
     <div id="build-why" class="hidden"></div>
     <div id="build-info" class="hidden"></div>
     <div id="build-keys" class="hidden">Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</div>
+    <div id="inventory"></div>
     <div id="hotbar">
-      <div class="slot active"><b>1</b>Shovel</div><div class="slot"><b>2</b>Plank</div><div class="slot"><b>3</b>Beam</div>
-      <div class="slot"><b>4</b>Pole</div><div class="slot"><b>5</b>Floor</div><div class="slot"><b>6</b>Wall</div><div class="slot"><b>7</b>Triangle</div>
+      <div class="slot active"><b>1</b>Shovel</div><div class="slot"><b>2</b>Axe</div><div class="slot"><b>3</b>Plank</div><div class="slot"><b>4</b>Beam</div>
+      <div class="slot"><b>5</b>Pole</div><div class="slot"><b>6</b>Floor</div><div class="slot"><b>7</b>Wall</div><div class="slot"><b>8</b>Triangle</div>
     </div>
     <div id="map" class="hidden">
       <canvas id="map-canvas" width="640" height="640"></canvas>

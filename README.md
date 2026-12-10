@@ -4,7 +4,8 @@ A co-op browser game for up to 6 friends: an archipelago of low-poly islands you
 Every world is saved online, so friends can drop in any time with a link. No downloads.
 
 Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, digging, day/night, swimming, shared and saved
-worlds) and **milestone 2** (building with snapping pieces).
+worlds), **milestone 2** (building with snapping pieces), and from later milestones: gathering with an axe, building costs,
+structural support with collapses, and saved player positions and inventories.
 
 ## How to play
 
@@ -12,8 +13,9 @@ worlds) and **milestone 2** (building with snapping pieces).
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Tools | 1 shovel, 2 plank, 3 beam, 4 pole, 5 floor, 6 wall, 7 triangle |
-| Shovel | Left click digs out the 1 m cube under the white outline, right click puts soil back |
+| Tools | 1 shovel, 2 axe, 3 plank, 4 beam, 5 pole, 6 floor, 7 wall, 8 triangle |
+| Shovel | Left click digs out the 1 m cube under the white outline (gives soil, or stone deep down), right click puts soil back |
+| Axe | Chop palms (palm wood) and jungle trees (hardwood), break rocks (stone), pick up driftwood on beaches |
 | Build | Left click builds the green ghost, right click removes the piece outlined in red, middle click copies a piece |
 | Rotate | Mouse wheel turns, Q/E tilts, Z/X twists, T changes the angle step (15° → 5° → 45° → 90°), R resets |
 | Shape | Shift + mouse wheel cuts the length (0.5–4 m in 0.25 m steps), G picks which point of the piece joins, V changes the wood |
@@ -27,6 +29,14 @@ worlds) and **milestone 2** (building with snapping pieces).
 - **Building:** pieces snap together at their ends, middles, corners and anywhere along their edges (in 0.25 m steps), at any
   angle. A yellow dot shows the joint. With nothing to snap to, a piece rests on the ground or on the surface you aim at.
   You can walk on what you build, and walls block you. Building is shared live and saved, like digging.
+- **Resources:** palm wood, hardwood (mostly on Jungle Island), driftwood (washed up on beaches), stone and soil, shown top left.
+  You start with 12 driftwood. Each wood colour costs its own wood; removing a piece gives the wood back. Cut trees grow back
+  after 45 minutes.
+- **Support:** every piece needs a path down to the ground. Upright pieces (poles, walls) carry weight well; horizontal ones
+  (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
+  the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
+  Removing a support, or digging the ground away under a building, makes whatever loses support fall down.
+- **Saving:** your position and inventory are saved in each world under your name, so you come back where you left off.
 - A full day lasts 20 minutes (about 14 min of daylight, 6 min of night) and is the same for everyone in a world.
 
 **Settings** (menu or Esc): graphics quality (Low / Medium / High), mouse sensitivity, field of view, volume, invert Y.
@@ -82,11 +92,12 @@ Start the game with `npm run preview`, install Playwright (`npm i -D playwright 
 ```bash
 node tests/multi.mjs     # two players share digging and building live; a later player gets the saved world
 node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
+node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 
-Debug URL options: `?debug` (no pointer lock needed, F to fly, N to skip time), `&autostart=offline` or `&autostart=CODE`,
+Debug URL options: `?debug` (no pointer lock needed, F to fly, N to skip time), `&creative` (unlimited resources), `&autostart=offline` or `&autostart=CODE`,
 `&time=0.0–1.0` (fixed time of day: 0 sunrise, 0.35 noon, 0.7 sunset), `&pos=x,z,yaw` (spawn point).
 
 ## Project layout

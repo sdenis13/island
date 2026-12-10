@@ -4,7 +4,7 @@ const { chromium } = await import(process.env.PW || 'playwright');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('ERR', e.message));
-await page.goto('http://localhost:8787/?debug&noloop&autostart=offline&time=0.32&pos=-205,150,0');
+await page.goto('http://localhost:8787/?debug&noloop&autostart=offline&creative&time=0.32&pos=-205,150,0');
 await page.waitForFunction(() => window.__game && window.__game.running, null, { timeout: 90000 });
 await page.evaluate(() => window.__step(5)); await page.waitForTimeout(2500); await page.evaluate(() => window.__step(5));
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
@@ -25,7 +25,7 @@ const r = (a) => a.map((x) => +x.toFixed(2));
 await page.evaluate(() => {
   const g = window.__game, p = g.player.pos;
   const x = Math.round(p.x) - 1, z = Math.round(p.z) - 5;
-  T.key('Digit5'); g.tool.yaw = 0; g.tool.anchor.floor = 0; // corner anchor, no rotation
+  T.key('Digit6'); g.tool.yaw = 0; g.tool.anchor.floor = 0; // corner anchor, no rotation
   T.look(x, g.gen.height(x, z), z); T.click();
 });
 const f1 = await page.evaluate(() => T.last());
@@ -41,7 +41,7 @@ ok(f2 && f2.id !== f1.id && Math.abs(f2.p[1] - f1.p[1]) < 0.01 && Math.abs(f2.p[
 
 // 3) a wall standing on the first floor's front edge (bottom-middle anchor onto the edge's middle)
 const w1 = await page.evaluate((f1) => {
-  const g = window.__game; T.key('Digit6'); g.tool.yaw = 0; g.tool.anchor.wall = 0;
+  const g = window.__game; T.key('Digit7'); g.tool.yaw = 0; g.tool.anchor.wall = 0;
   const [x, y, z] = f1.p; T.look(x + 1, y, z); T.click();
 }, f1).then(() => page.evaluate(() => T.last()));
 ok(w1 && w1.t === 'wall' && Math.abs(w1.p[1] - f1.p[1]) < 0.01 && Math.abs(w1.p[0] - f1.p[0]) < 0.01 && Math.abs(w1.p[2] - f1.p[2]) < 0.01,
@@ -49,7 +49,7 @@ ok(w1 && w1.t === 'wall' && Math.abs(w1.p[1] - f1.p[1]) < 0.01 && Math.abs(w1.p[
 
 // 4) a 3 m plank hinged from the top of the wall, tilted up 30 degrees
 const pl = await page.evaluate((w1) => {
-  const g = window.__game; T.key('Digit2'); g.tool.yaw = 90; g.tool.tilt = 30; g.tool.anchor.plank = 0; g.tool.len.plank = 3;
+  const g = window.__game; T.key('Digit3'); g.tool.yaw = 90; g.tool.tilt = 30; g.tool.anchor.plank = 0; g.tool.len.plank = 3;
   const [x, y, z] = w1.p; T.look(x + 2, y + 2, z); T.click();
 }, w1).then(() => page.evaluate(() => T.last()));
 ok(pl && pl.t === 'plank' && Math.abs(pl.p[1] - (w1.p[1] + 2)) < 0.01 && Math.abs(pl.p[0] - (w1.p[0] + 2)) < 0.01, `plank joined to the wall's top corner at 30° ${pl && JSON.stringify(r(pl.p))}`);
@@ -73,13 +73,13 @@ const before = await page.evaluate(() => T.count());
 await page.evaluate((pl) => {
   const g = window.__game, pc = g.build.pieces.get(pl.id);
   const mid = pc.p.clone().add(new pc.p.constructor(1.5, 0, 0).applyQuaternion(pc.q)); // middle of the 3 m plank
-  T.key('Digit2'); g.player.fly = true; g.player.pos.set(mid.x + 3, mid.y - 1.2, mid.z); window.__step(1);
+  T.key('Digit3'); g.player.fly = true; g.player.pos.set(mid.x + 3, mid.y - 1.2, mid.z); window.__step(1);
   T.look(mid.x, mid.y, mid.z); T.click(2);
 }, pl);
 const after = await page.evaluate(() => T.count());
 ok(after === before - 1, `right click removed the plank (${before} -> ${after})`);
 const copied = await page.evaluate((w1) => { const g = window.__game; T.look(w1.p[0] + 1, w1.p[1] + 1, w1.p[2]); T.click(1); return { type: g.tool.type, slot: g.slot }; }, w1);
-ok(copied.type === 'wall' && copied.slot === 5, `middle click copied the wall (${JSON.stringify(copied)})`);
+ok(copied.type === 'wall' && copied.slot === 6, `middle click copied the wall (${JSON.stringify(copied)})`);
 
 // screenshot of a small hut: more walls + roof triangles
 await page.evaluate((f1) => {

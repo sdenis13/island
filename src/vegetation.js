@@ -110,6 +110,17 @@ function rockGeometry(rand) {
   return g;
 }
 
+function driftwoodGeometry(rand) {
+  const parts = [];
+  const log = new THREE.CylinderGeometry(0.13, 0.16, 1.7, 6, 1).rotateZ(Math.PI / 2).translate(0, 0.13, 0);
+  parts.push(vcol(strip2(log), (c, x) => lin(c, 0.72 - Math.abs(x) * 0.05, 0.68 - Math.abs(x) * 0.05, 0.6)));
+  const br = new THREE.CylinderGeometry(0.04, 0.06, 0.6, 5).rotateZ(-0.9).translate(0.35, 0.3, 0.05);
+  parts.push(vcol(strip2(br), (c) => lin(c, 0.66, 0.62, 0.55)));
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+function strip2(g) { for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return g.toNonIndexed(); }
+
 function grassGeometry(rand) {
   const parts = [];
   for (let i = 0; i < 6; i++) {
@@ -137,13 +148,16 @@ function grassGeometry(rand) {
   return out;
 }
 
-export function createVegetation(scene, gen, terrain, q) {
+// now(): shared world clock in ms (for regrowth of cut trees).
+export const REGROW_MS = 45 * 60 * 1000;
+export function createVegetation(scene, gen, terrain, q, now = () => Date.now()) {
   const rand = mulberry32(gen.seed ^ 0x51ed);
   const kinds = {
     palm: { geo: palmGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.004, start: 2, freq: 1.1 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.35 },
     jungle: { geo: jungleTreeGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.45 },
     bush: { geo: bushGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.03, start: 0.3, freq: 1.5 }), max: Math.round(1200 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
     rock: { geo: rockGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(900 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
+    drift: { geo: driftwoodGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
     grass: { geo: grassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.25, start: 0, freq: 2 }), max: Math.round(9000 * q.grass), dist: q.grassDist, shadow: false },
   };
   const SHADOW_DIST = 60; // only nearby plants cast shadows (the sun's shadow map covers about +-55 m)
@@ -191,6 +205,11 @@ export function createVegetation(scene, gen, terrain, q) {
         }
         if (kind) items.push({ kind, x, z, y, s: kind === 'rock' ? 0.5 + r() * 1.3 : s, rot });
       }
+      // driftwood washed up on the beaches
+      for (let i = 0; i < 6; i++) {
+        const x = x0 + r() * CELL, z = z0 + r() * CELL, y = gen.height(x, z), roll = r(), rot = r() * Math.PI * 2;
+        if (y > 0.5 && y < 2.2 && roll < (type === 'sandbar' ? 0.6 : 0.35)) items.push({ kind: 'drift', x, z, y: y + 0.02, s: 0.8 + roll * 0.6, rot });
+      }
       // grass on grassy ground
       if (type !== 'sandbar') {
         const g = type === 'rocky' ? 60 : 220;
@@ -201,6 +220,7 @@ export function createVegetation(scene, gen, terrain, q) {
         }
       }
     }
+    items.forEach((it, i) => { it.id = `${key},${i}`; });
     cells.set(key, items);
     return items;
   }
@@ -208,9 +228,14 @@ export function createVegetation(scene, gen, terrain, q) {
   const m = new THREE.Matrix4(), qu = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
   let lastX = Infinity, lastZ = Infinity, lastVer = -1;
   const colliders = [];
+  const nearItems = [];            // things you can chop or pick up, near the player
+  const cut = new Map();           // item id -> time it was cut (ms, world clock)
+  let cutVersion = 0, lastCutVer = -1, lastRegrowCheck = 0;
+  const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
+  const GATHER = { palm: true, jungle: true, rock: true, drift: true };
   function rebuild(px, pz) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.count = 0; if (k.near) k.near.count = 0; }
-    colliders.length = 0;
+    colliders.length = 0; nearItems.length = 0;
     const R = Math.max(...Object.values(kinds).map((k) => k.dist));
     for (let cx = Math.floor((px - R) / CELL); cx <= Math.floor((px + R) / CELL); cx++) {
       for (let cz = Math.floor((pz - R) / CELL); cz <= Math.floor((pz + R) / CELL); cz++) {
@@ -222,6 +247,8 @@ export function createVegetation(scene, gen, terrain, q) {
           const d = Math.hypot(it.x - px, it.z - pz);
           if (d > k.dist) continue;
           if (terrain.editCols.size && terrain.editCols.has(`${Math.round(it.x)},${Math.round(it.z)}`)) continue;
+          if (cut.size && isCut(it.id)) continue;
+          if (GATHER[it.kind] && d < 40) nearItems.push(it);
           qu.setFromAxisAngle(up, it.rot);
           m.compose(p.set(it.x, it.y - (it.kind === 'grass' ? 0.03 : 0.15), it.z), qu, sc.setScalar(it.s));
           const target = k.near && d < SHADOW_DIST && k.near.count < k.near.instanceMatrix.count ? k.near : k.mesh;
@@ -233,11 +260,41 @@ export function createVegetation(scene, gen, terrain, q) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.instanceMatrix.needsUpdate = true; if (k.near) k.near.instanceMatrix.needsUpdate = true; }
   }
 
+  // Ray against nearby gatherable things: trunks as upright cylinders, rocks and logs as spheres.
+  const _o = new THREE.Vector3();
+  function pick(origin, dir, far) {
+    let best = null;
+    for (const it of nearItems) {
+      let t = null;
+      if (it.kind === 'palm' || it.kind === 'jungle') {
+        const r = kinds[it.kind].r * it.s + 0.15;
+        const ox = origin.x - it.x, oz = origin.z - it.z, a = dir.x * dir.x + dir.z * dir.z, b = 2 * (ox * dir.x + oz * dir.z), c = ox * ox + oz * oz - r * r;
+        const disc = b * b - 4 * a * c;
+        if (a > 1e-6 && disc >= 0) {
+          const t0 = (-b - Math.sqrt(disc)) / (2 * a), y = origin.y + dir.y * t0;
+          if (t0 > 0 && y > it.y - 0.3 && y < it.y + 4 * it.s) t = t0;
+        }
+      } else {
+        const r = it.kind === 'rock' ? 0.9 * it.s : 0.85 * it.s;
+        _o.set(it.x, it.y + (it.kind === 'rock' ? 0.35 * it.s : 0.15), it.z).sub(origin);
+        const tc = _o.dot(dir), d2 = _o.lengthSq() - tc * tc;
+        if (tc > 0 && d2 < r * r) t = tc - Math.sqrt(r * r - d2);
+      }
+      if (t !== null && t < far && (!best || t < best.distance)) best = { item: it, distance: t };
+    }
+    return best;
+  }
+
   return {
-    colliders,
+    colliders, nearItems, pick, cut,
+    kinds,
+    setCut(id, at) { cut.set(id, at); cutVersion++; },
+    find(id) { const [cx, cz] = id.split(',').map(Number); return cellItems(cx, cz).find((it) => it.id === id); },
     update(px, pz) {
-      if (Math.hypot(px - lastX, pz - lastZ) > 12 || terrain.editVersion !== lastVer) {
-        lastX = px; lastZ = pz; lastVer = terrain.editVersion;
+      const t = performance.now();
+      if (t - lastRegrowCheck > 30000) { lastRegrowCheck = t; if (cut.size) cutVersion++; } // let regrown trees come back
+      if (Math.hypot(px - lastX, pz - lastZ) > 12 || terrain.editVersion !== lastVer || cutVersion !== lastCutVer) {
+        lastX = px; lastZ = pz; lastVer = terrain.editVersion; lastCutVer = cutVersion;
         rebuild(px, pz);
       }
     },

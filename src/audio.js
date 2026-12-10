@@ -126,6 +126,25 @@ export class Audio3D {
         this.tone(o, t, 0.15, { type: 'sawtooth', f0: 220, f1: 90, peak: 0.15 });
         break;
       }
+      case 'chop': {
+        const o = this.out(pos, 5, 0.9);
+        this.tone(o, t, 0.12, { type: 'triangle', f0: 260, f1: 140, peak: 0.6, a: 0.002 });
+        this.noise(o, t, 0.12, { type: 'bandpass', f0: 1500, f1: 500, q: 1.5, peak: 0.7, a: 0.002 });
+        break;
+      }
+      case 'treefall': {
+        const o = this.out(pos, 8, 0.9);
+        this.noise(o, t, 1.2, { type: 'bandpass', f0: 900, f1: 200, q: 0.7, peak: 0.5, a: 0.3 });
+        this.noise(o, t + 1.5, 0.7, { f0: 500, f1: 60, peak: 0.9, a: 0.01 });
+        this.tone(o, t + 1.5, 0.5, { f0: 70, f1: 35, peak: 0.6, a: 0.01 });
+        break;
+      }
+      case 'collapse': {
+        const o = this.out(pos, 8, 0.9);
+        this.noise(o, t, 0.4, { type: 'bandpass', f0: 2000, f1: 300, q: 1, peak: 0.8, a: 0.003 });
+        this.noise(o, t + 0.5, 0.5, { f0: 600, f1: 80, peak: 0.8, a: 0.01 });
+        break;
+      }
       case 'land': { const o = this.out(null, 1, 0.3); this.noise(o, t, 0.2, { f0: 400, f1: 60, peak: 0.9 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }

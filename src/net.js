@@ -30,6 +30,8 @@ export class Net {
           case 'welcome':
             this.id = msg.id; this.hostId = msg.hostId;
             if (msg.now) this.clockOffset = msg.now - Date.now();
+            this.saved = msg.saved || null;
+            this.cut = msg.cut || [];
             this.peers.clear();
             for (const p of msg.peers) this.peers.set(p.id, p.name);
             this.peers.set(this.id, name);
@@ -41,6 +43,7 @@ export class Net {
           case 'pieces': for (const pc of msg.list) this.emit('build', { op: 'add', pc }, true); return;
           case 'build': this.emit('build', msg, false, msg.from); return;
           case 'notice': this.emit('notice', msg.text); return;
+          case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
           case 'join': this.peers.set(msg.id, msg.name); this.emit('join', msg.id, msg.name); return;
           case 'leave': {
             const pname = this.peers.get(msg.id);
@@ -87,6 +90,11 @@ export class Net {
       return;
     }
     this.ws.send(JSON.stringify({ t: 'build', ...op }));
+  }
+  // A tree / rock / log was gathered. Offline it happens straight away.
+  sendGather(id) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('gather', id, this.now(), this.id)); return; }
+    this.ws.send(JSON.stringify({ t: 'gather', id }));
   }
   close() { this.closedByUs = true; this.ws?.close(); this.ws = null; }
 }

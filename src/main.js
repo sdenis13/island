@@ -59,6 +59,15 @@ async function enter(code, offline) {
     return;
   }
   game.onDisconnect = () => { input.enabled = false; document.exitPointerLock?.(); show('disconnected', true); };
+  if (!offline) {
+    game.applySaved(net.saved);
+    for (const [id, at] of net.cut) game.veg.setCut(id, at);
+    game.afterSync();
+    // save position and inventory when leaving the page
+    const bye = () => game?.saveNow(true);
+    addEventListener('pagehide', bye);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') bye(); });
+  }
   $('loading-text').textContent = 'Washing ashore…';
   await game.waitForWorld((f) => { $('loading-fill').style.width = `${Math.round(f * 100)}%`; });
   show('loading', false);

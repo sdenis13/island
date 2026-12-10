@@ -25,10 +25,16 @@ export class Hud {
   setClock(text) { if (this.clockEl.textContent !== text) this.clockEl.textContent = text; }
   setPlace(text) { if (this.placeEl.textContent !== text) this.placeEl.textContent = text; }
   setTargetHint(text) { if (this.targetEl.textContent !== text) this.targetEl.textContent = text; }
-  setSlot(i) {
+  setSlot(i, building = i > 1) {
     this.slots.forEach((el, k) => el.classList.toggle('active', k === i));
-    const b = i > 0;
+    const b = building;
     this.buildEl.classList.toggle('hidden', !b); this.whyEl.classList.toggle('hidden', !b); this.keysEl.classList.toggle('hidden', !b);
+  }
+  setInventory(inv, names) {
+    const key = JSON.stringify(inv);
+    if (key === this.invKey) return;
+    this.invKey = key;
+    $('inventory').innerHTML = Object.keys(names).map((k) => `<div class="res res-${k}"><span>${names[k]}</span><b>${inv[k] > 9000 ? '∞' : inv[k]}</b></div>`).join('');
   }
   setBuildInfo(text, why) {
     if (this.buildEl.textContent !== text) this.buildEl.textContent = text;

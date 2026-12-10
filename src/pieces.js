@@ -10,10 +10,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const LEN_MIN = 0.5, LEN_MAX = 4, LEN_STEP = 0.25;
+// Each wood comes from a different resource (res) and holds a different amount of weight (lower loss = stronger).
 export const MATERIALS = {
-  wood: { name: 'Palm wood', color: [0.66, 0.46, 0.28] },
-  drift: { name: 'Driftwood', color: [0.7, 0.66, 0.58] },
-  dark: { name: 'Hardwood', color: [0.38, 0.25, 0.16] },
+  wood: { name: 'Palm wood', color: [0.66, 0.46, 0.28], res: 'palm', loss: 1 },
+  drift: { name: 'Driftwood', color: [0.7, 0.66, 0.58], res: 'drift', loss: 1.15 },
+  dark: { name: 'Hardwood', color: [0.38, 0.25, 0.16], res: 'hard', loss: 0.75 },
 };
 export const MATERIAL_KEYS = Object.keys(MATERIALS);
 
@@ -28,11 +29,15 @@ function rectFeatures(c) {
     points.push(a.clone().add(b).multiplyScalar(0.5));
     lines.push([a, b]);
   }
+  // The centre point and centre lines are "interior": a plank or floor snapped to them sits on top of the panel
+  // instead of inside it (walls and poles still stand in the middle of a floor).
   const center = c[0].clone().add(c[2]).multiplyScalar(0.5);
+  center.interior = true;
   points.push(center);
-  // centre lines (for a wall across the middle of a floor, etc.)
-  lines.push([c[0].clone().add(c[1]).multiplyScalar(0.5), c[3].clone().add(c[2]).multiplyScalar(0.5)]);
-  lines.push([c[0].clone().add(c[3]).multiplyScalar(0.5), c[1].clone().add(c[2]).multiplyScalar(0.5)]);
+  const l1 = [c[0].clone().add(c[1]).multiplyScalar(0.5), c[3].clone().add(c[2]).multiplyScalar(0.5)];
+  const l2 = [c[0].clone().add(c[3]).multiplyScalar(0.5), c[1].clone().add(c[2]).multiplyScalar(0.5)];
+  l1.interior = l2.interior = true;
+  lines.push(l1, l2);
   return { points, lines };
 }
 
@@ -86,6 +91,20 @@ export const PIECES = {
   },
 };
 export const PIECE_KEYS = Object.keys(PIECES);
+
+// Wood needed per metre of length.
+const COST_PER_M = { plank: 0.5, beam: 1, pole: 0.5, floor: 2, wall: 2, triangle: 1 };
+export const pieceCost = (t, l) => Math.max(1, Math.ceil(l * COST_PER_M[t] - 1e-6));
+// How much support a piece loses (0..1). Upright pieces (poles, walls) carry weight well; horizontal spans don't.
+// q: world rotation. Beams are the strongest horizontal piece, planks the weakest.
+const _ax = new THREE.Vector3();
+export function supportLoss(t, m, q) {
+  _ax.set(t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 0 : 1, t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 1 : 0, 0).applyQuaternion(q);
+  let upright = Math.abs(_ax.y);                       // length axis (or wall height) pointing up
+  if (t === 'floor') upright = Math.sqrt(Math.max(0, 1 - _ax.y * _ax.y)); // a floor's local Y is its normal
+  const k = t === 'beam' ? 0.75 : t === 'plank' ? 1.1 : 1;
+  return (0.3 - 0.22 * upright) * k * (MATERIALS[m]?.loss ?? 1);
+}
 
 // Is a local point inside the piece's solid shape (with an optional margin)?
 export function insideLocal(type, l, p, margin = 0) {

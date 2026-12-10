@@ -1,6 +1,6 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix } from './pieces.js';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, supportLoss } from './pieces.js';
 import { patchDetail } from './shaders.js';
 import { hashString } from './noise.js';
 
@@ -21,10 +21,12 @@ export class BuildWorld {
     for (const t of PIECE_KEYS) this.geos[t] = pieceGeometry(t);
     this.material = patchDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     this.version = 0;
+    this.terrain = null; // set by the game; used to find pieces that rest on the ground
   }
 
   // ----- adding / removing -----
-  add(rec) {
+  // defer: skip the support update (used while loading a saved world; call recomputeAll() afterwards).
+  add(rec, defer = false) {
     if (this.pieces.has(rec.id) || !PIECES[rec.t]) return null;
     const pc = {
       id: rec.id, t: rec.t, m: MATERIALS[rec.m] ? rec.m : 'wood', l: rec.l, a: rec.a || [],
@@ -48,19 +50,143 @@ export class BuildWorld {
         if (!this.grid.has(k)) this.grid.set(k, new Set());
         this.grid.get(k).add(pc.id); pc.cells.push(k);
       }
+    this.setObb(pc);
+    pc.adj = new Set(); pc.support = -Infinity;
+    for (const id of this.near(min.x - 0.2, min.z - 0.2, max.x + 0.2, max.z + 0.2)) {
+      const o = this.pieces.get(id);
+      if (o && this.touching(pc, o)) { pc.adj.add(o.id); o.adj.add(pc.id); }
+    }
+    pc.grounded = this.isGrounded(pc);
     this.pieces.set(pc.id, pc);
     this.batchAdd(pc);
     this.version++;
+    if (!defer) this.recompute([pc]);
     return pc;
   }
+  // Returns the removed piece; pc.affected lists the pieces whose support was recalculated.
   remove(id) {
     const pc = this.pieces.get(id);
     if (!pc) return null;
     for (const k of pc.cells) { const s = this.grid.get(k); s?.delete(id); if (s && !s.size) this.grid.delete(k); }
     this.batchRemove(pc);
     this.pieces.delete(id);
+    const nbs = [];
+    for (const nid of pc.adj) { const o = this.pieces.get(nid); if (o) { o.adj.delete(id); nbs.push(o); } }
+    pc.affected = this.recompute(nbs);
     this.version++;
     return pc;
+  }
+
+  // ----- structural support -----
+  // Oriented box of a piece: centre, half sizes and world axes.
+  setObb(pc) {
+    const b = pc.box;
+    pc.center = b.min.clone().add(b.max).multiplyScalar(0.5).applyMatrix4(pc.world);
+    pc.half = [(b.max.x - b.min.x) / 2, (b.max.y - b.min.y) / 2, (b.max.z - b.min.z) / 2];
+    pc.axes = [new THREE.Vector3(1, 0, 0).applyQuaternion(pc.q), new THREE.Vector3(0, 1, 0).applyQuaternion(pc.q), new THREE.Vector3(0, 0, 1).applyQuaternion(pc.q)];
+    pc.loss = supportLoss(pc.t, pc.m, pc.q);
+  }
+  // Do two pieces touch (oriented boxes overlap within a few cm)? Separating-axis test.
+  touching(a, b, margin = 0.05) {
+    if (a.min.x > b.max.x + margin || b.min.x > a.max.x + margin || a.min.y > b.max.y + margin || b.min.y > a.max.y + margin || a.min.z > b.max.z + margin || b.min.z > a.max.z + margin) return false;
+    const d = new THREE.Vector3().subVectors(b.center, a.center), L = new THREE.Vector3();
+    const test = (ax) => {
+      const len = ax.length();
+      if (len < 1e-6) return true;
+      L.copy(ax).divideScalar(len);
+      let ra = 0, rb = 0;
+      for (let i = 0; i < 3; i++) { ra += a.half[i] * Math.abs(a.axes[i].dot(L)); rb += b.half[i] * Math.abs(b.axes[i].dot(L)); }
+      return Math.abs(d.dot(L)) <= ra + rb + margin;
+    };
+    for (let i = 0; i < 3; i++) { if (!test(a.axes[i]) || !test(b.axes[i])) return false; }
+    const c = new THREE.Vector3();
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (!test(c.crossVectors(a.axes[i], b.axes[j]))) return false;
+    return true;
+  }
+  // Does the piece rest on (or in) the ground? Corners and face centres within 12 cm of the terrain count.
+  isGrounded(pc) {
+    const t = this.terrain;
+    if (!t) return true;
+    const b = pc.box, p = new THREE.Vector3();
+    const xs = [b.min.x, (b.min.x + b.max.x) / 2, b.max.x], ys = [b.min.y, (b.min.y + b.max.y) / 2, b.max.y], zs = [b.min.z, (b.min.z + b.max.z) / 2, b.max.z];
+    for (const x of xs) for (const y of ys) for (const z of zs) {
+      if (PIECES[pc.t].tri && x / pc.l + y / 2 > 1.001) continue;
+      p.set(x, y, z).applyMatrix4(pc.world);
+      if (t.density(p.x, p.y, p.z) > -0.12) return true;
+    }
+    return false;
+  }
+  // Recalculate support for the connected structures containing `seeds`. Support is 1 on the ground and drops
+  // by each piece's loss along the strongest path; at 0 or below a piece can't hold up. Returns the pieces visited.
+  recompute(seeds) {
+    const comp = [], seen = new Set();
+    const stack = seeds.filter((s) => this.pieces.has(s.id)).map((s) => s.id);
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const pc = this.pieces.get(id);
+      comp.push(pc);
+      for (const n of pc.adj) if (!seen.has(n)) stack.push(n);
+    }
+    // best-first (Dijkstra-style, maximising support)
+    const heap = [];
+    const push = (pc) => { heap.push(pc); let i = heap.length - 1; while (i > 0) { const pi = (i - 1) >> 1; if (heap[pi].support >= heap[i].support) break; [heap[pi], heap[i]] = [heap[i], heap[pi]]; i = pi; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l].support > heap[m].support) m = l; if (r < heap.length && heap[r].support > heap[m].support) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    for (const pc of comp) { pc.support = pc.grounded ? 1 : -Infinity; if (pc.grounded) push(pc); }
+    const done = new Set();
+    while (heap.length) {
+      const pc = pop();
+      if (done.has(pc.id)) continue;
+      done.add(pc.id);
+      for (const nid of pc.adj) {
+        const o = this.pieces.get(nid);
+        if (!o || done.has(nid)) continue;
+        const s = pc.support - o.loss;
+        if (s > o.support + 1e-9) { o.support = s; push(o); }
+      }
+    }
+    return comp;
+  }
+  recomputeAll() {
+    const seen = new Set();
+    for (const pc of this.pieces.values()) {
+      if (seen.has(pc.id)) continue;
+      for (const c of this.recompute([pc])) seen.add(c.id);
+    }
+  }
+  // Re-check ground contact for pieces near changed terrain samples; returns the pieces recalculated.
+  regroundNear(samples) {
+    const changed = [];
+    for (let i = 0; i < samples.length; i += 4) {
+      const x = samples[i], y = samples[i + 1], z = samples[i + 2];
+      for (const id of this.near(x - 1.5, z - 1.5, x + 1.5, z + 1.5)) {
+        const pc = this.pieces.get(id);
+        if (pc.min.y > y + 1.5 || pc.max.y < y - 1.5) continue;
+        const g = this.isGrounded(pc);
+        if (g !== pc.grounded) { pc.grounded = g; changed.push(pc); }
+      }
+    }
+    return changed.length ? this.recompute(changed) : [];
+  }
+  // Support a new piece would get at this spot.
+  previewSupport(t, m, l, pos, q) {
+    const pc = { t, m, l, p: pos, q, box: PIECES[t].box(l) };
+    pc.world = new THREE.Matrix4().compose(pos, q, _one);
+    const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    for (let i = 0; i < 8; i++) {
+      _v.set(i & 1 ? pc.box.max.x : pc.box.min.x, i & 2 ? pc.box.max.y : pc.box.min.y, i & 4 ? pc.box.max.z : pc.box.min.z).applyMatrix4(pc.world);
+      min.min(_v); max.max(_v);
+    }
+    pc.min = min; pc.max = max;
+    this.setObb(pc);
+    if (this.isGrounded(pc)) return 1;
+    let best = -Infinity;
+    for (const id of this.near(min.x - 0.2, min.z - 0.2, max.x + 0.2, max.z + 0.2)) {
+      const o = this.pieces.get(id);
+      if (o.support > best && this.touching(pc, o)) best = o.support;
+    }
+    return best - pc.loss;
   }
 
   batch(t, m) {
@@ -129,7 +255,10 @@ export class BuildWorld {
   features(pc) {
     if (!pc.feat) {
       const f = PIECES[pc.t].features(pc.l);
-      pc.feat = { points: f.points.map((p) => p.clone().applyMatrix4(pc.world)), lines: f.lines.map(([a, b]) => [a.clone().applyMatrix4(pc.world), b.clone().applyMatrix4(pc.world)]) };
+      pc.feat = {
+        points: f.points.map((p) => { const w = p.clone().applyMatrix4(pc.world); w.interior = !!p.interior; return w; }),
+        lines: f.lines.map((ln) => { const w = [ln[0].clone().applyMatrix4(pc.world), ln[1].clone().applyMatrix4(pc.world)]; w.interior = !!ln.interior; return w; }),
+      };
     }
     return pc.feat;
   }
@@ -222,6 +351,7 @@ export class BuildTool {
     this.active = false;
     this.ghosts = {};
     this.okMat = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.38, depthWrite: false });
+    this.weakMat = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.4, depthWrite: false });
     this.badMat = new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.38, depthWrite: false });
     for (const t of PIECE_KEYS) {
       const g = new THREE.Mesh(world.geos[t], this.okMat);
@@ -277,7 +407,7 @@ export class BuildTool {
   }
 
   // Work out where the piece would go for the current aim. Returns the plan (also kept in this.plan).
-  aim(origin, dir, terrain, bodyCheck) {
+  aim(origin, dir, terrain, bodyCheck, inv) {
     const w = this.world, t = this.type, l = this.len[t], def = PIECES[t];
     const hitP = w.raycast(origin, dir, REACH);
     const hitT = terrain.raycast(origin, dir, REACH);
@@ -290,20 +420,29 @@ export class BuildTool {
       const pc = w.pieces.get(id), f = w.features(pc);
       for (const p of f.points) {
         const r = pointRay(p, origin, dir, far);
-        if (r.d < SNAP_POINT && (!best || r.d < best.score)) best = { score: r.d, pos: p.clone(), piece: pc, kind: 'point' };
+        if (r.d < SNAP_POINT && (!best || r.d < best.score)) best = { score: r.d, pos: p.clone(), piece: pc, kind: 'point', interior: p.interior };
       }
-      for (const [a, b] of f.lines) {
+      for (const ln of f.lines) {
+        const [a, b] = ln;
         const r = segRay(a, b, origin, dir, far);
         const score = r.d + 0.1; // points win over lines
         if (r.d < SNAP_LINE && (!best || score < best.score)) {
           const along = Math.round((r.s * r.len) / 0.25) * 0.25, s = r.len > 0 ? Math.min(1, along / r.len) : 0;
-          best = { score, pos: a.clone().lerp(b, s), piece: pc, kind: 'line' };
+          best = { score, pos: a.clone().lerp(b, s), piece: pc, kind: 'line', interior: ln.interior };
         }
       }
     }
     const q = this.orientation();
     let target, attach, snapped = false, floating = false;
-    if (best) { target = best.pos; attach = [best.piece.id]; snapped = true; }
+    if (best) {
+      target = best.pos; attach = [best.piece.id]; snapped = true;
+      // Snapped to the middle of the panel we're aiming at: lie on its surface, not inside it.
+      if (best.interior && def.rest > 0 && hit === hitP && hitP.piece === best.piece) {
+        const nl = hitP.normalLocal, ax = Math.abs(nl.x) > 0.5 ? 'x' : Math.abs(nl.y) > 0.5 ? 'y' : 'z';
+        const b = best.piece.box;
+        target.addScaledVector(hitP.normal, (b.max[ax] - b.min[ax]) / 2 + def.rest);
+      }
+    }
     else if (hit) {
       const n = hit.piece ? hit.normal : new THREE.Vector3(0, 1, 0);
       target = hit.point.clone().addScaledVector(n, def.rest);
@@ -313,12 +452,16 @@ export class BuildTool {
     const anchors = def.anchors(l), anc = anchors[this.anchor[t] % anchors.length];
     const pos = target.clone().sub(anc.p.clone().applyQuaternion(q));
     // validity
+    const cost = pieceCost(t, l), res = MATERIALS[this.material].res, have = inv ? (inv[res] || 0) : Infinity;
+    const support = floating ? -1 : w.previewSupport(t, this.material, l, pos, q);
     let why = '';
     if (floating) why = 'Needs something to attach to';
     else if (target.distanceTo(origin) > REACH + 0.5) why = 'Too far';
     else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
     else if (this.duplicate(t, l, pos, q)) why = 'Already built';
-    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, hitPiece: hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP.piece : null };
+    else if (support <= 0) why = 'Not enough support: add a pole or wall underneath';
+    else if (have < cost) why = `Needs ${cost} ${MATERIALS[this.material].name.toLowerCase()} (you have ${have}). V changes the wood.`;
+    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, cost, res, support, hitPiece: hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP.piece : null };
     return this.plan;
   }
   overlapsBody(t, l, pos, q, body) {
@@ -350,7 +493,7 @@ export class BuildTool {
     if (!p) return;
     const g = this.ghosts[p.t];
     pieceMatrix(p.t, p.l, p.pos, p.q, g.matrix);
-    g.material = p.valid ? this.okMat : this.badMat;
+    g.material = !p.valid ? this.badMat : p.support < 0.3 ? this.weakMat : this.okMat;
     g.visible = true;
     if (p.snapped) { this.marker.position.copy(p.target); this.marker.visible = true; }
   }
@@ -367,6 +510,7 @@ export class BuildTool {
   }
   describe() {
     const t = this.type, f = (x) => `${+(+x).toFixed(1)}°`;
-    return `${PIECES[t].name} ${this.len[t].toFixed(2)} m · ${MATERIALS[this.material].name} · turn ${f(this.yaw)} tilt ${f(this.tilt)} twist ${f(this.twist)} · step ${this.step}° · joins at: ${this.plan?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}`;
+    const p = this.plan, sup = p && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
+    return `${PIECES[t].name} ${this.len[t].toFixed(2)} m · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)} tilt ${f(this.tilt)} twist ${f(this.twist)} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${sup}`;
   }
 }

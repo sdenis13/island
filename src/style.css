@@ -63,3 +63,10 @@ summary { cursor: pointer; }
 #build-info { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #fff3d6; white-space: nowrap; }
 #build-why { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #ff9d8a; white-space: nowrap; }
 #build-keys { position: absolute; bottom: 98px; left: 50%; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,0.6); white-space: nowrap; }
+
+#inventory { position: absolute; top: 14px; left: 16px; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+#inventory .res { display: flex; justify-content: space-between; gap: 18px; min-width: 150px; padding: 3px 10px; background: rgba(8,30,38,0.5); border-radius: 6px; border-left: 4px solid #999; }
+#inventory .res b { color: #fff3d6; }
+#inventory .res-palm { border-color: #b07a45; } #inventory .res-hard { border-color: #5e3d24; } #inventory .res-drift { border-color: #c9c2b2; }
+#inventory .res-stone { border-color: #8a8d90; } #inventory .res-soil { border-color: #7a5532; }
+#hotbar .slot { min-width: 64px; }
