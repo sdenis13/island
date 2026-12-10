@@ -9,6 +9,10 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle']; // must match src/pieces.js
+const PIECE_MATS = ['wood', 'drift', 'dark'];
+const MAX_PIECES = 30000;
+const PIECE_BATCH = 400;
 
 export default {
   async fetch(request, env) {
@@ -31,11 +35,17 @@ export class World extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS chunks (key TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.chunks = null; // chunkKey -> Map("x,y,z" -> v), loaded on first use
+    this.pieces = null; // id -> piece record, loaded on first use
     this.rate = new Map(); // ws -> {t, n}
   }
 
   load() {
+    if (!this.pieces) {
+      this.pieces = new Map();
+      for (const row of this.sql.exec('SELECT id, data FROM pieces')) this.pieces.set(row.id, JSON.parse(row.data));
+    }
     if (this.chunks) return;
     this.chunks = new Map();
     for (const row of this.sql.exec('SELECT key, data FROM chunks')) {
@@ -96,6 +106,12 @@ export class World extends DurableObject {
       }
     }
     if (batch.length) server.send(JSON.stringify({ t: 'edits', e: batch }));
+    let pcs = [];
+    for (const pc of this.pieces.values()) {
+      pcs.push(pc);
+      if (pcs.length >= PIECE_BATCH) { server.send(JSON.stringify({ t: 'pieces', list: pcs })); pcs = []; }
+    }
+    if (pcs.length) server.send(JSON.stringify({ t: 'pieces', list: pcs }));
     server.send(JSON.stringify({ t: 'synced' }));
     const joinMsg = JSON.stringify({ t: 'join', id, name });
     for (const ws of existing) ws.send(joinMsg);
@@ -109,6 +125,7 @@ export class World extends DurableObject {
     let msg;
     try { msg = JSON.parse(message); } catch { return; }
     if (msg.t === 'edit') { this.edit(ws, me, msg); return; }
+    if (msg.t === 'build') { this.build(ws, me, msg); return; }
     const to = msg.to;
     delete msg.to;
     msg.from = me.id;
@@ -125,10 +142,7 @@ export class World extends DurableObject {
   edit(ws, me, msg) {
     const e = msg.e;
     if (!Array.isArray(e) || e.length % 4 !== 0 || e.length === 0 || e.length > MAX_EDITS_PER_MSG * 4) return;
-    const now = Date.now(), r = this.rate.get(ws) || { t: now, n: 0 };
-    if (now - r.t > 1000) { r.t = now; r.n = 0; }
-    if (++r.n > 25) return; // max 25 edit messages per second per player
-    this.rate.set(ws, r);
+    if (!this.rateOk(ws)) return;
     for (let i = 0; i < e.length; i += 4) {
       const [x, y, z, v] = [e[i], e[i + 1], e[i + 2], e[i + 3]];
       if (![x, y, z, v].every(Number.isInteger)) return;
@@ -144,6 +158,44 @@ export class World extends DurableObject {
     }
     for (const key of touched) this.saveChunk(key);
     const out = JSON.stringify({ t: 'edit', e, from: me.id });
+    for (const p of this.peers()) p.send(out);
+  }
+
+  rateOk(ws) {
+    const now = Date.now(), r = this.rate.get(ws) || { t: now, n: 0 };
+    if (now - r.t > 1000) { r.t = now; r.n = 0; }
+    this.rate.set(ws, r);
+    return ++r.n <= 25; // max 25 edit/build messages per second per player
+  }
+
+  // Add or remove a building piece: validate, store, broadcast to everyone in order.
+  build(ws, me, msg) {
+    if (!this.rateOk(ws)) return;
+    this.load();
+    if (msg.op === 'del') {
+      if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
+      this.pieces.delete(msg.id);
+      this.sql.exec('DELETE FROM pieces WHERE id = ?', msg.id);
+      const out = JSON.stringify({ t: 'build', op: 'del', id: msg.id, from: me.id });
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
+    if (msg.op !== 'add') return;
+    const pc = msg.pc;
+    if (!pc || typeof pc !== 'object') return;
+    const fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+    if (typeof pc.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(pc.id) || this.pieces.has(pc.id)) return;
+    if (!PIECE_TYPES.includes(pc.t) || !PIECE_MATS.includes(pc.m)) return;
+    if (typeof pc.l !== 'number' || pc.l < 0.5 || pc.l > 4 || Math.abs(pc.l * 4 - Math.round(pc.l * 4)) > 1e-6) return;
+    if (!fin(pc.p, 3) || !fin(pc.q, 4)) return;
+    if (Math.abs(pc.p[0]) > WORLD_HALF || Math.abs(pc.p[2]) > WORLD_HALF || pc.p[1] < Y_MIN || pc.p[1] > Y_MAX + 40) return;
+    if (Math.abs(Math.hypot(...pc.q) - 1) > 0.01) return;
+    const a = Array.isArray(pc.a) ? pc.a.filter((x) => typeof x === 'string' && x.length <= 12).slice(0, 4) : [];
+    if (this.pieces.size >= MAX_PIECES) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has reached its building limit.' })); return; }
+    const rec = { id: pc.id, t: pc.t, m: pc.m, l: pc.l, p: pc.p.map((x) => +x.toFixed(3)), q: pc.q.map((x) => +x.toFixed(5)), a };
+    this.pieces.set(rec.id, rec);
+    this.sql.exec('INSERT INTO pieces (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
+    const out = JSON.stringify({ t: 'build', op: 'add', pc: rec, from: me.id });
     for (const p of this.peers()) p.send(out);
   }
 

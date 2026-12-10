@@ -8,6 +8,8 @@ export class Hud {
     this.toastEl = $('toast'); this.clockEl = $('clock'); this.placeEl = $('place');
     this.mapEl = $('map'); this.mapCanvas = $('map-canvas'); this.listEl = $('player-list');
     this.targetEl = $('target-hint');
+    this.slots = [...document.querySelectorAll('#hotbar .slot')];
+    this.buildEl = $('build-info'); this.whyEl = $('build-why'); this.keysEl = $('build-keys');
     this.toastTimer = 0;
     this.mapImage = null;
   }
@@ -23,6 +25,15 @@ export class Hud {
   setClock(text) { if (this.clockEl.textContent !== text) this.clockEl.textContent = text; }
   setPlace(text) { if (this.placeEl.textContent !== text) this.placeEl.textContent = text; }
   setTargetHint(text) { if (this.targetEl.textContent !== text) this.targetEl.textContent = text; }
+  setSlot(i) {
+    this.slots.forEach((el, k) => el.classList.toggle('active', k === i));
+    const b = i > 0;
+    this.buildEl.classList.toggle('hidden', !b); this.whyEl.classList.toggle('hidden', !b); this.keysEl.classList.toggle('hidden', !b);
+  }
+  setBuildInfo(text, why) {
+    if (this.buildEl.textContent !== text) this.buildEl.textContent = text;
+    if (this.whyEl.textContent !== why) this.whyEl.textContent = why;
+  }
   setPlayers(names) {
     const html = names.map((n) => `<li>${n.replace(/[<&>]/g, '')}</li>`).join('');
     if (this.listEl.innerHTML !== html) this.listEl.innerHTML = html;

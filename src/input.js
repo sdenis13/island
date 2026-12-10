@@ -23,6 +23,7 @@ export class Input {
     addEventListener('blur', () => { this.down.clear(); this.mouseDown = [false, false, false]; });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
+      if (e.button === 1) e.preventDefault();
       if (!this.locked) { this.requestLock(); return; }
       this.mouseDown[e.button] = true; this.mousePressed[e.button] = true;
     });

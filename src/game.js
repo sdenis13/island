@@ -12,6 +12,10 @@ import { createPost } from './post.js';
 import { shared } from './shaders.js';
 import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
+import { BuildWorld, BuildTool } from './building.js';
+import { PIECES } from './pieces.js';
+
+export const SLOTS = ['shovel', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle'];
 
 const REACH = 5.5;
 const SHIRT_CSS = ['#e0663a', '#3a8fe0', '#e0c43a', '#6bc04a', '#b35ad6', '#3ac2b8', '#e05a8a', '#f0f0f0'];
@@ -56,6 +60,10 @@ export class Game {
     this.player.debug = this.debug;
     this.player.onStep = () => this.audio.play('step', null, { sand: this.player.pos.y < 2.4 });
     this.player.onLand = () => this.audio.play('land');
+    this.build = new BuildWorld(scene);
+    this.tool = new BuildTool(scene, this.build);
+    this.player.build = this.build;
+    this.slot = 0;
     this.avatars = new Avatars(scene);
     this.hud = new Hud(this.terrain, this.gen);
     this.post = createPost(r, scene, camera, q);
@@ -65,6 +73,7 @@ export class Game {
     this.highlight = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     this.highlight.visible = false; scene.add(this.highlight);
     this.buildShovel();
+    this.buildHammer();
 
     // spawn
     const sp = this.gen.spawnPoint();
@@ -95,6 +104,13 @@ export class Game {
         if (p.distanceTo(this.camera.position) < 40) this.audio.play(flat[3] > 0 ? 'place' : 'dig', p);
       }
     });
+    net.on('build', (op, initial, from) => {
+      let pc = null;
+      if (op.op === 'add' && op.pc) pc = this.build.add(op.pc);
+      else if (op.op === 'del') pc = this.build.remove(op.id);
+      if (pc && !initial && pc.p.distanceTo(this.camera.position) < 40) this.audio.play(op.op === 'add' ? 'build' : 'unbuild', pc.p.clone());
+    });
+    net.on('notice', (text) => this.hud.toast(text, 4));
     net.on('msg', (msg, from) => {
       if (msg.t === 'p' && Array.isArray(msg.p) && msg.p.length === 3) this.avatars.push(from, net.peers.get(from), msg);
     });
@@ -121,6 +137,27 @@ export class Game {
     g.position.copy(this.shovelPos); g.quaternion.copy(this.shovelBase);
     for (const m of g.children) m.renderOrder = 5;
     this.shovel = g; this.camera.add(g);
+  }
+
+  buildHammer() {
+    const g = new THREE.Group();
+    const wood = new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), metal = new THREE.MeshLambertMaterial({ color: 0x70767c });
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.45, 6), wood);
+    g.add(handle);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.06, 0.06), metal); head.position.y = 0.22; g.add(head);
+    const claw = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.05), metal); claw.position.set(-0.1, 0.24, 0); claw.rotation.z = 0.5; g.add(claw);
+    g.position.set(0.36, -0.36, -0.7); g.rotation.set(-0.35, 0.2, -0.25); g.scale.setScalar(0.8);
+    for (const m of g.children) m.renderOrder = 5;
+    g.visible = false;
+    this.hammer = g; this.camera.add(g);
+  }
+  selectSlot(i, keepRotation = false) {
+    if (i === this.slot && !keepRotation) return;
+    this.slot = i;
+    const type = SLOTS[i];
+    this.tool.setActive(i > 0, i > 0 ? type : undefined);
+    if (i > 0 && !keepRotation) this.tool.resetRotation(this.player.yaw);
+    this.hud.setSlot(i);
   }
 
   // Wait until the ground around the spawn point is meshed.
@@ -230,9 +267,16 @@ export class Game {
     else { fog.color.copy(this.sky.state.fogColor); fog.near = 90; fog.far = this.sky.state.night > 0.5 ? 600 : 950; }
     this.renderer.setClearColor(fog.color);
 
-    // dig / fill targeting
+    // hotbar
+    for (let i = 0; i < SLOTS.length; i++) if (inp.pressed(`Digit${i + 1}`)) this.selectSlot(i);
     const dir = p.lookDir();
-    const hit = playing && !p.fly ? this.terrain.raycast(cam.position, dir, REACH) : null;
+    const building = this.slot > 0 && playing;
+    if (building) this.updateBuilding(dt, dir);
+    else this.tool.show(null);
+    if (this.slot > 0 && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
+
+    // dig / fill targeting (shovel)
+    const hit = playing && !p.fly && this.slot === 0 ? this.terrain.raycast(cam.position, dir, REACH) : null;
     const cells = hit ? this.pickCells(hit) : null;
     if (cells?.dig) { this.highlight.visible = true; this.highlight.position.set(cells.dig[0], cells.dig[1], cells.dig[2]); }
     else this.highlight.visible = false;
@@ -248,7 +292,9 @@ export class Game {
     this.shovel.position.x += walk * 0.012; this.shovel.position.y += Math.abs(walk) * 0.012 - s * 0.12; this.shovel.position.z -= s * 0.12;
     this.swingQ.setFromAxisAngle(this.swingAxis, -s * 0.7);
     this.shovel.quaternion.copy(this.shovelBase).premultiply(this.swingQ);
-    this.shovel.visible = !p.swimming;
+    this.shovel.visible = !p.swimming && this.slot === 0;
+    this.hammer.visible = !p.swimming && this.slot > 0;
+    this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
 
     // network: our position 10x a second
     this.sendTimer -= dt;
@@ -261,7 +307,7 @@ export class Game {
     if (name !== this.lastIsland) { if (this.lastIsland !== undefined) this.hud.toast(name, 2.5); this.lastIsland = name; }
     this.hud.setPlace(name);
     this.hud.setClock(clockText(phase));
-    this.hud.setTargetHint(hit ? 'Left click: dig  ·  Right click: place soil' : '');
+    if (this.slot === 0) this.hud.setTargetHint(hit ? 'Left click: dig  ·  Right click: place soil' : '');
     this.hud.update(dt);
     if (this.hud.mapOpen) {
       const others = [];
@@ -280,6 +326,25 @@ export class Game {
     inp.endFrame();
   }
 
+  updateBuilding(dt, dir) {
+    const inp = this.input, tool = this.tool, cam = this.camera;
+    tool.handleKeys(inp, this.player.yaw);
+    const plan = tool.aim(cam.position, dir, this.terrain, this.player.bodyPoints());
+    const target = plan.hitPiece && plan.hitPiece.p.distanceTo(cam.position) < 8 ? plan.hitPiece : null;
+    tool.show(target);
+    tool.cooldown -= dt;
+    if (inp.mousePressed[0] && tool.cooldown <= 0) {
+      if (plan.valid) {
+        this.net.sendBuild({ op: 'add', pc: tool.newRecord() });
+        tool.cooldown = 0.12; this.swing = 1;
+      } else this.hud.toast(plan.why, 1.2);
+    }
+    if (inp.mousePressed[2] && target) { this.net.sendBuild({ op: 'del', id: target.id }); this.swing = 1; }
+    if (inp.mousePressed[1] && target) tool.copyFrom(target);
+    this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why);
+    this.hud.setTargetHint(target ? `Left click: build  ·  Right click: remove ${PIECES[target.t].name.toLowerCase()}  ·  Middle click: copy it` : 'Left click: build');
+  }
+
   sendState() {
     const p = this.player;
     this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: p.swimming ? 1 : 0 });
@@ -287,13 +352,14 @@ export class Game {
 
   stats() {
     const i = this.renderer.info;
-    return { calls: i.render.calls, tris: i.render.triangles, chunks: this.terrain.chunks.size, pending: this.terrain.pendingCount, edits: this.terrain.edits.size };
+    return { calls: i.render.calls, tris: i.render.triangles, chunks: this.terrain.chunks.size, pending: this.terrain.pendingCount, edits: this.terrain.edits.size, pieces: this.build.pieces.size };
   }
 
   dispose() {
     this.running = false;
     removeEventListener('resize', this.onResize);
     this.terrain.dispose();
+    this.build.dispose();
     this.post?.dispose();
     this.renderer.dispose();
   }

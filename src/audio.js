@@ -113,6 +113,19 @@ export class Audio3D {
         this.noise(o, t, 0.35, { type: 'bandpass', f0: 1400, f1: 500, q: 0.9, peak: 0.6, a: 0.05 });
         break;
       }
+      case 'build': {
+        const o = this.out(pos, 5, 0.8);
+        this.tone(o, t, 0.09, { type: 'triangle', f0: 520, f1: 300, peak: 0.5, a: 0.002 });
+        this.noise(o, t, 0.08, { type: 'bandpass', f0: 1800, f1: 700, q: 2, peak: 0.6, a: 0.002 });
+        this.tone(o, t + 0.11, 0.08, { type: 'triangle', f0: 560, f1: 320, peak: 0.35, a: 0.002 });
+        break;
+      }
+      case 'unbuild': {
+        const o = this.out(pos, 5, 0.8);
+        this.noise(o, t, 0.25, { type: 'bandpass', f0: 2500, f1: 300, q: 1.5, peak: 0.8, a: 0.003 });
+        this.tone(o, t, 0.15, { type: 'sawtooth', f0: 220, f1: 90, peak: 0.15 });
+        break;
+      }
       case 'land': { const o = this.out(null, 1, 0.3); this.noise(o, t, 0.2, { f0: 400, f1: 60, peak: 0.9 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }

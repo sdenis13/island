@@ -30,7 +30,27 @@ export class Player {
       if (t.density(x, y + h, z) > 0) return true;
       for (const [ox, oz] of RING) if (t.density(x + ox * RADIUS, y + h, z + oz * RADIUS) > 0) return true;
     }
+    // built pieces (walls, floors, beams...)
+    const b = this.build;
+    if (b && b.pieces.size) {
+      const ids = b.near(x - 0.6, z - 0.6, x + 0.6, z + 0.6);
+      if (ids.size) {
+        for (const h of [STEP + 0.02, 0.9, 1.35, HEIGHT - 0.05]) {
+          if (b.pointInside(x, y + h, z, 0, ids)) return true;
+          for (const [ox, oz] of RING) if (b.pointInside(x + ox * RADIUS, y + h, z + oz * RADIUS, 0, ids)) return true;
+        }
+      }
+    }
     return false;
+  }
+  // Points on the body, for checking that a new piece doesn't trap the player.
+  bodyPoints(pos = this.pos) {
+    const out = [];
+    for (const h of [0.1, 0.9, 1.7]) {
+      out.push(new THREE.Vector3(pos.x, pos.y + h, pos.z));
+      for (const [ox, oz] of RING) out.push(new THREE.Vector3(pos.x + ox * RADIUS, pos.y + h, pos.z + oz * RADIUS));
+    }
+    return out;
   }
 
   update(dt, sens) {
@@ -106,9 +126,11 @@ export class Player {
 
     // vertical movement and ground
     let ny = this.pos.y + this.vel.y * dt;
-    if (this.vel.y > 0 && t.density(this.pos.x, ny + HEIGHT, this.pos.z) > 0) { this.vel.y = 0; ny = this.pos.y; }
-    const g = t.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, STEP + 0.1 + Math.max(0, -this.vel.y * dt));
+    if (this.vel.y > 0 && (t.density(this.pos.x, ny + HEIGHT, this.pos.z) > 0 || this.build?.pointInside(this.pos.x, ny + HEIGHT, this.pos.z))) { this.vel.y = 0; ny = this.pos.y; }
+    const reach = STEP + 0.1 + Math.max(0, -this.vel.y * dt);
+    const g = t.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach);
     let ground = typeof g === 'number' ? g : -Infinity;
+    if (this.build && this.build.pieces.size) ground = Math.max(ground, this.build.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach, RADIUS * 0.8));
     if (ground === -Infinity) { // off the centre ray: still standing if the ground under our edge is solid
       for (const [ox, oz] of RING) if (t.density(this.pos.x + ox * RADIUS * 0.9, this.pos.y - 0.04, this.pos.z + oz * RADIUS * 0.9) > 0) { ground = this.pos.y; break; }
     }

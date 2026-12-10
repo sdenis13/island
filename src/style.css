@@ -54,3 +54,12 @@ summary { cursor: pointer; }
 #map-side { width: 180px; background: rgba(10,34,42,0.85); border-radius: 10px; padding: 14px; }
 #player-list { list-style: none; padding: 0; margin: 0 0 10px; }
 #player-list li { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+
+#hotbar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+#hotbar .slot { min-width: 70px; padding: 6px 8px 5px; text-align: center; background: rgba(8,30,38,0.6); border: 2px solid rgba(255,255,255,0.15); border-radius: 8px; font-size: 13px; color: #e8f2ee; }
+#hotbar .slot b { display: block; font-size: 11px; color: #9fd8cf; }
+#hotbar .slot.active { border-color: #ffc06a; background: rgba(60,40,10,0.65); color: #fff; }
+#target-hint { bottom: 76px; }
+#build-info { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #fff3d6; white-space: nowrap; }
+#build-why { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #ff9d8a; white-space: nowrap; }
+#build-keys { position: absolute; bottom: 98px; left: 50%; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,0.6); white-space: nowrap; }

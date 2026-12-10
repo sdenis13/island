@@ -1,0 +1,142 @@
+// Building piece types: shape, size, snap features, anchors and geometry.
+//
+// Every piece has a "core": the centre line (planks, beams, poles) or centre plane (floors, walls, triangles).
+// Snapping always joins cores: a point of the new piece (its anchor) is put on a snap point or snap line of
+// a piece already built. Joining cores keeps everything lined up; the thickness simply overlaps at the joint.
+// When there's nothing to snap to, the piece rests on the surface you aim at (anchor lifted by `rest`).
+//
+// Local axes: length runs along +X (poles: +Y). Length l is cut in 0.25 m steps.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const LEN_MIN = 0.5, LEN_MAX = 4, LEN_STEP = 0.25;
+export const MATERIALS = {
+  wood: { name: 'Palm wood', color: [0.66, 0.46, 0.28] },
+  drift: { name: 'Driftwood', color: [0.7, 0.66, 0.58] },
+  dark: { name: 'Hardwood', color: [0.38, 0.25, 0.16] },
+};
+export const MATERIAL_KEYS = Object.keys(MATERIALS);
+
+const quarters = (l) => [0, l / 4, l / 2, (3 * l) / 4, l];
+const v = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Panel helper: snap points and lines of a rectangle in a plane, given its 4 corners (in order).
+function rectFeatures(c) {
+  const points = [...c], lines = [];
+  for (let i = 0; i < 4; i++) {
+    const a = c[i], b = c[(i + 1) % 4];
+    points.push(a.clone().add(b).multiplyScalar(0.5));
+    lines.push([a, b]);
+  }
+  const center = c[0].clone().add(c[2]).multiplyScalar(0.5);
+  points.push(center);
+  // centre lines (for a wall across the middle of a floor, etc.)
+  lines.push([c[0].clone().add(c[1]).multiplyScalar(0.5), c[3].clone().add(c[2]).multiplyScalar(0.5)]);
+  lines.push([c[0].clone().add(c[3]).multiplyScalar(0.5), c[1].clone().add(c[2]).multiplyScalar(0.5)]);
+  return { points, lines };
+}
+
+export const PIECES = {
+  plank: {
+    name: 'Plank', key: 'Digit2', len: 2,
+    box: (l) => ({ min: v(0, -0.025, -0.125), max: v(l, 0.025, 0.125) }),
+    features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)]] }),
+    anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
+    rest: 0.025,
+  },
+  beam: {
+    name: 'Beam', key: 'Digit3', len: 2,
+    box: (l) => ({ min: v(0, -0.1, -0.1), max: v(l, 0.1, 0.1) }),
+    features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)]] }),
+    anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
+    rest: 0.1,
+  },
+  pole: {
+    name: 'Pole', key: 'Digit4', len: 2, axisY: true,
+    box: (l) => ({ min: v(-0.1, 0, -0.1), max: v(0.1, l, 0.1) }),
+    features: (l) => ({ points: quarters(l).map((y) => v(0, y, 0)), lines: [[v(0, 0, 0), v(0, l, 0)]] }),
+    anchors: (l) => [{ name: 'bottom', p: v(0, 0, 0) }, { name: 'middle', p: v(0, l / 2, 0) }, { name: 'top', p: v(0, l, 0) }],
+    rest: 0,
+  },
+  floor: {
+    name: 'Floor', key: 'Digit5', len: 2,
+    box: (l) => ({ min: v(0, -0.05, 0), max: v(l, 0.05, 2) }),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 0, 2), v(0, 0, 2)]),
+    anchors: (l) => [{ name: 'corner', p: v(0, 0, 0) }, { name: 'edge middle', p: v(l / 2, 0, 0) }, { name: 'centre', p: v(l / 2, 0, 1) }, { name: 'side middle', p: v(0, 0, 1) }],
+    rest: 0.05,
+  },
+  wall: {
+    name: 'Wall', key: 'Digit6', len: 2,
+    box: (l) => ({ min: v(0, 0, -0.05), max: v(l, 2, 0.05) }),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 2, 0), v(0, 2, 0)]),
+    anchors: (l) => [{ name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }, { name: 'side middle', p: v(0, 1, 0) }, { name: 'top middle', p: v(l / 2, 2, 0) }],
+    rest: 0,
+  },
+  triangle: {
+    name: 'Triangle', key: 'Digit7', len: 2, tri: true,
+    box: (l) => ({ min: v(0, 0, -0.05), max: v(l, 2, 0.05) }),
+    features: (l) => {
+      const c = [v(0, 0, 0), v(l, 0, 0), v(0, 2, 0)];
+      const points = [...c], lines = [];
+      for (let i = 0; i < 3; i++) { const a = c[i], b = c[(i + 1) % 3]; points.push(a.clone().add(b).multiplyScalar(0.5)); lines.push([a, b]); }
+      return { points, lines };
+    },
+    anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, 2, 0) }],
+    rest: 0,
+  },
+};
+export const PIECE_KEYS = Object.keys(PIECES);
+
+// Is a local point inside the piece's solid shape (with an optional margin)?
+export function insideLocal(type, l, p, margin = 0) {
+  const b = PIECES[type].box(l);
+  if (p.x < b.min.x - margin || p.x > b.max.x + margin || p.y < b.min.y - margin || p.y > b.max.y + margin || p.z < b.min.z - margin || p.z > b.max.z + margin) return false;
+  if (PIECES[type].tri && p.x / l + p.y / 2 > 1 + margin) return false;
+  return true;
+}
+
+// ---------- geometry (unit length; scaled along the length axis per instance) ----------
+function colorize(geo, shade) {
+  const n = geo.attributes.position.count, c = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) c[i] = shade;
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return geo;
+}
+function strip(geo) { for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k); return geo.index ? geo.toNonIndexed() : geo; }
+function boards(count, across, along, thick, axisAcross) {
+  // `count` boards side by side with small gaps; boards run along X (length 1), stacked along `axisAcross`
+  const parts = [], w = across / count;
+  for (let i = 0; i < count; i++) {
+    const g = axisAcross === 'z' ? new THREE.BoxGeometry(1, thick, w - 0.012) : new THREE.BoxGeometry(1, w - 0.012, thick);
+    if (axisAcross === 'z') g.translate(0.5, 0, w * (i + 0.5)); else g.translate(0.5, w * (i + 0.5), 0);
+    parts.push(colorize(strip(g), 0.86 + ((i * 37) % 7) * 0.035));
+  }
+  return mergeGeometries(parts);
+}
+
+export function pieceGeometry(type) {
+  let g;
+  switch (type) {
+    case 'plank': g = colorize(strip(new THREE.BoxGeometry(1, 0.05, 0.25).translate(0.5, 0, 0)), 1); break;
+    case 'beam': g = colorize(strip(new THREE.BoxGeometry(1, 0.2, 0.2).translate(0.5, 0, 0)), 0.92); break;
+    case 'pole': g = colorize(strip(new THREE.CylinderGeometry(0.1, 0.1, 1, 7).translate(0, 0.5, 0)), 0.9); break;
+    case 'floor': g = boards(8, 2, 1, 0.1, 'z'); break;
+    case 'wall': g = boards(8, 2, 1, 0.1, 'y'); break;
+    case 'triangle': {
+      const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, 2)]);
+      g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false }).translate(0, 0, -0.05);
+      g = colorize(strip(g), 0.95);
+      break;
+    }
+  }
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+// Instance matrix for a piece (length scales the unit geometry along its length axis).
+const _s = new THREE.Vector3();
+export function pieceMatrix(type, l, p, q, out = new THREE.Matrix4()) {
+  if (PIECES[type].axisY) _s.set(1, l, 1); else _s.set(l, 1, 1);
+  return out.compose(p, q, _s);
+}

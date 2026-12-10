@@ -38,6 +38,9 @@ export class Net {
           case 'synced': settled = true; clearTimeout(timer); resolve(); return;
           case 'full': fail('That world is full (6 players).'); return;
           case 'edit': this.emit('edits', msg.e, false, msg.from); return;
+          case 'pieces': for (const pc of msg.list) this.emit('build', { op: 'add', pc }, true); return;
+          case 'build': this.emit('build', msg, false, msg.from); return;
+          case 'notice': this.emit('notice', msg.text); return;
           case 'join': this.peers.set(msg.id, msg.name); this.emit('join', msg.id, msg.name); return;
           case 'leave': {
             const pname = this.peers.get(msg.id);
@@ -76,6 +79,14 @@ export class Net {
       return;
     }
     this.ws.send(JSON.stringify({ t: 'edit', e: flat }));
+  }
+  // Building: { op: 'add', pc } or { op: 'del', id }. The server echoes it to everyone (us included).
+  sendBuild(op) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) {
+      queueMicrotask(() => this.emit('build', op, false, this.id));
+      return;
+    }
+    this.ws.send(JSON.stringify({ t: 'build', ...op }));
   }
   close() { this.closedByUs = true; this.ws?.close(); this.ws = null; }
 }

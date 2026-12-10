@@ -1,0 +1,372 @@
+// Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
+import * as THREE from 'three';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix } from './pieces.js';
+import { patchDetail } from './shaders.js';
+import { hashString } from './noise.js';
+
+const CELL = 4;                 // spatial hash cell (m)
+const REACH = 6;                // how far you can build
+const SNAP_POINT = 0.35, SNAP_LINE = 0.28;
+const STEPS = [15, 5, 45, 90];  // rotation steps in degrees (T cycles)
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
+
+// ---------------------------------------------------------------------------------------------
+export class BuildWorld {
+  constructor(scene) {
+    this.scene = scene;
+    this.pieces = new Map();   // id -> piece
+    this.batches = new Map();  // "type|material" -> { mesh, ids }
+    this.grid = new Map();     // "cx,cz" -> Set(id)
+    this.geos = {};
+    for (const t of PIECE_KEYS) this.geos[t] = pieceGeometry(t);
+    this.material = patchDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.version = 0;
+  }
+
+  // ----- adding / removing -----
+  add(rec) {
+    if (this.pieces.has(rec.id) || !PIECES[rec.t]) return null;
+    const pc = {
+      id: rec.id, t: rec.t, m: MATERIALS[rec.m] ? rec.m : 'wood', l: rec.l, a: rec.a || [],
+      p: new THREE.Vector3().fromArray(rec.p), q: new THREE.Quaternion().fromArray(rec.q).normalize(),
+    };
+    pc.box = PIECES[pc.t].box(pc.l);
+    pc.world = new THREE.Matrix4().compose(pc.p, pc.q, _one);
+    pc.inv = pc.world.clone().invert();
+    pc.qInv = pc.q.clone().invert();
+    // world AABB
+    const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    for (let i = 0; i < 8; i++) {
+      _v.set(i & 1 ? pc.box.max.x : pc.box.min.x, i & 2 ? pc.box.max.y : pc.box.min.y, i & 4 ? pc.box.max.z : pc.box.min.z).applyMatrix4(pc.world);
+      min.min(_v); max.max(_v);
+    }
+    pc.min = min; pc.max = max;
+    pc.cells = [];
+    for (let cx = Math.floor(min.x / CELL); cx <= Math.floor(max.x / CELL); cx++)
+      for (let cz = Math.floor(min.z / CELL); cz <= Math.floor(max.z / CELL); cz++) {
+        const k = `${cx},${cz}`;
+        if (!this.grid.has(k)) this.grid.set(k, new Set());
+        this.grid.get(k).add(pc.id); pc.cells.push(k);
+      }
+    this.pieces.set(pc.id, pc);
+    this.batchAdd(pc);
+    this.version++;
+    return pc;
+  }
+  remove(id) {
+    const pc = this.pieces.get(id);
+    if (!pc) return null;
+    for (const k of pc.cells) { const s = this.grid.get(k); s?.delete(id); if (s && !s.size) this.grid.delete(k); }
+    this.batchRemove(pc);
+    this.pieces.delete(id);
+    this.version++;
+    return pc;
+  }
+
+  batch(t, m) {
+    const key = `${t}|${m}`;
+    let b = this.batches.get(key);
+    if (!b) { b = { mesh: null, ids: [], t, m }; this.batches.set(key, b); this.grow(b, 64); }
+    return b;
+  }
+  grow(b, cap) {
+    const mesh = new THREE.InstancedMesh(this.geos[b.t], this.material, cap);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    if (b.mesh) {
+      mesh.instanceMatrix.array.set(b.mesh.instanceMatrix.array.subarray(0, b.ids.length * 16));
+      mesh.instanceColor.array.set(b.mesh.instanceColor.array.subarray(0, b.ids.length * 3));
+      this.scene.remove(b.mesh); b.mesh.dispose();
+    }
+    mesh.count = b.ids.length;
+    b.mesh = mesh;
+    this.scene.add(mesh);
+  }
+  batchAdd(pc) {
+    const b = this.batch(pc.t, pc.m);
+    if (b.ids.length >= b.mesh.instanceMatrix.count) this.grow(b, b.mesh.instanceMatrix.count * 2);
+    const slot = b.ids.length;
+    b.ids.push(pc.id); pc.slot = slot;
+    b.mesh.setMatrixAt(slot, pieceMatrix(pc.t, pc.l, pc.p, pc.q, _m));
+    const base = MATERIALS[pc.m].color, k = 0.9 + (hashString(pc.id) % 100) / 500;
+    b.mesh.setColorAt(slot, new THREE.Color().setRGB(base[0] * k, base[1] * k, base[2] * k, THREE.SRGBColorSpace));
+    b.mesh.count = b.ids.length;
+    b.mesh.instanceMatrix.needsUpdate = true; b.mesh.instanceColor.needsUpdate = true;
+  }
+  batchRemove(pc) {
+    const b = this.batches.get(`${pc.t}|${pc.m}`);
+    if (!b) return;
+    const last = b.ids.length - 1, slot = pc.slot;
+    if (slot !== last) { // move the last instance into the freed slot
+      const movedId = b.ids[last];
+      b.mesh.instanceMatrix.array.copyWithin(slot * 16, last * 16, last * 16 + 16);
+      b.mesh.instanceColor.array.copyWithin(slot * 3, last * 3, last * 3 + 3);
+      b.ids[slot] = movedId; this.pieces.get(movedId).slot = slot;
+    }
+    b.ids.pop();
+    b.mesh.count = b.ids.length;
+    b.mesh.instanceMatrix.needsUpdate = true; b.mesh.instanceColor.needsUpdate = true;
+  }
+
+  // ----- queries -----
+  near(x0, z0, x1, z1, out = new Set()) {
+    for (let cx = Math.floor(Math.min(x0, x1) / CELL); cx <= Math.floor(Math.max(x0, x1) / CELL); cx++)
+      for (let cz = Math.floor(Math.min(z0, z1) / CELL); cz <= Math.floor(Math.max(z0, z1) / CELL); cz++) {
+        const s = this.grid.get(`${cx},${cz}`);
+        if (s) for (const id of s) out.add(id);
+      }
+    return out;
+  }
+  // Pieces whose cells lie along a ray (for aiming and snapping).
+  alongRay(origin, dir, far) {
+    const out = new Set();
+    for (let t = 0; t <= far + CELL; t += CELL / 2) {
+      const x = origin.x + dir.x * Math.min(t, far), z = origin.z + dir.z * Math.min(t, far);
+      this.near(x - 1, z - 1, x + 1, z + 1, out);
+    }
+    return out;
+  }
+  features(pc) {
+    if (!pc.feat) {
+      const f = PIECES[pc.t].features(pc.l);
+      pc.feat = { points: f.points.map((p) => p.clone().applyMatrix4(pc.world)), lines: f.lines.map(([a, b]) => [a.clone().applyMatrix4(pc.world), b.clone().applyMatrix4(pc.world)]) };
+    }
+    return pc.feat;
+  }
+  // Ray against one piece's box (slab test in local space). Returns { t, normal(local) } or null.
+  rayPiece(pc, origin, dir, far) {
+    const o = _v.copy(origin).applyMatrix4(pc.inv), d = _v2.copy(dir).applyQuaternion(pc.qInv);
+    let tmin = 0, tmax = far, axis = -1, sign = 0;
+    for (let a = 0; a < 3; a++) {
+      const oa = o.getComponent(a), da = d.getComponent(a), lo = pc.box.min.getComponent(a), hi = pc.box.max.getComponent(a);
+      if (Math.abs(da) < 1e-9) { if (oa < lo || oa > hi) return null; continue; }
+      let t1 = (lo - oa) / da, t2 = (hi - oa) / da, s = -1;
+      if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+      if (t1 > tmin) { tmin = t1; axis = a; sign = s; }
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return null;
+    }
+    if (axis < 0) return null; // started inside
+    if (PIECES[pc.t].tri) { const hx = o.x + d.x * tmin, hy = o.y + d.y * tmin; if (hx / pc.l + hy / 2 > 1.001) return null; }
+    const n = new THREE.Vector3(); n.setComponent(axis, sign);
+    return { t: tmin, normal: n };
+  }
+  raycast(origin, dir, far) {
+    let best = null;
+    for (const id of this.alongRay(origin, dir, far)) {
+      const pc = this.pieces.get(id), h = this.rayPiece(pc, origin, dir, far);
+      if (h && (!best || h.t < best.distance)) best = { piece: pc, distance: h.t, normalLocal: h.normal };
+    }
+    if (!best) return null;
+    best.point = origin.clone().addScaledVector(dir, best.distance);
+    best.normal = best.normalLocal.clone().applyQuaternion(best.piece.q);
+    return best;
+  }
+  pointInside(x, y, z, margin = 0, ids) {
+    _v.set(x, y, z);
+    for (const id of ids || this.near(x, z, x, z)) {
+      const pc = this.pieces.get(id);
+      if (x < pc.min.x - margin || x > pc.max.x + margin || y < pc.min.y - margin || y > pc.max.y + margin || z < pc.min.z - margin || z > pc.max.z + margin) continue;
+      if (insideLocal(pc.t, pc.l, _v2.set(x, y, z).applyMatrix4(pc.inv), margin)) return true;
+    }
+    return false;
+  }
+  // Highest piece surface under (x, z) between fromY and fromY - maxDown, sampled at the centre and around the feet.
+  groundAt(x, fromY, z, maxDown, radius) {
+    const ids = this.near(x - radius, z - radius, x + radius, z + radius);
+    if (!ids.size) return -Infinity;
+    let best = -Infinity;
+    const down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
+    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      o.set(x + ox * radius, fromY, z + oz * radius);
+      for (const id of ids) {
+        const pc = this.pieces.get(id);
+        if (o.x < pc.min.x || o.x > pc.max.x || o.z < pc.min.z || o.z > pc.max.z || pc.min.y > fromY || pc.max.y < fromY - maxDown) continue;
+        const h = this.rayPiece(pc, o, down, maxDown);
+        if (h) best = Math.max(best, fromY - h.t);
+      }
+    }
+    return best;
+  }
+  dispose() { for (const b of this.batches.values()) { this.scene.remove(b.mesh); b.mesh.dispose(); } }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Distance from a point to a ray segment [0, far]; returns { d, t }.
+function pointRay(p, o, dir, far) {
+  const t = Math.max(0, Math.min(far, _v.copy(p).sub(o).dot(dir)));
+  return { d: _v2.copy(o).addScaledVector(dir, t).distanceTo(p), t };
+}
+// Closest points between segment a-b and ray o + t*dir (t in [0, far]); returns { d, s (0..1 on segment) }.
+function segRay(a, b, o, dir, far) {
+  const u = new THREE.Vector3().subVectors(b, a), w = new THREE.Vector3().subVectors(a, o);
+  const A = u.dot(u), B = u.dot(dir), C = 1, D = u.dot(w), E = dir.dot(w);
+  const den = A * C - B * B;
+  let s = den > 1e-9 ? (B * E - C * D) / den : 0;
+  s = Math.max(0, Math.min(1, s));
+  let t = (B * s + E) / C;
+  t = Math.max(0, Math.min(far, t));
+  // re-solve s for the clamped t
+  s = A > 1e-9 ? Math.max(0, Math.min(1, (t * B - D) / A)) : 0;
+  const pa = a.clone().addScaledVector(u, s), pr = o.clone().addScaledVector(dir, t);
+  return { d: pa.distanceTo(pr), s, len: Math.sqrt(A) };
+}
+
+export class BuildTool {
+  constructor(scene, world) {
+    this.scene = scene; this.world = world;
+    this.type = 'plank'; this.material = 'wood';
+    this.len = {}; this.anchor = {};
+    for (const t of PIECE_KEYS) { this.len[t] = PIECES[t].len; this.anchor[t] = 0; }
+    this.yaw = 0; this.tilt = 0; this.twist = 0; this.stepIdx = 0;
+    this.active = false;
+    this.ghosts = {};
+    this.okMat = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.38, depthWrite: false });
+    this.badMat = new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.38, depthWrite: false });
+    for (const t of PIECE_KEYS) {
+      const g = new THREE.Mesh(world.geos[t], this.okMat);
+      g.matrixAutoUpdate = false; g.visible = false; g.renderOrder = 3;
+      scene.add(g); this.ghosts[t] = g;
+    }
+    this.marker = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe14a, depthTest: false, transparent: true }));
+    this.marker.renderOrder = 4; this.marker.visible = false; scene.add(this.marker);
+    this.removeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xff6a50, transparent: true, opacity: 0.8, depthTest: false }));
+    this.removeBox.matrixAutoUpdate = false; this.removeBox.visible = false; this.removeBox.renderOrder = 4; scene.add(this.removeBox);
+    this.plan = null; this.cooldown = 0;
+  }
+  get step() { return STEPS[this.stepIdx]; }
+  orientation(out = new THREE.Quaternion()) {
+    const r = THREE.MathUtils.DEG2RAD;
+    return out.setFromEuler(new THREE.Euler(this.twist * r, this.yaw * r, this.tilt * r, 'YZX'));
+  }
+  setActive(v, type) {
+    this.active = v;
+    if (type) this.type = type;
+    if (!v) { for (const g of Object.values(this.ghosts)) g.visible = false; this.marker.visible = false; this.removeBox.visible = false; this.plan = null; }
+  }
+  resetRotation(camYaw) {
+    const deg = THREE.MathUtils.RAD2DEG * camYaw;
+    this.yaw = Math.round(deg / 15) * 15; this.tilt = 0; this.twist = 0;
+  }
+
+  // Handle rotation / length / anchor keys; returns true if something changed.
+  handleKeys(inp, camYaw) {
+    const s = this.step;
+    if (inp.wheel) {
+      if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight')) {
+        this.len[this.type] = Math.max(LEN_MIN, Math.min(LEN_MAX, this.len[this.type] - inp.wheel * LEN_STEP));
+      } else this.yaw = ((this.yaw + inp.wheel * s) % 360 + 360) % 360;
+    }
+    if (inp.pressed('KeyQ')) this.tilt += s;
+    if (inp.pressed('KeyE')) this.tilt -= s;
+    if (inp.pressed('KeyZ')) this.twist += s;
+    if (inp.pressed('KeyX')) this.twist -= s;
+    if (inp.pressed('KeyT')) this.stepIdx = (this.stepIdx + 1) % STEPS.length;
+    if (inp.pressed('KeyR')) this.resetRotation(camYaw);
+    if (inp.pressed('KeyG')) this.anchor[this.type] = (this.anchor[this.type] + 1) % PIECES[this.type].anchors(1).length;
+    if (inp.pressed('KeyV')) this.material = MATERIAL_KEYS[(MATERIAL_KEYS.indexOf(this.material) + 1) % MATERIAL_KEYS.length];
+    this.tilt = ((this.tilt + 180) % 360 + 360) % 360 - 180;
+    this.twist = ((this.twist + 180) % 360 + 360) % 360 - 180;
+  }
+
+  // Copy type, length, material and rotation from a placed piece (middle click).
+  copyFrom(pc) {
+    this.type = pc.t; this.len[pc.t] = pc.l; this.material = pc.m;
+    const e = new THREE.Euler().setFromQuaternion(pc.q, 'YZX'), d = THREE.MathUtils.RAD2DEG;
+    this.yaw = +(e.y * d).toFixed(2); this.tilt = +(e.z * d).toFixed(2); this.twist = +(e.x * d).toFixed(2);
+  }
+
+  // Work out where the piece would go for the current aim. Returns the plan (also kept in this.plan).
+  aim(origin, dir, terrain, bodyCheck) {
+    const w = this.world, t = this.type, l = this.len[t], def = PIECES[t];
+    const hitP = w.raycast(origin, dir, REACH);
+    const hitT = terrain.raycast(origin, dir, REACH);
+    const hit = hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP : hitT;
+    const far = hit ? hit.distance + 0.3 : REACH;
+
+    // nearest snap feature along the ray
+    let best = null;
+    for (const id of w.alongRay(origin, dir, far)) {
+      const pc = w.pieces.get(id), f = w.features(pc);
+      for (const p of f.points) {
+        const r = pointRay(p, origin, dir, far);
+        if (r.d < SNAP_POINT && (!best || r.d < best.score)) best = { score: r.d, pos: p.clone(), piece: pc, kind: 'point' };
+      }
+      for (const [a, b] of f.lines) {
+        const r = segRay(a, b, origin, dir, far);
+        const score = r.d + 0.1; // points win over lines
+        if (r.d < SNAP_LINE && (!best || score < best.score)) {
+          const along = Math.round((r.s * r.len) / 0.25) * 0.25, s = r.len > 0 ? Math.min(1, along / r.len) : 0;
+          best = { score, pos: a.clone().lerp(b, s), piece: pc, kind: 'line' };
+        }
+      }
+    }
+    const q = this.orientation();
+    let target, attach, snapped = false, floating = false;
+    if (best) { target = best.pos; attach = [best.piece.id]; snapped = true; }
+    else if (hit) {
+      const n = hit.piece ? hit.normal : new THREE.Vector3(0, 1, 0);
+      target = hit.point.clone().addScaledVector(n, def.rest);
+      attach = hit.piece ? [hit.piece.id] : ['t'];
+    } else { target = origin.clone().addScaledVector(dir, 3.5); attach = []; floating = true; }
+
+    const anchors = def.anchors(l), anc = anchors[this.anchor[t] % anchors.length];
+    const pos = target.clone().sub(anc.p.clone().applyQuaternion(q));
+    // validity
+    let why = '';
+    if (floating) why = 'Needs something to attach to';
+    else if (target.distanceTo(origin) > REACH + 0.5) why = 'Too far';
+    else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
+    else if (this.duplicate(t, l, pos, q)) why = 'Already built';
+    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, hitPiece: hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP.piece : null };
+    return this.plan;
+  }
+  overlapsBody(t, l, pos, q, body) {
+    const inv = new THREE.Matrix4().compose(pos, q, _one).invert();
+    for (const p of body) if (insideLocal(t, l, _v.copy(p).applyMatrix4(inv), 0.02)) return true;
+    return false;
+  }
+  duplicate(t, l, pos, q) {
+    for (const id of this.world.near(pos.x - 0.1, pos.z - 0.1, pos.x + 0.1, pos.z + 0.1)) {
+      const pc = this.world.pieces.get(id);
+      if (pc.t === t && Math.abs(pc.l - l) < 1e-3 && pc.p.distanceTo(pos) < 0.03 && pc.q.angleTo(q) < 0.02) return true;
+    }
+    return false;
+  }
+
+  // Show the ghost (or the removal outline) for the current plan.
+  show(removeTarget) {
+    for (const [t, g] of Object.entries(this.ghosts)) g.visible = false;
+    this.marker.visible = false;
+    this.removeBox.visible = false;
+    if (!this.active) return;
+    if (removeTarget) {
+      const pc = removeTarget, b = pc.box;
+      const c = b.min.clone().add(b.max).multiplyScalar(0.5), s = b.max.clone().sub(b.min).addScalar(0.04);
+      this.removeBox.matrix.compose(c.applyQuaternion(pc.q).add(pc.p), pc.q, s);
+      this.removeBox.visible = true;
+    }
+    const p = this.plan;
+    if (!p) return;
+    const g = this.ghosts[p.t];
+    pieceMatrix(p.t, p.l, p.pos, p.q, g.matrix);
+    g.material = p.valid ? this.okMat : this.badMat;
+    g.visible = true;
+    if (p.snapped) { this.marker.position.copy(p.target); this.marker.visible = true; }
+  }
+
+  newRecord() {
+    const p = this.plan;
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+    return {
+      id, t: p.t, m: p.m, l: p.l,
+      p: p.pos.toArray().map((x) => +x.toFixed(3)),
+      q: p.q.toArray().map((x) => +x.toFixed(5)),
+      a: p.attach.slice(0, 4),
+    };
+  }
+  describe() {
+    const t = this.type, f = (x) => `${+(+x).toFixed(1)}°`;
+    return `${PIECES[t].name} ${this.len[t].toFixed(2)} m · ${MATERIALS[this.material].name} · turn ${f(this.yaw)} tilt ${f(this.tilt)} twist ${f(this.twist)} · step ${this.step}° · joins at: ${this.plan?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}`;
+  }
+}

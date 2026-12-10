@@ -3,8 +3,8 @@
 A co-op browser game for up to 6 friends: an archipelago of low-poly islands you can explore, swim between and dig into.
 Every world is saved online, so friends can drop in any time with a link. No downloads.
 
-This is **milestone 1** of the plan in [DESIGN.md](DESIGN.md): islands, digging, day/night, swimming and shared, saved worlds.
-Building with snapping pieces comes next.
+Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, digging, day/night, swimming, shared and saved
+worlds) and **milestone 2** (building with snapping pieces).
 
 ## How to play
 
@@ -12,8 +12,11 @@ Building with snapping pieces comes next.
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Dig | Left click removes the 1 m cube of ground under the white outline |
-| Place soil | Right click puts a 1 m cube of soil back |
+| Tools | 1 shovel, 2 plank, 3 beam, 4 pole, 5 floor, 6 wall, 7 triangle |
+| Shovel | Left click digs out the 1 m cube under the white outline, right click puts soil back |
+| Build | Left click builds the green ghost, right click removes the piece outlined in red, middle click copies a piece |
+| Rotate | Mouse wheel turns, Q/E tilts, Z/X twists, T changes the angle step (15° → 5° → 45° → 90°), R resets |
+| Shape | Shift + mouse wheel cuts the length (0.5–4 m in 0.25 m steps), G picks which point of the piece joins, V changes the wood |
 | Map | M (shows islands and your friends) |
 | Menu | Esc (invite link, settings, leave) |
 
@@ -21,6 +24,9 @@ Building with snapping pieces comes next.
 - Everything anyone digs or fills is saved in that world, for everyone, even after you all leave.
 - **Explore offline** is a private world where nothing is saved.
 - Untouched ground is smooth; anything you dig or fill gets crisp cube edges, with half-cube slopes where it meets natural ground.
+- **Building:** pieces snap together at their ends, middles, corners and anywhere along their edges (in 0.25 m steps), at any
+  angle. A yellow dot shows the joint. With nothing to snap to, a piece rests on the ground or on the surface you aim at.
+  You can walk on what you build, and walls block you. Building is shared live and saved, like digging.
 - A full day lasts 20 minutes (about 14 min of daylight, 6 min of night) and is the same for everyone in a world.
 
 **Settings** (menu or Esc): graphics quality (Low / Medium / High), mouse sensitivity, field of view, volume, invert Y.
@@ -34,9 +40,12 @@ If the game stutters, switch to Medium or Low.
 - The terrain is a voxel grid (1 m samples). Chunks of 32×32 m are meshed in Web Workers with "surface nets":
   natural cells give smooth hills; edited cells are solved per axis, which gives sharp cubes.
 - Further away, a low-detail copy of the whole archipelago is drawn so distant islands are always on the horizon.
+- Building pieces join at their "core" (centre line or centre plane), so joints always line up. All pieces of one type and
+  wood are drawn as one instanced mesh, and collisions use the pieces' exact (rotated) boxes.
 - `relay/worker.js` is a Cloudflare Worker that serves the game and runs one Durable Object per world. The Durable Object
-  relays player positions, and is the authority for terrain edits: it checks them, saves them in its SQLite storage
-  (one row per edited chunk), sends them to everyone in the same order, and sends the saved world to anyone who joins.
+  relays player positions, and is the authority for terrain edits and building: it checks them, saves them in its SQLite
+  storage (one row per edited chunk, one row per piece), sends them to everyone in the same order, and sends the saved
+  world to anyone who joins. A world can hold up to 30,000 pieces.
 
 ## Run it locally
 
@@ -64,7 +73,7 @@ The Worker name in `wrangler.jsonc` (`island`) must match the project name in Cl
 
 **Free plan limits:** Durable Objects on the free plan allow 100,000 requests a day (incoming WebSocket messages count
 at 20 per request), 100,000 SQLite rows written a day and 5 GB of storage. Each player sends 10 position updates a second,
-so 6 players use about 11,000 requests an hour. Each dig or fill writes 1–2 rows, so a busy evening is a few thousand writes.
+so 6 players use about 11,000 requests an hour. Each dig or fill writes 1–2 rows and each piece placed or removed writes 1, so a busy evening is a few thousand writes.
 
 ## Tests
 
@@ -72,7 +81,8 @@ The tests drive the real game in headless Chrome through debug hooks (`?debug&no
 Start the game with `npm run preview`, install Playwright (`npm i -D playwright && npx playwright install chromium`), then:
 
 ```bash
-node tests/multi.mjs     # two players share digging live; a later player gets the saved world
+node tests/multi.mjs     # two players share digging and building live; a later player gets the saved world
+node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
@@ -93,6 +103,8 @@ src/terrain.js        chunk streaming, edits, ground/raycast queries, distant-is
 src/water.js          ocean shader: shallows, depth colour, shore foam, sun glints
 src/sky.js            sky dome, sun/moon/stars/clouds and the day/night lighting
 src/vegetation.js     palms, jungle trees, bushes, rocks, grass (instanced)
+src/pieces.js         building piece types: sizes, snap points/lines, joint points, geometry
+src/building.js       placed pieces (storage, instanced drawing, collisions) and the build tool (snapping, ghost)
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags
 src/hud.js            clock, toasts, map and player list
@@ -101,6 +113,6 @@ src/audio.js          synthesized sound (surf, wind, digging, splashes, steps)
 src/post.js           bloom, light film grade, underwater tint
 src/shaders.js        wind sway and ground-detail shader tweaks
 src/settings.js       saved settings and quality presets
-relay/worker.js       Cloudflare Worker + World Durable Object (relay + saved edits)
+relay/worker.js       Cloudflare Worker + World Durable Object (relay + saved edits and pieces)
 tests/                headless browser tests
 ```
