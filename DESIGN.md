@@ -1,0 +1,127 @@
+# Island: co-op archipelago survival + free-form building
+
+Design doc and handoff. Paste or attach this at the start of a new session.
+
+## Who / context
+- Owner: Denis. Prefers Claude to build, test and push; balance tuning is low priority; wants honest feasibility notes.
+- Repo: https://github.com/sdenis13/island (empty at start; Claude pushes to `main`).
+- Hosting: a new Cloudflare Worker (name must match the Cloudflare project, default `island`) that serves the game files and a Durable Object per world. Auto-deploy on push to `main`, like Bigfoot.
+- Previous project (finished, live, keep untouched): **Sasquatch: Night Hunt**, https://github.com/sdenis13/hugefoot-browser
+  - Reuse from it: `relay/worker.js` (rooms, host migration), `src/net.js`, `src/input.js`, `src/audio.js` (synth sounds), `src/post.js` (bloom, grain, vignette), `src/settings.js` (quality presets), `src/shaders.js` (wind), `src/sculpt.js` (surface-nets mesher, used for the smooth terrain here too), `src/models.js` (capsule/blob characters), sky/fog/weather/rain from `src/env.js` and `src/world.js`, the test scripts approach.
+
+## What changed from the first plan
+- **No Minecraft blocks.** The world is not made of cubes and the look is not pixel-textured.
+- **Look = Bigfoot style:** simple low-poly, soft blob shapes, flat colours from vertex colours, no texture files, made cinematic by lighting and post-processing.
+- **Digging stays grid-based** (you remove terrain one cell at a time), but the terrain is drawn smooth, not as cubes.
+- **Building = snapping pieces** (planks, beams, poles, panels...) that connect at many points and at any angle, for maximum creativity.
+- **An archipelago, not one island:** several islands with different resources, and you must sail between them.
+
+## Core decisions
+- **Genre:** co-op survival + building. Up to ~4–6 friends, browser, no download, share a link.
+- **World:** one **persistent saved archipelago per group**. Friends join any time; the world is stored online.
+- **Purpose:** sandbox freedom + **night creatures and raids** that attack bases + an optional **escape goal** (rebuild a radio or a seaworthy ship from rare parts found on different islands).
+
+## Look
+- Low-poly, flat-shaded, vertex-coloured surfaces with a little procedural noise computed in the shader (no texture atlas; see lessons learned).
+- Terrain: smooth faceted hills, cliffs and caves (surface nets over the voxel grid), coloured by material (sand, soil, grass, rock, ore veins).
+- Characters and creatures: soft capsule/blob bodies like Bigfoot's models.
+- Atmosphere does the heavy lifting: real shadows, fog, day/night with sunsets, storms and rain, a nice stylised ocean with shore foam, swaying palms and grass, flickering torch light, bloom, fireflies, birds, crabs, fish.
+
+## Terrain and digging
+- Terrain is a **voxel grid** (1 m cells to start; maybe 0.5 m later) with a material per cell, generated from a seed. Only edits are stored.
+- Meshed per chunk in a Web Worker with **surface nets** (already in `sculpt.js`), so the ground looks smooth and organic, not blocky.
+- Shovel removes one cell; pick for rock/ore; better tools dig 3×3. You can put soil back (fill, raise, make ramps).
+- Caves, tunnels, ore veins and buried loot under the surface.
+- Feasibility: proven technique, moderate work. The main cost is re-meshing a chunk after each dig; chunks of 16×16×64 in a worker keep that fast.
+
+## Building: snapping pieces (the heart of the game)
+Inspiration: Valheim (snap points + structural support), Sons of the Forest (logs at any angle, cut to length), Raft (floating builds).
+
+**Pieces** (each in several materials: driftwood, bamboo, hardwood, stone, metal sheet):
+- Linear: plank, beam/log, pole, rope. Cut to length (0.5–4 m in 0.25 m steps) when placing.
+- Panels: floor/wall board (2×2, 2×1, 1×1), triangle panel (roofs and odd angles), window panel, door, hatch, gate.
+- Helpers: stairs, ladder, railing, bracket, foundation pile (driven into the ground).
+- Functional: bed (respawn), workbench, storage chest, campfire, torch, rain catcher, drying rack, later traps.
+
+**Snapping rules:**
+- Every piece has **snap points** (ends, middle, quarters, corners) and **snap lines** (its edges and centre line). A new piece can attach to a point, or slide anywhere along a line (with an optional 0.25 m step).
+- **Any angle:** once attached, the piece swings around the connection like a hinge. Rotation steps of 90° / 45° / 15° / 5° / free, chosen with a key; rotate on all three axes.
+- **Flush on surfaces:** panels can lie on any face of another piece or on the terrain.
+- **Free placement** (no snapping) is allowed, as long as the piece touches something.
+- Green/red ghost preview; shows which connection it will use and how much support it will get.
+- Each placed piece stores its **connections** (which pieces it is attached to). These drive structural support, collapse, and which pieces belong to a boat.
+
+**Structural support (Valheim-style, adapted to free angles):**
+- Pieces touching terrain or a foundation pile have full support. Support flows through connections and drops per piece, more for horizontal spans and weak materials (bamboo < wood < stone < metal).
+- Below a threshold a piece breaks and falls as physics debris, which can bring down what it held. Big builds need real pillars and bracing.
+
+**Tools:** copy/paste, mirror, and **blueprints** saved and shared with the group (a blueprint = a list of pieces with relative positions).
+
+**Rendering:** one `InstancedMesh` per piece type × material (length is a per-instance scale), so thousands of pieces stay cheap.
+
+**Feasibility (honest):** the snapping system itself is very doable. Two parts are the hard ones:
+1. Good feel of the placement tool (picking the right snap among many candidates, not fighting the player). Expect several rounds of tuning.
+2. Free angles make collisions and creature path-finding harder than on a block grid. Plan: pieces are rasterised into a coarse 0.5 m "occupancy grid" used for creature path-finding and simple overlap checks; players collide with the real piece boxes.
+
+## Archipelago and travel
+- World about 1.5 × 1.5 km of ocean to start (can grow), with 6–8 islands. Chunks stream in around each player; distant islands show as low-detail silhouettes.
+- Each island has its own look, dangers and resources, so travel is necessary:
+
+| Island | Character | Key resources |
+|---|---|---|
+| Home island (start) | Beach, palms, small hill, a stream | Driftwood, palm wood, fibre, stone, coconuts, crabs |
+| Jungle island | Dense, dark, more wildlife | Hardwood, bamboo, vines (rope), fruit |
+| Rocky isle | Cliffs, seabird colonies | Stone, iron ore, eggs |
+| Mangrove swamp | Shallow, foggy, slow to move through | Clay, resin/tar (needed to seal boats), herbs |
+| Coral atoll | Reef and lagoon, diving | Coral (lime), pearls, fish, a sunken wreck |
+| Wreck sandbars | Tiny islets, exposed to storms | Salvaged metal, nails, cloth (sails), rare parts |
+| Volcano island | Caves, lava, creature nests | Obsidian, sulfur, gold/rare ore, escape parts |
+| Ruins island (optional) | Old stone ruins, puzzles | Cut stone, radio parts |
+
+- **Resource chains force sailing:** sails need cloth from the wrecks, sealed hulls need resin from the mangroves, metal tools need ore from the rocky isle, the escape needs parts from the most dangerous islands.
+- **Ways to travel:**
+  - Swimming: limited by stamina; sharks in deep water; can dive for reef loot.
+  - **Starter raft:** a craftable ready-made raft with paddles, so the second island is reachable early.
+  - **Player-built boats:** place a *hull core* piece and build on it with the normal snapping pieces. Floating pieces (logs, barrels, sealed panels) give buoyancy, paddles/sails/rudder give control. Sails use the wind from the weather system. Storms make crossings risky.
+  - Rope bridges and zip-lines between nearby islets.
+  - A map table that fills in as islands are explored.
+- **Feasibility (honest):** player-built boats are the riskiest feature. A moving build with friends standing on it needs the boat to be simulated by one client (the driver), positions sent 10–20 times a second, and players aboard stored relative to the boat. Doable, but it's its own milestone with a size cap (e.g. ~300 pieces per boat). The starter raft guarantees travel works even if custom boats take longer.
+
+## Survival, creatures, raids (from the first plan, still valid)
+- Health, hunger, thirst, cooking, sleeping.
+- Night creatures; **raids** that path-find to the weakest point of a base and attack the piece blocking their path with the least health. Enemy types: diggers (tunnel under walls), climbers, flyers during storms, swimmers that attack boats.
+- Combat with feel: light/heavy swing, block, dodge, bow, thrown spear.
+- Island pressure: storms that damage exposed builds, tides that flood low ground, a rumbling volcano.
+- Later: seasons by day count (dry season, monsoon), proximity voice chat (WebRTC), walkie-talkies built from parts.
+
+## Architecture
+- **Client:** Three.js + Vite. Terrain chunks 16×16×64 meshed in a Web Worker (surface nets). Pieces as instanced meshes. Bigfoot post-processing and quality presets.
+- **Server:** one Durable Object per world:
+  - The authority for the world: orders and validates edits, sends the world to joining players.
+  - SQLite tables: `terrain_chunks` (one row per edited chunk, a compressed diff blob), `pieces` (id, type, material, length, position, rotation, health, connections, boat id), `boats` (last parked position), `players` (inventory, spawn point).
+  - Batch writes: dirty chunks flushed every few seconds; boats saved when parked or every ~30 s, never every frame.
+- **Host client** (as in Bigfoot, with host migration) runs creatures, raids, structural-collapse checks and sends the results as edits.
+- **Free-tier budget:** Workers Free allows 100,000 SQLite rows written and 5 million rows read per day, and 5 GB of storage per account in total. A busy evening of building is a few thousand writes, so a group fits easily if writes stay batched. Also check how WebSocket messages count towards the 100,000 Worker requests per day.
+
+## Milestones
+1. **Islands you can walk and dig:** 2–3 islands from a seed, smooth voxel terrain, ocean, day/night, walking, swimming, dig and fill. Multiplayer: see friends, shared digging.
+2. **Snap building core:** plank, beam, pole, floor, wall, triangle; snap points and lines, angle steps, cut to length, ghost preview, remove. Shared and **saved in the Durable Object** (world survives everyone leaving).
+3. **Gathering and crafting:** inventory, hotbar, trees/stone/ore, workbench, starter raft, the full archipelago with resources split across islands.
+4. **Survival:** health, hunger, cooking, night creatures, simple combat and weapons.
+5. **Structural support and raids:** support/collapse with debris, material tiers, doors, traps, raids.
+6. **Player-built boats** (hull core, floats, sails, rudder), rope bridges, zip-lines, blueprints, copy/paste/mirror.
+7. **Escape project**, storms/tides/volcano, then voice chat, polish, performance presets.
+
+## Open questions for Denis
+- Digging: smooth terrain (planned) or should dug holes show visible cube steps?
+- Default rotation step when placing: 15° (planned) or free?
+
+## Lessons learned from the Bigfoot build (avoid repeating)
+- Cloudflare build runs `npm ci`: keep `package-lock.json` in sync (pin `@types/node@^22` as a devDependency; vite and wrangler deps conflict otherwise).
+- Worker `name` in `wrangler.jsonc` must match the Cloudflare project name (it defaults to the repo name).
+- Durable Objects on the free plan must be SQLite-backed (`new_sqlite_classes` migration).
+- Custom textures sampled in patched Lambert shaders broke shadow receiving; compute detail noise in the shader instead.
+- Use the exact rendered terrain height for feet/decals, not a smooth approximation.
+- Watch draw calls: merge static meshes, instance repeated objects. Aim for under ~300 calls on High.
+- Testing: Playwright + headless Chrome with SwiftShader, debug hooks (`?debug&noloop`, `window.__step`, `window.__game`), multi-page tests through `wrangler dev`. Local loopback messages are delivered on a microtask, so read results in a separate `evaluate` call.
+- Colours set via hex in three.js are converted to linear: night scenes need much brighter base colours/ambient than expected; check screenshots for both day and night.
