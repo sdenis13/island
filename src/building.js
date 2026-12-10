@@ -1,6 +1,6 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, supportLoss } from './pieces.js';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss } from './pieces.js';
 import { patchDetail } from './shaders.js';
 import { hashString } from './noise.js';
 
@@ -401,6 +401,7 @@ export class BuildTool {
 
   // Copy type, length, material and rotation from a placed piece (middle click).
   copyFrom(pc) {
+    if (PIECES[pc.t].fixed) return;
     this.type = pc.t; this.len[pc.t] = pc.l; this.material = pc.m;
     const e = new THREE.Euler().setFromQuaternion(pc.q, 'YZX'), d = THREE.MathUtils.RAD2DEG;
     this.yaw = +(e.y * d).toFixed(2); this.tilt = +(e.z * d).toFixed(2); this.twist = +(e.x * d).toFixed(2);
@@ -452,7 +453,8 @@ export class BuildTool {
     const anchors = def.anchors(l), anc = anchors[this.anchor[t] % anchors.length];
     const pos = target.clone().sub(anc.p.clone().applyQuaternion(q));
     // validity
-    const cost = pieceCost(t, l), res = MATERIALS[this.material].res, have = inv ? (inv[res] || 0) : Infinity;
+    const costs = pieceCosts(t, l, this.material);
+    const missing = inv ? costs.find((c) => (inv[c.res] || 0) < c.n) : null;
     const support = floating ? -1 : w.previewSupport(t, this.material, l, pos, q);
     let why = '';
     if (floating) why = 'Needs something to attach to';
@@ -460,8 +462,8 @@ export class BuildTool {
     else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
     else if (this.duplicate(t, l, pos, q)) why = 'Already built';
     else if (support <= 0) why = 'Not enough support: add a pole or wall underneath';
-    else if (have < cost) why = `Needs ${cost} ${MATERIALS[this.material].name.toLowerCase()} (you have ${have}). V changes the wood.`;
-    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, cost, res, support, hitPiece: hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP.piece : null };
+    else if (missing) why = def.craft ? `Needs ${costs.map((c) => `${c.n} ${c.res}`).join(' + ')}` : `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0}). V changes the wood.`;
+    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, costs, support, hitPiece: hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP.piece : null };
     return this.plan;
   }
   overlapsBody(t, l, pos, q, body) {
@@ -511,6 +513,7 @@ export class BuildTool {
   describe() {
     const t = this.type, f = (x) => `${+(+x).toFixed(1)}°`;
     const p = this.plan, sup = p && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
+    if (PIECES[t].fixed) return `${PIECES[t].name} · turn ${f(this.yaw)} (mouse wheel) · Esc or 1–8 to cancel`;
     return `${PIECES[t].name} ${this.len[t].toFixed(2)} m · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)} tilt ${f(this.tilt)} twist ${f(this.twist)} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${sup}`;
   }
 }

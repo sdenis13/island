@@ -9,12 +9,14 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark'];
 const MAX_PIECES = 30000;
 const PIECE_BATCH = 400;
 const REGROW_MS = 45 * 60 * 1000;   // must match src/vegetation.js
-const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil'];
+const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian',
+  'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel']; // must match src/crafting.js
+const MAX_VEHICLES = 40;
 
 export default {
   async fetch(request, env) {
@@ -40,7 +42,10 @@ export class World extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS cut (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS vehicles (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.lastSave = new Map(); // ws -> time of last player save
+    this.seats = new Map();    // vehicle id -> [player id or null] x4 (not stored; everyone stands up when the world empties)
+    this.vehSaved = new Map(); // vehicle id -> time its position was last written
     this.chunks = null; // chunkKey -> Map("x,y,z" -> v), loaded on first use
     this.pieces = null; // id -> piece record, loaded on first use
     this.rate = new Map(); // ws -> {t, n}
@@ -103,8 +108,13 @@ export class World extends DurableObject {
     this.sql.exec('DELETE FROM cut WHERE at < ?', Date.now() - REGROW_MS);
     const cut = [];
     for (const row of this.sql.exec('SELECT id, at FROM cut')) cut.push([row.id, row.at]);
+    const vehicles = [];
+    for (const row of this.sql.exec('SELECT data FROM vehicles')) vehicles.push(JSON.parse(row.data));
+    // forget seats of players who are no longer here
+    const here = new Set(existing.map((ws) => this.info(ws).id));
+    for (const [vid, seats] of this.seats) this.seats.set(vid, seats.map((pid) => (pid && here.has(pid) ? pid : null)));
     server.send(JSON.stringify({
-      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut,
+      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats),
       peers: existing.map((ws) => { const a = this.info(ws); return { id: a.id, name: a.name }; }),
     }));
     // Send the saved terrain edits in batches, then a marker so the client knows the world is complete.
@@ -140,6 +150,8 @@ export class World extends DurableObject {
     if (msg.t === 'build') { this.build(ws, me, msg); return; }
     if (msg.t === 'save') { this.savePlayer(ws, me, msg); return; }
     if (msg.t === 'gather') { this.gather(ws, me, msg); return; }
+    if (msg.t === 'veh') { this.vehicle(ws, me, msg); return; }
+    if (msg.t === 'seat') { this.seat(ws, me, msg); return; }
     const to = msg.to;
     delete msg.to;
     msg.from = me.id;
@@ -238,6 +250,59 @@ export class World extends DurableObject {
     for (const p of this.peers()) p.send(out);
   }
 
+  // Rafts: launch (add), pick up (del), and position updates from whoever sits in seat 0.
+  vehicle(ws, me, msg) {
+    const fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+    const inWorld = (p) => Math.abs(p[0]) <= WORLD_HALF && Math.abs(p[2]) <= WORLD_HALF;
+    const get = (id) => { for (const row of this.sql.exec('SELECT data FROM vehicles WHERE id = ?', id)) return JSON.parse(row.data); return null; };
+    if (msg.op === 'move') {
+      const seats = this.seats.get(msg.id);
+      if (!seats || seats[0] !== me.id || !fin(msg.p, 3) || !inWorld(msg.p) || typeof msg.yaw !== 'number' || !Number.isFinite(msg.yaw)) return;
+      const out = JSON.stringify({ t: 'veh', op: 'move', id: msg.id, p: msg.p, yaw: msg.yaw, from: me.id });
+      for (const p of this.peers(ws)) p.send(out);
+      const now = Date.now();
+      if (now - (this.vehSaved.get(msg.id) || 0) > 5000 || msg.park) {
+        const v = get(msg.id);
+        if (v) { v.p = msg.p.map((x) => +x.toFixed(2)); v.yaw = +msg.yaw.toFixed(3); this.sql.exec('UPDATE vehicles SET data = ? WHERE id = ?', JSON.stringify(v), v.id); this.vehSaved.set(msg.id, now); }
+      }
+      return;
+    }
+    if (!this.rateOk(ws)) return;
+    if (msg.op === 'add') {
+      const v = msg.v;
+      if (!v || typeof v.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(v.id) || get(v.id) || !fin(v.p, 3) || !inWorld(v.p) || typeof v.yaw !== 'number' || !Number.isFinite(v.yaw)) return;
+      let n = 0; for (const row of this.sql.exec('SELECT COUNT(*) AS n FROM vehicles')) n = row.n;
+      if (n >= MAX_VEHICLES) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has too many rafts.' })); return; }
+      const rec = { id: v.id, type: 'raft', sail: !!v.sail, p: v.p.map((x) => +x.toFixed(2)), yaw: +v.yaw.toFixed(3) };
+      this.sql.exec('INSERT INTO vehicles (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
+      const out = JSON.stringify({ t: 'veh', op: 'add', v: rec, from: me.id });
+      for (const p of this.peers()) p.send(out);
+    } else if (msg.op === 'del') {
+      if (typeof msg.id !== 'string' || !get(msg.id)) return;
+      if ((this.seats.get(msg.id) || []).some((x) => x)) return; // someone is aboard
+      this.sql.exec('DELETE FROM vehicles WHERE id = ?', msg.id);
+      this.seats.delete(msg.id);
+      const out = JSON.stringify({ t: 'veh', op: 'del', id: msg.id, from: me.id });
+      for (const p of this.peers()) p.send(out);
+    }
+  }
+  // Take a seat (seat 0..3) or stand up (seat -1). The server decides, so two players can't share a seat.
+  seat(ws, me, msg) {
+    if (typeof msg.id !== 'string' || !Number.isInteger(msg.seat) || msg.seat < -1 || msg.seat > 3) return;
+    let exists = false;
+    for (const row of this.sql.exec('SELECT id FROM vehicles WHERE id = ?', msg.id)) exists = true;
+    if (!exists) return;
+    const seats = this.seats.get(msg.id) || [null, null, null, null];
+    for (const [vid, ss] of this.seats) for (let i = 0; i < 4; i++) if (ss[i] === me.id) ss[i] = null; // one seat at a time
+    if (msg.seat >= 0) { if (seats[msg.seat]) return this.broadcastSeats(); seats[msg.seat] = me.id; }
+    this.seats.set(msg.id, seats);
+    this.broadcastSeats();
+  }
+  broadcastSeats() {
+    const out = JSON.stringify({ t: 'seats', seats: Object.fromEntries(this.seats) });
+    for (const p of this.peers()) p.send(out);
+  }
+
   async webSocketClose(ws) { this.left(ws); }
   async webSocketError(ws) { this.left(ws); }
   left(ws) {
@@ -245,7 +310,10 @@ export class World extends DurableObject {
     this.rate.delete(ws); this.lastSave.delete(ws);
     if (!me || me.gone) return;
     ws.serializeAttachment({ ...me, gone: true });
+    let freed = false;
+    for (const ss of this.seats.values()) for (let i = 0; i < 4; i++) if (ss[i] === me.id) { ss[i] = null; freed = true; }
     const hostId = this.hostId(ws);
+    if (freed) { const out = JSON.stringify({ t: 'seats', seats: Object.fromEntries(this.seats) }); for (const p of this.peers(ws)) p.send(out); }
     const msg = JSON.stringify({ t: 'leave', id: me.id, hostId });
     for (const p of this.peers(ws)) p.send(msg);
     try { ws.close(1000, 'bye'); } catch { /* already closed */ }

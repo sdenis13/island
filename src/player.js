@@ -62,6 +62,7 @@ export class Player {
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch));
 
     if (inp.pressed('KeyF') && this.debug) { this.fly = !this.fly; this.vel.set(0, 0, 0); }
+    if (this.seated) { this.speed = 0; this.onGround = false; this.setCamera(dt); return; } // riding a raft: the game moves us
     // Don't simulate until the ground under us is meshed (avoids falling through on load / fast travel).
     if (!t.isLoaded(this.pos.x, this.pos.z)) { this.setCamera(dt); return; }
     if (this.waitingForGround) {
@@ -164,7 +165,7 @@ export class Player {
     this.bob = moving ? this.bob + dt * this.speed * 2.2 : this.bob * Math.max(0, 1 - 8 * dt);
     const bobY = moving ? Math.sin(this.bob) * 0.045 : 0;
     const swimY = this.swimming ? Math.sin(performance.now() * 0.0018) * 0.05 : 0;
-    this.camera.position.set(this.pos.x, this.pos.y + EYE + bobY + swimY, this.pos.z);
+    this.camera.position.set(this.pos.x, this.pos.y + (this.seated ? 1.05 : EYE) + bobY + swimY, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 

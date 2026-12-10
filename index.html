@@ -34,6 +34,9 @@
           <p>WASD move · Mouse look · Shift sprint · Space jump / swim up · C dive · M map · Esc menu</p>
           <p><b>1</b> Shovel: <b>left click</b> dig out a 1 m cube of ground (gives soil, deep down stone), <b>right click</b> place soil back.</p>
           <p><b>2</b> Axe: chop palms (palm wood) and jungle trees (hardwood), break rocks (stone), pick up driftwood on beaches. Trees grow back after 45 minutes.</p>
+          <p><b>Tab</b> Crafting: rope, torch, workbench, raft, sail raft, iron tools. <b>E</b> board a raft (Shift+E picks it up), <b>L</b> torch.
+            Each island has its own resources: hardwood on Jungle Island, iron ore on Rocky Isle, resin in the Mangrove Swamp,
+            cloth at the Wreck Islets, obsidian on Volcano Island.</p>
           <p><b>3–8</b> Build: plank, beam, pole, floor, wall, triangle. Building costs wood (you get it back when you remove a piece).
             Pieces need support: overhangs need poles or walls under them, or they fall down. Pieces snap at ends, middles, corners and along edges.
             <b>Wheel</b> turn, <b>Q/E</b> tilt, <b>Z/X</b> twist, <b>Shift+Wheel</b> length, <b>G</b> joint point, <b>T</b> angle step, <b>V</b> wood type.
@@ -61,6 +64,7 @@
       </div>
       <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · M map<br>
         1 Shovel (left dig, right soil) · 2 Axe (chop, break, pick up) · 3–8 build pieces (left build, right remove, middle copy)<br>
+        Tab crafting · E board raft (Shift+E pick up) · L torch<br>
         Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</p>
       <div class="row">
         <button class="btn-settings">Settings</button>
@@ -82,6 +86,15 @@
       <label class="check"><input id="set-invert" type="checkbox" /> Invert mouse Y</label>
       <p class="muted">Graphics changes apply the next time you enter a world.</p>
       <div class="row"><button id="btn-settings-close" class="primary">Done</button></div>
+    </div>
+  </div>
+
+  <!-- Crafting (Tab) -->
+  <div id="craft" class="screen hidden">
+    <div class="panel wide">
+      <h2>Crafting <span class="muted">Tab to close</span></h2>
+      <div id="craft-list"></div>
+      <div id="craft-actions" class="row"></div>
     </div>
   </div>
 

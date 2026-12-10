@@ -70,3 +70,17 @@ summary { cursor: pointer; }
 #inventory .res-palm { border-color: #b07a45; } #inventory .res-hard { border-color: #5e3d24; } #inventory .res-drift { border-color: #c9c2b2; }
 #inventory .res-stone { border-color: #8a8d90; } #inventory .res-soil { border-color: #7a5532; }
 #hotbar .slot { min-width: 64px; }
+
+.panel.wide { width: min(720px, 94vw); max-height: 86vh; overflow-y: auto; }
+#craft-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.recipe { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px; }
+.recipe .r-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.recipe .tag { font-size: 11px; background: #5a3d1e; padding: 2px 6px; border-radius: 4px; color: #ffd9a0; }
+.recipe .r-needs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.need { font-size: 12px; padding: 2px 6px; border-radius: 4px; }
+.need.ok { background: rgba(90,200,120,0.25); color: #b8f5c8; } .need.no { background: rgba(220,90,70,0.25); color: #ffc0b0; }
+.recipe .r-desc { font-size: 12px; color: #a9cfcf; margin-bottom: 8px; }
+.recipe button { padding: 6px 12px; font-size: 13px; }
+.recipe button:disabled, #craft-actions button:disabled { opacity: 0.45; cursor: default; }
+.recipe .why { font-size: 12px; color: #ff9d8a; margin-left: 8px; }
+#craft-actions .why { font-size: 13px; color: #ff9d8a; }

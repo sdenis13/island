@@ -13,12 +13,21 @@ import { shared } from './shaders.js';
 import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
 import { BuildWorld, BuildTool } from './building.js';
-import { PIECES, MATERIALS, pieceCost } from './pieces.js';
+import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
+import { ITEMS, ALWAYS_SHOWN, newInventory, canCraft, CraftMenu } from './crafting.js';
+import { Vehicles } from './vehicles.js';
+import { createLandmarks } from './landmarks.js';
 
 export const SLOTS = ['shovel', 'axe', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle'];
-export const RESOURCES = { palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil' };
-// What gathering gives: hits needed and the reward.
-const GATHER = { palm: { hits: 4, res: 'palm', n: 4, name: 'palm' }, jungle: { hits: 5, res: 'hard', n: 5, name: 'tree' }, rock: { hits: 5, res: 'stone', n: 3, name: 'rock' }, drift: { hits: 1, res: 'drift', n: 2, name: 'driftwood' } };
+// What gathering gives: hits needed (halved with the iron axe) and the reward.
+const GATHER = {
+  palm: { hits: 4, give: { palm: 4 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5 }, name: 'tree' },
+  rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
+  bush: { hits: 1, give: { fiber: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
+  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2 }, name: 'mangrove' },
+  crate: { hits: 2, give: { cloth: 2, iron: 1 }, name: 'salvage crate', verb: 'break open' },
+};
+const TREES = { palm: true, jungle: true, mangrove: true };
 
 const REACH = 5.5;
 const SHIRT_CSS = ['#e0663a', '#3a8fe0', '#e0c43a', '#6bc04a', '#b35ad6', '#3ac2b8', '#e05a8a', '#f0f0f0'];
@@ -32,7 +41,7 @@ export class Game {
     this.running = false; this.time = 0; this.digCooldown = 0; this.sendTimer = 0; this.swing = 0;
     this.lastIsland = undefined;
     this.creative = this.debug && this.params.has('creative');
-    this.inv = { palm: 0, hard: 0, drift: 12, stone: 0, soil: 0 };
+    this.inv = newInventory(); this.inv.drift = 12;
     if (this.creative) for (const k of Object.keys(this.inv)) this.inv[k] = 9999;
     this.hits = new Map(); this.debris = []; this.collapsing = new Set();
     this.saveTimer = 0; this.savedKey = '';
@@ -72,6 +81,15 @@ export class Game {
     this.tool = new BuildTool(scene, this.build);
     this.player.build = this.build;
     this.build.terrain = this.terrain;
+    this.vehicles = new Vehicles(scene, this.terrain);
+    this.ride = null; // { v, seat } while aboard a raft
+    this.landmarks = createLandmarks(scene, this.gen);
+    this.craftMenu = new CraftMenu(this);
+    this.placing = null;
+    // torch lights: [0] is ours, the rest follow friends carrying lit torches
+    this.torchOn = false;
+    this.lights = [];
+    for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffa050, 0, 18, 1.6); scene.add(l); this.lights.push(l); }
     this.slot = 0;
     this.avatars = new Avatars(scene);
     this.hud = new Hud(this.terrain, this.gen);
@@ -84,6 +102,7 @@ export class Game {
     this.buildShovel();
     this.buildHammer();
     this.buildAxe();
+    this.buildTorch();
 
     // spawn
     const sp = this.gen.spawnPoint();
@@ -129,6 +148,17 @@ export class Game {
       }
       if (pc && !initial && pc.p.distanceTo(this.camera.position) < 40) this.audio.play(op.op === 'add' ? 'build' : op.c ? 'collapse' : 'unbuild', pc.p.clone());
     });
+    net.on('veh', (m, from) => {
+      if (m.op === 'add' && m.v) {
+        this.vehicles.add(m.v);
+        if (from === net.id) this.hud.toast('Raft launched: walk up and press E to board', 3);
+      } else if (m.op === 'del') {
+        const v = this.vehicles.list.get(m.id);
+        if (v && from === net.id) { this.inv[v.sail ? 'sailraft' : 'raft']++; this.invChanged = true; this.hud.toast('Raft picked up', 1.5); }
+        this.vehicles.remove(m.id);
+      } else if (m.op === 'move' && (!this.ride || this.ride.v.id !== m.id || this.ride.seat !== 0)) this.vehicles.push(m.id, m.p, m.yaw);
+    });
+    net.on('seats', (seats) => this.onSeats(seats));
     net.on('gather', (id, at, from) => {
       this.veg.setCut(id, at);
       const it = this.veg.find(id);
@@ -136,8 +166,9 @@ export class Game {
       if (Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z) < 120) this.spawnGatherDebris(it);
       if (from === net.id) {
         const g = GATHER[it.kind];
-        this.inv[g.res] += g.n; this.invChanged = true;
-        this.hud.toast(`+${g.n} ${RESOURCES[g.res].toLowerCase()}`, 1.5);
+        for (const [k, n] of Object.entries(g.give)) this.inv[k] += n;
+        this.invChanged = true;
+        this.hud.toast(Object.entries(g.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.6);
       }
     });
     net.on('notice', (text) => this.hud.toast(text, 4));
@@ -192,6 +223,109 @@ export class Game {
     g.visible = false;
     this.axe = g; this.camera.add(g);
   }
+  buildTorch() {
+    const g = new THREE.Group();
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.42, 6), new THREE.MeshLambertMaterial({ color: 0x6a4a2a }));
+    g.add(stick);
+    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.08, 6), new THREE.MeshLambertMaterial({ color: 0x3a2a1a })); wrap.position.y = 0.2; g.add(wrap);
+    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.1, 0.25) }));
+    this.flame.position.y = 0.28; g.add(this.flame);
+    g.position.set(-0.36, -0.38, -0.72); g.rotation.set(0.15, 0, 0.25); g.scale.setScalar(0.85);
+    for (const m of g.children) m.renderOrder = 5;
+    g.visible = false;
+    this.torch = g; this.camera.add(g);
+  }
+  // ----- crafting -----
+  toggleCraft(v = !this.craftMenu.open) {
+    if (v === this.craftMenu.open) return;
+    this.craftMenu.show(v);
+    if (v) document.exitPointerLock?.(); else this.input.requestLock();
+    this.onCraftToggle?.(v);
+  }
+  nearBench() {
+    const p = this.player.pos;
+    for (const id of this.build.near(p.x - 4, p.z - 4, p.x + 4, p.z + 4)) { const pc = this.build.pieces.get(id); if (pc.t === 'bench' && pc.p.distanceTo(p) < 4.5) return true; }
+    return false;
+  }
+  craft(r) {
+    if (!r || canCraft(r, this.inv, this.nearBench())) return;
+    if (r.place) { // placed like a building piece; the cost is paid when it's placed
+      this.toggleCraft(false);
+      this.placing = r.place;
+      this.tool.setActive(true, r.place);
+      this.tool.resetRotation(this.player.yaw);
+      this.hud.setSlot(this.slot, true);
+      this.hud.toast(`Place the ${PIECES[r.place].name.toLowerCase()}: left click`, 2.5);
+      return;
+    }
+    for (const [k, n] of Object.entries(r.needs)) this.inv[k] -= n;
+    for (const [k, n] of Object.entries(r.gives)) this.inv[k] += n;
+    this.invChanged = true;
+    this.audio.play('build', null);
+    this.hud.toast(`Crafted: ${r.name}`, 1.5);
+  }
+  launchSpot() { return this.ride ? null : this.vehicles.launchSpot(this.camera.position, this.player.yaw); }
+  craftAction(a) {
+    const sail = a === 'launch-sail', key = sail ? 'sailraft' : 'raft';
+    const spot = this.launchSpot();
+    if (!spot || this.inv[key] < 1) return;
+    this.inv[key]--; this.invChanged = true;
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+    this.net.sendVeh({ op: 'add', v: { id, sail, p: [spot.x, spot.y, spot.z], yaw: this.player.yaw } }); // facing out to sea, like you
+    this.toggleCraft(false);
+  }
+  // ----- rafts -----
+  onSeats(all) {
+    for (const [vid, seats] of Object.entries(all)) this.vehicles.setSeats(vid, seats);
+    let mine = null;
+    for (const v of this.vehicles.list.values()) { const i = v.seats.indexOf(this.net.id); if (i >= 0) mine = { v, seat: i }; }
+    if (mine && (!this.ride || this.ride.v !== mine.v || this.ride.seat !== mine.seat)) {
+      this.ride = mine; this.player.seated = true; this.player.swimming = false; this.player.vel.set(0, 0, 0);
+      if (mine.seat === 0) { mine.v.buf.length = 0; this.hud.toast('W/S paddle · A/D steer · E to get off', 3); }
+      else this.hud.toast('You are a passenger · E to get off', 2.5);
+    } else if (!mine && this.ride) this.leaveRaft(false);
+  }
+  leaveRaft(tell = true) {
+    const r = this.ride;
+    if (!r) return;
+    if (tell) {
+      if (r.seat === 0) this.net.sendVeh({ op: 'move', id: r.v.id, p: [r.v.pos.x, r.v.pos.y, r.v.pos.z], yaw: r.v.yaw, park: true });
+      this.net.sendSeat(r.v.id, -1);
+    }
+    this.ride = null; this.player.seated = false;
+    // step off to the side (into the water, or onto the beach)
+    const side = new THREE.Vector3(1.6, 0, 0).applyQuaternion(r.v.mesh.quaternion);
+    this.player.pos.set(r.v.pos.x + side.x, r.v.pos.y + 0.4, r.v.pos.z + side.z);
+    this.player.vel.set(0, 0, 0);
+  }
+  updateRide(dt) {
+    const inp = this.input, r = this.ride, p = this.player;
+    if (r && !this.vehicles.list.has(r.v.id)) { this.ride = null; p.seated = false; }
+    if (inp.pressed('KeyE')) {
+      if (this.ride) { this.leaveRaft(true); return; }
+      const v = this.vehicles.nearest(p.pos);
+      if (v) {
+        if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight')) {
+          if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.net.sendVeh({ op: 'del', id: v.id });
+        } else {
+          const free = v.seats.findIndex((x) => !x);
+          if (free < 0) this.hud.toast('The raft is full', 1.5); else this.net.sendSeat(v.id, free);
+        }
+      }
+    }
+    if (!this.ride) {
+      if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
+      return;
+    }
+    const v = this.ride.v;
+    if (this.ride.seat === 0) {
+      const fwd = (inp.isDown('KeyW') ? 1 : 0) - (inp.isDown('KeyS') ? 1 : 0), turn = (inp.isDown('KeyA') ? 1 : 0) - (inp.isDown('KeyD') ? 1 : 0);
+      this.vehicles.drive(v, dt, fwd, turn);
+      v.lastSent -= dt;
+      if (v.lastSent <= 0) { v.lastSent = 0.1; this.net.sendVeh({ op: 'move', id: v.id, p: [+v.pos.x.toFixed(2), 0, +v.pos.z.toFixed(2)], yaw: +v.yaw.toFixed(3) }); }
+      this.raftHint = `W/S paddle · A/D steer · E get off${v.sail ? ' · sail raft' : ''}`;
+    } else this.raftHint = 'Passenger · E: get off';
+  }
   // After a change we made: everything in `pieces` with no support left falls down (we tell everyone).
   collapse(pieces) {
     if (!pieces || !pieces.length) return;
@@ -224,7 +358,7 @@ export class Game {
     mesh.scale.setScalar(it.s); mesh.rotation.y = it.rot; mesh.castShadow = true;
     const pivot = new THREE.Group(); pivot.position.set(it.x, it.y - 0.15, it.z); pivot.add(mesh);
     this.scene.add(pivot);
-    if (it.kind === 'palm' || it.kind === 'jungle') {
+    if (TREES[it.kind]) {
       // topple away from the player
       const away = new THREE.Vector3(it.x - this.player.pos.x, 0, it.z - this.player.pos.z).normalize();
       const axis = new THREE.Vector3(away.z, 0, -away.x);
@@ -255,10 +389,15 @@ export class Game {
       this.player.waitingForGround = false; this.player.setCamera(0);
     }
     if (saved.inv && !this.creative) for (const k of Object.keys(this.inv)) if (Number.isInteger(saved.inv[k])) this.inv[k] = saved.inv[k];
+    if (Array.isArray(saved.p) && saved.p[1] < -0.5) this.player.swimming = true;
     this.lastIsland = undefined;
   }
   // Called once the saved world has arrived: work out which buildings stand.
-  afterSync() { this.build.recomputeAll(); }
+  afterSync() {
+    this.build.recomputeAll();
+    for (const v of this.net.vehicles || []) this.vehicles.add(v);
+    this.onSeats(this.net.seats || {});
+  }
   saveNow(force = false) {
     if (this.net.offline) return;
     const p = this.player.pos;
@@ -269,7 +408,11 @@ export class Game {
   }
 
   selectSlot(i, keepRotation = false) {
+    if (this.placing) { this.placing = null; this.tool.setActive(false); if (i === this.slot) { this.selectSlotForce(i); return; } }
     if (i === this.slot && !keepRotation) return;
+    this.selectSlotForce(i, keepRotation);
+  }
+  selectSlotForce(i, keepRotation = false) {
     this.slot = i;
     const type = SLOTS[i], piece = !!PIECES[type];
     this.tool.setActive(piece, piece ? type : undefined);
@@ -356,6 +499,15 @@ export class Game {
     const playing = inp.locked || this.debug;
 
     if (inp.pressed('KeyM')) this.hud.toggleMap(!this.hud.mapOpen);
+    if (inp.pressed('Tab')) this.toggleCraft();
+    if (inp.pressed('KeyL')) {
+      if (this.inv.torch > 0) { this.torchOn = !this.torchOn; this.sendState(); }
+      else this.hud.toast('Craft a torch first (Tab)', 1.5);
+    }
+    this.raftHint = '';
+    if (playing) this.updateRide(dt);
+    this.vehicles.update(dt, this.time, this.ride && this.ride.seat === 0 ? this.ride.v : null);
+    if (this.ride) p.pos.copy(this.vehicles.seatWorld(this.ride.v, this.ride.seat)).y -= 0.15;
     if (this.debug && inp.pressed('KeyN')) this.timeSkip = (this.timeSkip || 0) + 0.05;
     if (playing) p.update(dt, settings.sensitivity); else p.setCamera(dt);
     const wasSwim = this.wasSwim;
@@ -365,7 +517,7 @@ export class Game {
 
     this.terrain.update(p.pos.x, p.pos.z);
     this.veg.update(p.pos.x, p.pos.z);
-    p.colliders = this.veg.colliders;
+    p.colliders = this.landmarks.colliders.length ? this.veg.colliders.concat(this.landmarks.colliders) : this.veg.colliders;
 
     // sky, light, water, fog
     const phase = this.dayPhase();
@@ -387,14 +539,14 @@ export class Game {
     // hotbar
     for (let i = 0; i < SLOTS.length; i++) if (inp.pressed(`Digit${i + 1}`)) this.selectSlot(i);
     const dir = p.lookDir();
-    const building = !!PIECES[SLOTS[this.slot]] && playing;
+    const building = (!!PIECES[SLOTS[this.slot]] || !!this.placing) && playing && !this.ride;
     if (building) this.updateBuilding(dt, dir);
     else this.tool.show(null);
-    if (building && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
-    if (SLOTS[this.slot] === 'axe' && playing) this.updateAxe(dt, dir);
+    if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
+    if (SLOTS[this.slot] === 'axe' && playing && !this.ride) this.updateAxe(dt, dir);
 
     // dig / fill targeting (shovel)
-    const hit = playing && !p.fly && this.slot === 0 ? this.terrain.raycast(cam.position, dir, REACH) : null;
+    const hit = playing && !p.fly && this.slot === 0 && !this.placing && !this.ride ? this.terrain.raycast(cam.position, dir, REACH) : null;
     const cells = hit ? this.pickCells(hit) : null;
     if (cells?.dig) { this.highlight.visible = true; this.highlight.position.set(cells.dig[0], cells.dig[1], cells.dig[2]); }
     else this.highlight.visible = false;
@@ -402,13 +554,13 @@ export class Game {
     if (cells && this.digCooldown <= 0) {
       if (inp.mouseDown[0] && cells.dig) {
         if (this.editCell(cells.dig, false)) {
-          this.digCooldown = 0.25; this.swing = 1;
+          this.digCooldown = this.inv.ironShovel ? 0.12 : 0.25; this.swing = 1;
           const res = cells.dig[1] < this.gen.height(cells.dig[0], cells.dig[2]) - 3 ? 'stone' : 'soil';
           this.inv[res]++; this.invChanged = true;
         }
       } else if (inp.mousePressed[2] && cells.fill && this.inv.soil < 1) this.hud.toast('No soil left: dig some first', 1.5);
       else if (inp.mouseDown[2] && cells.fill && this.inv.soil >= 1 && !this.cellBlockedByPlayer(cells.fill)) {
-        if (this.editCell(cells.fill, true)) { this.digCooldown = 0.25; this.swing = 1; this.inv.soil--; this.invChanged = true; }
+        if (this.editCell(cells.fill, true)) { this.digCooldown = this.inv.ironShovel ? 0.12 : 0.25; this.swing = 1; this.inv.soil--; this.invChanged = true; }
       }
     }
     this.swing = Math.max(0, this.swing - dt * 4);
@@ -418,13 +570,19 @@ export class Game {
     this.shovel.position.x += walk * 0.012; this.shovel.position.y += Math.abs(walk) * 0.012 - s * 0.12; this.shovel.position.z -= s * 0.12;
     this.swingQ.setFromAxisAngle(this.swingAxis, -s * 0.7);
     this.shovel.quaternion.copy(this.shovelBase).premultiply(this.swingQ);
-    this.shovel.visible = !p.swimming && this.slot === 0;
-    this.hammer.visible = !p.swimming && !!PIECES[SLOTS[this.slot]];
-    this.axe.visible = !p.swimming && SLOTS[this.slot] === 'axe';
+    const hands = !p.swimming && !this.ride;
+    this.shovel.visible = hands && this.slot === 0 && !this.placing;
+    this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
+    this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
+    this.updateTorches(dt);
+    this.landmarks.update(dt, this.time, this.sky.state.night);
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
     this.axe.rotation.set(-0.3 - s * 1.3, 0.3, -0.2 - s * 0.3);
     this.updateDebris(dt);
-    this.hud.setInventory(this.inv, RESOURCES);
+    this.hud.setInventory(this.inv, ITEMS, ALWAYS_SHOWN);
+    this.craftRenderT = (this.craftRenderT || 0) - dt;
+    if (this.craftMenu.open && (this.invChanged || this.craftRenderT <= 0)) { this.craftMenu.render(); this.craftRenderT = 0.5; } // launch spot / workbench distance change as you move
+    this.invChanged = false;
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 10; this.saveNow(); }
 
@@ -440,6 +598,7 @@ export class Game {
     this.hud.setPlace(name);
     this.hud.setClock(clockText(phase));
     if (this.slot === 0) this.hud.setTargetHint(hit ? 'Left click: dig  ·  Right click: place soil' : '');
+    if (this.raftHint) this.hud.setTargetHint(this.raftHint);
     this.hud.update(dt);
     if (this.hud.mapOpen) {
       const others = [];
@@ -468,13 +627,14 @@ export class Game {
     if (inp.mousePressed[0] && tool.cooldown <= 0) {
       if (plan.valid) {
         this.net.sendBuild({ op: 'add', pc: tool.newRecord() });
-        if (!this.creative) { this.inv[plan.res] -= plan.cost; this.invChanged = true; }
+        if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
         tool.cooldown = 0.12; this.swing = 1;
+        if (this.placing) { this.placing = null; this.selectSlotForce(this.slot); }
       } else this.hud.toast(plan.why, 1.2);
     }
     if (inp.mousePressed[2] && target) {
       this.net.sendBuild({ op: 'del', id: target.id }); this.swing = 1;
-      if (!this.creative) { const res = MATERIALS[target.m].res; this.inv[res] += pieceCost(target.t, target.l); this.invChanged = true; } // you get the wood back
+      if (!this.creative) { for (const c of pieceCosts(target.t, target.l, target.m)) this.inv[c.res] += c.n; this.invChanged = true; } // you get it back
     }
     if (inp.mousePressed[1] && target) tool.copyFrom(target);
     this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why);
@@ -489,20 +649,37 @@ export class Game {
     this.axeCooldown = (this.axeCooldown || 0) - dt;
     if (target) {
       const g = GATHER[target.kind], done = this.hits.get(target.id) || 0;
-      this.hud.setTargetHint(`Left click: ${target.kind === 'drift' ? 'pick up' : 'chop'} ${g.name}${g.hits > 1 ? ` (${done}/${g.hits})` : ''}`);
+      const need = this.inv.ironAxe ? Math.ceil(g.hits / 2) : g.hits;
+      this.hud.setTargetHint(`Left click: ${g.verb || 'chop'} ${g.name}${need > 1 ? ` (${done}/${need})` : ''}`);
       if (inp.mouseDown[0] && this.axeCooldown <= 0) {
         this.axeCooldown = 0.45; this.swing = 1;
-        this.audio.play(target.kind === 'rock' ? 'dig' : target.kind === 'drift' ? 'unbuild' : 'chop', new THREE.Vector3(target.x, target.y + 1, target.z), { rock: target.kind === 'rock' });
+        const rocky = target.kind === 'rock' || target.kind === 'ore' || target.kind === 'obsidian';
+        this.audio.play(rocky ? 'dig' : target.kind === 'drift' || target.kind === 'crate' ? 'unbuild' : 'chop', new THREE.Vector3(target.x, target.y + 1, target.z), { rock: rocky });
         const n = done + 1;
-        if (n >= g.hits) { this.hits.delete(target.id); this.net.sendGather(target.id); }
+        if (n >= need) { this.hits.delete(target.id); this.net.sendGather(target.id); }
         else this.hits.set(target.id, n);
       }
-    } else this.hud.setTargetHint('Axe: chop palms and trees, break rocks, pick up driftwood');
+    } else this.hud.setTargetHint('Axe: chop trees, cut bushes, break rocks and ore, pick up driftwood, open crates');
   }
 
   sendState() {
     const p = this.player;
-    this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: p.swimming ? 1 : 0 });
+    this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: this.ride ? 2 : p.swimming ? 1 : 0, l: this.torchOn ? 1 : 0 });
+  }
+  // Our torch, and lights for the nearest friends carrying lit torches.
+  updateTorches(dt) {
+    const on = this.torchOn && this.inv.torch > 0;
+    this.torch.visible = on && !this.player.swimming;
+    const flick = 1 + Math.sin(this.time * 17) * 0.06 + Math.sin(this.time * 7.3) * 0.08;
+    const L0 = this.lights[0];
+    L0.intensity = on && !this.player.underwater ? 10 * flick : 0;
+    if (on) { L0.position.set(-0.5, 0.6, 0.1).applyMatrix4(this.camera.matrixWorld); this.flame.scale.set(1, flick, 1); } // above the shoulder, so your hands aren't blown out
+    const lit = [...this.avatars.list.values()].filter((a) => a.torch && a.root.visible)
+      .sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos));
+    for (let i = 1; i < this.lights.length; i++) {
+      const a = lit[i - 1], l = this.lights[i];
+      if (a) { l.position.set(a.pos.x, a.pos.y + 1.9, a.pos.z); l.intensity = 10 * flick; } else l.intensity = 0;
+    }
   }
 
   stats() {

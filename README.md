@@ -4,8 +4,8 @@ A co-op browser game for up to 6 friends: an archipelago of low-poly islands you
 Every world is saved online, so friends can drop in any time with a link. No downloads.
 
 Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, digging, day/night, swimming, shared and saved
-worlds), **milestone 2** (building with snapping pieces), and from later milestones: gathering with an axe, building costs,
-structural support with collapses, and saved player positions and inventories.
+worlds), **milestone 2** (building with snapping pieces), **milestone 3** (gathering, crafting, workbench, rafts, the full
+archipelago), and structural support with collapses from milestone 5.
 
 ## How to play
 
@@ -15,7 +15,10 @@ structural support with collapses, and saved player positions and inventories.
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
 | Tools | 1 shovel, 2 axe, 3 plank, 4 beam, 5 pole, 6 floor, 7 wall, 8 triangle |
 | Shovel | Left click digs out the 1 m cube under the white outline (gives soil, or stone deep down), right click puts soil back |
-| Axe | Chop palms (palm wood) and jungle trees (hardwood), break rocks (stone), pick up driftwood on beaches |
+| Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates |
+| Crafting | Tab opens the crafting menu |
+| Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off, Shift+E picks it up |
+| Torch | L lights or puts out your torch |
 | Build | Left click builds the green ghost, right click removes the piece outlined in red, middle click copies a piece |
 | Rotate | Mouse wheel turns, Q/E tilts, Z/X twists, T changes the angle step (15° → 5° → 45° → 90°), R resets |
 | Shape | Shift + mouse wheel cuts the length (0.5–4 m in 0.25 m steps), G picks which point of the piece joins, V changes the wood |
@@ -29,9 +32,25 @@ structural support with collapses, and saved player positions and inventories.
 - **Building:** pieces snap together at their ends, middles, corners and anywhere along their edges (in 0.25 m steps), at any
   angle. A yellow dot shows the joint. With nothing to snap to, a piece rests on the ground or on the surface you aim at.
   You can walk on what you build, and walls block you. Building is shared live and saved, like digging.
-- **Resources:** palm wood, hardwood (mostly on Jungle Island), driftwood (washed up on beaches), stone and soil, shown top left.
-  You start with 12 driftwood. Each wood colour costs its own wood; removing a piece gives the wood back. Cut trees grow back
-  after 45 minutes.
+- **Islands and resources** (shown top left; you start with 12 driftwood):
+
+  | Island | What you find there |
+  |---|---|
+  | Home Island | Palm wood, driftwood, stone, fibre (bushes) |
+  | Jungle Island | Hardwood, lots of fibre |
+  | Rocky Isle | Iron ore, stone |
+  | Mangrove Swamp | Resin and hardwood (mangrove trees) |
+  | Wreck Islets | Cloth and scrap iron from salvage crates, and the shipwreck |
+  | Volcano Island | Obsidian, iron ore; a glowing, smoking crater |
+  | Coral Atoll | A ring of sand around a turquoise lagoon |
+
+  Each wood colour costs its own wood; removing a piece gives the wood back. Cut trees grow back after 45 minutes.
+  Resin and obsidian are collected now and used by later recipes (boats, the escape).
+- **Crafting (Tab):** rope (3 fibre), torch, workbench (placed like a piece), and at a workbench: raft (12 palm wood + 4 rope),
+  sail raft (a raft + 3 cloth + 2 rope + 2 hardwood, nearly twice as fast), iron axe (half the hits), iron shovel (digs twice as fast).
+- **Rafts:** launch one from the crafting menu while facing open water near the shore. Up to 4 players can ride; the first seat
+  steers. Rafts stop when they reach shallow water, and they stay where you leave them (saved in the world).
+- **Torch:** craft one and press L; friends see your light too. Nights are dark.
 - **Support:** every piece needs a path down to the ground. Upright pieces (poles, walls) carry weight well; horizontal ones
   (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
@@ -93,6 +112,7 @@ Start the game with `npm run preview`, install Playwright (`npm i -D playwright 
 node tests/multi.mjs     # two players share digging and building live; a later player gets the saved world
 node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
+node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
@@ -115,6 +135,9 @@ src/sky.js            sky dome, sun/moon/stars/clouds and the day/night lighting
 src/vegetation.js     palms, jungle trees, bushes, rocks, grass (instanced)
 src/pieces.js         building piece types: sizes, snap points/lines, joint points, geometry
 src/building.js       placed pieces (storage, instanced drawing, collisions) and the build tool (snapping, ghost)
+src/crafting.js       items, recipes and the crafting menu
+src/vehicles.js       rafts: paddling, smoothing for other players, seats
+src/landmarks.js      the shipwreck and the volcano's lava and smoke
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags
 src/hud.js            clock, toasts, map and player list

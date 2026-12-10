@@ -32,6 +32,8 @@ export class Net {
             if (msg.now) this.clockOffset = msg.now - Date.now();
             this.saved = msg.saved || null;
             this.cut = msg.cut || [];
+            this.vehicles = msg.vehicles || [];
+            this.seats = msg.seats || {};
             this.peers.clear();
             for (const p of msg.peers) this.peers.set(p.id, p.name);
             this.peers.set(this.id, name);
@@ -44,6 +46,8 @@ export class Net {
           case 'build': this.emit('build', msg, false, msg.from); return;
           case 'notice': this.emit('notice', msg.text); return;
           case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
+          case 'veh': this.emit('veh', msg, msg.from); return;
+          case 'seats': this.emit('seats', msg.seats); return;
           case 'join': this.peers.set(msg.id, msg.name); this.emit('join', msg.id, msg.name); return;
           case 'leave': {
             const pname = this.peers.get(msg.id);
@@ -95,6 +99,27 @@ export class Net {
   sendGather(id) {
     if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('gather', id, this.now(), this.id)); return; }
     this.ws.send(JSON.stringify({ t: 'gather', id }));
+  }
+  // Rafts. Offline there's no server, so seats are handed out here.
+  sendVeh(msg) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) {
+      if (msg.op === 'move') return;
+      if (msg.op === 'del') delete this.localSeats?.[msg.id];
+      queueMicrotask(() => this.emit('veh', { t: 'veh', ...msg }, this.id));
+      return;
+    }
+    this.ws.send(JSON.stringify({ t: 'veh', ...msg }));
+  }
+  sendSeat(id, seat) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) {
+      this.localSeats ||= {};
+      for (const k of Object.keys(this.localSeats)) this.localSeats[k] = this.localSeats[k].map((x) => (x === this.id ? null : x));
+      if (seat >= 0) { const ss = this.localSeats[id] || [null, null, null, null]; if (!ss[seat]) ss[seat] = this.id; this.localSeats[id] = ss; }
+      const seats = JSON.parse(JSON.stringify(this.localSeats));
+      queueMicrotask(() => this.emit('seats', seats));
+      return;
+    }
+    this.ws.send(JSON.stringify({ t: 'seat', id, seat }));
   }
   close() { this.closedByUs = true; this.ws?.close(); this.ws = null; }
 }

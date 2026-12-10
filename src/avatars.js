@@ -66,7 +66,8 @@ export class Avatars {
   // state from the network: {p:[x,y,z], y:yaw, s:swimming}
   push(id, name, msg) {
     const a = this.ensure(id, name);
-    a.buf.push({ t: performance.now(), x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.y, swim: !!msg.s });
+    a.buf.push({ t: performance.now(), x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.y, swim: msg.s === 1, sit: msg.s === 2 });
+    a.torch = !!msg.l;
     if (a.buf.length > 20) a.buf.shift();
   }
   update(dt) {
@@ -82,13 +83,22 @@ export class Avatars {
       a.pos.set(s0.x + (s1.x - s0.x) * k, s0.y + (s1.y - s0.y) * k, s0.z + (s1.z - s0.z) * k);
       let dy = s1.yaw - s0.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       a.yaw = s0.yaw + dy * k;
-      a.swim = s1.swim;
+      a.swim = s1.swim; a.sit = s1.sit;
+      if (a.torch && !a.flame) { // a little flame in the left hand
+        a.flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.5) }));
+        a.flame.position.set(0, -0.6, 0); a.arms[0].add(a.flame);
+      }
+      if (a.flame) a.flame.visible = a.torch;
       a.root.position.copy(a.pos); a.root.rotation.y = a.yaw;
       const speed = dt > 0 && a.seen ? Math.hypot(a.pos.x - px, a.pos.z - pz) / dt : 0;
       a.seen = true;
       a.phase += dt * Math.min(speed, 8) * 2.4;
       const sw = Math.sin(a.phase) * Math.min(1, speed / 3) * 0.7;
-      if (a.swim) {
+      if (a.sit) {
+        a.body.rotation.x = 0; a.body.position.y = -0.35;
+        a.legs[0].rotation.x = a.legs[1].rotation.x = 1.4;
+        a.arms[0].rotation.x = a.torch ? -1.2 : -0.4; a.arms[1].rotation.x = -0.6 + Math.sin(performance.now() * 0.004) * 0.4;
+      } else if (a.swim) {
         a.body.rotation.x = -0.9; a.body.position.y = 1.0;
         const st = performance.now() * 0.006;
         a.arms[0].rotation.x = Math.sin(st) * 1.2 - 1.4; a.arms[1].rotation.x = Math.sin(st + Math.PI) * 1.2 - 1.4;
@@ -96,7 +106,7 @@ export class Avatars {
       } else {
         a.body.rotation.x = 0; a.body.position.y = Math.abs(Math.sin(a.phase)) * 0.05 * Math.min(1, speed / 3);
         a.legs[0].rotation.x = sw; a.legs[1].rotation.x = -sw;
-        a.arms[0].rotation.x = -sw * 0.8; a.arms[1].rotation.x = sw * 0.8;
+        a.arms[0].rotation.x = a.torch ? -1.2 : -sw * 0.8; a.arms[1].rotation.x = sw * 0.8;
       }
     }
   }

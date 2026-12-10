@@ -110,6 +110,43 @@ function rockGeometry(rand) {
   return g;
 }
 
+function oreGeometry(rand, dark) {
+  const g = jitter(new THREE.DodecahedronGeometry(1, 0), 0.5, rand);
+  g.scale(1, 0.7, 0.9); g.translate(0, 0.3, 0);
+  const n = g.attributes.position.count;
+  vcol(g, (c, x, y, z, i) => {
+    const speck = ((i * 7919) % 13) < 3;
+    if (dark) lin(c, speck ? 0.32 : 0.08, speck ? 0.22 : 0.07, speck ? 0.4 : 0.1); // obsidian: black glass with purple glints
+    else if (speck) lin(c, 0.72, 0.38, 0.16);                                       // iron ore: rusty specks
+    else lin(c, 0.36 + y * 0.05, 0.33 + y * 0.05, 0.31 + y * 0.04);
+  });
+  g.computeVertexNormals();
+  return g;
+}
+function mangroveGeometry(rand) {
+  const parts = [];
+  // stilt roots
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + rand() * 0.4, r = 1.1 + rand() * 0.4;
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(Math.cos(a) * r, -0.6, Math.sin(a) * r), new THREE.Vector3(Math.cos(a) * r * 0.8, 1.4, Math.sin(a) * r * 0.8), new THREE.Vector3(0, 1.6, 0));
+    parts.push(vcol(strip2(new THREE.TubeGeometry(curve, 4, 0.06, 4)), (c) => lin(c, 0.36, 0.3, 0.22)));
+  }
+  parts.push(vcol(strip2(new THREE.CylinderGeometry(0.16, 0.2, 3.2, 6).translate(0, 3.1, 0)), (c) => lin(c, 0.4, 0.33, 0.24)));
+  for (const [x, y, z, r] of [[0, 4.8, 0, 2], [1.3, 4.3, 0.5, 1.4], [-1.2, 4.4, -0.6, 1.5], [0.2, 4.2, 1.3, 1.3]]) {
+    const g = jitter(new THREE.IcosahedronGeometry(r, 1), r * 0.25, rand); g.scale(1, 0.5, 1); g.translate(x, y, z);
+    parts.push(vcol(strip2(g), (c, gx, gy) => lin(c, 0.16 + (gy - y) * 0.03, 0.34 + (gy - y) * 0.06, 0.15)));
+  }
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+function crateGeometry() {
+  const parts = [];
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.9, 0.7, 0.7).translate(0, 0.35, 0)), (c, x, y, z) => lin(c, 0.55, 0.42, 0.28)));
+  for (const y of [0.08, 0.62]) for (const z of [-0.36, 0.36]) parts.push(vcol(strip2(new THREE.BoxGeometry(0.94, 0.08, 0.03).translate(0, y, z)), (c) => lin(c, 0.4, 0.3, 0.2)));
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+
 function driftwoodGeometry(rand) {
   const parts = [];
   const log = new THREE.CylinderGeometry(0.13, 0.16, 1.7, 6, 1).rotateZ(Math.PI / 2).translate(0, 0.13, 0);
@@ -157,6 +194,10 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     jungle: { geo: jungleTreeGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.45 },
     bush: { geo: bushGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.03, start: 0.3, freq: 1.5 }), max: Math.round(1200 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
     rock: { geo: rockGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(900 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
+    ore: { geo: oreGeometry(rand, false), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(300 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
+    obsidian: { geo: oreGeometry(rand, true), mat: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 90, specular: 0x8070a0 }), max: Math.round(300 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
+    mangrove: { geo: mangroveGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), max: Math.round(700 * q.trees), dist: q.treeDist, shadow: true, r: 0.4 },
+    crate: { geo: crateGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: 200, dist: Math.min(q.treeDist, 150), shadow: true, r: 0.5 },
     drift: { geo: driftwoodGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
     grass: { geo: grassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.25, start: 0, freq: 2 }), max: Math.round(9000 * q.grass), dist: q.grassDist, shadow: false },
   };
@@ -211,13 +252,29 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         if (y > 0.5 && y < 2.2 && roll < (type === 'sandbar' ? 0.6 : 0.35)) items.push({ kind: 'drift', x, z, y: y + 0.02, s: 0.8 + roll * 0.6, rot });
       }
       // grass on grassy ground
-      if (type !== 'sandbar') {
+      if (type === 'home' || type === 'jungle' || type === 'rocky') {
         const g = type === 'rocky' ? 60 : 220;
         for (let i = 0; i < g; i++) {
           const x = x0 + r() * CELL, z = z0 + r() * CELL, y = gen.height(x, z);
           if (y < 2.6 || y > 30 || slope(x, z) > 0.6) continue;
           items.push({ kind: 'grass', x, z, y, s: 0.7 + r() * 0.7, rot: r() * 6.28, sl: true });
         }
+      }
+    }
+    // Milestone 3 additions, in a separate pass with their own random numbers so earlier item ids stay the same.
+    if (isl) {
+      const r2 = mulberry32((gen.seed ^ (cx * 83492791) ^ (cz * 2654435761) ^ 0x3ac5) >>> 0), type = isl.type;
+      const tries = { rocky: 10, volcano: 26, mangrove: 60, atoll: 14, wreck: 10, jungle: 4, home: 3 }[type] || 0;
+      for (let i = 0; i < tries; i++) {
+        const x = x0 + r2() * CELL, z = z0 + r2() * CELL, y = gen.height(x, z), roll = r2(), s = 0.6 + r2() * 0.6, rot = r2() * Math.PI * 2;
+        let kind = null;
+        if (type === 'rocky') kind = y > 3 && roll < 0.4 ? 'ore' : null;
+        else if (type === 'volcano') kind = y < 0.9 ? null : y < 2.6 ? (roll < 0.15 ? 'palm' : null) : y < 12 ? (roll < 0.12 ? 'bush' : roll < 0.2 ? 'ore' : roll < 0.3 ? 'obsidian' : null) : (roll < 0.3 ? 'obsidian' : roll < 0.36 ? 'ore' : null);
+        else if (type === 'mangrove') kind = y > -1.3 && roll < 0.45 ? 'mangrove' : y > 0.4 && roll < 0.55 ? 'bush' : null;
+        else if (type === 'atoll') kind = y > 0.9 ? (roll < 0.35 ? 'palm' : roll < 0.45 ? 'bush' : roll < 0.5 ? 'rock' : null) : null;
+        else if (type === 'wreck') kind = y > 0.6 ? (roll < 0.3 ? 'crate' : roll < 0.4 ? 'palm' : null) : null;
+        else if (type === 'jungle' || type === 'home') kind = y > 4 && roll < 0.25 ? 'bush' : null;
+        if (kind) items.push({ kind, x, z, y: kind === 'mangrove' ? Math.max(y, -0.4) : y, s: kind === 'ore' || kind === 'obsidian' ? 0.6 + roll * 0.8 : kind === 'crate' ? 1 : s, rot });
       }
     }
     items.forEach((it, i) => { it.id = `${key},${i}`; });
@@ -232,7 +289,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const cut = new Map();           // item id -> time it was cut (ms, world clock)
   let cutVersion = 0, lastCutVer = -1, lastRegrowCheck = 0;
   const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
-  const GATHER = { palm: true, jungle: true, rock: true, drift: true };
+  const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true };
   function rebuild(px, pz) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.count = 0; if (k.near) k.near.count = 0; }
     colliders.length = 0; nearItems.length = 0;
@@ -253,7 +310,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           m.compose(p.set(it.x, it.y - (it.kind === 'grass' ? 0.03 : 0.15), it.z), qu, sc.setScalar(it.s));
           const target = k.near && d < SHADOW_DIST && k.near.count < k.near.instanceMatrix.count ? k.near : k.mesh;
           target.setMatrixAt(target.count++, m);
-          if (k.r && d < 60) colliders.push({ x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' ? it.s * 0.9 : 8 });
+          if (k.r && d < 60) colliders.push({ x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : 8 });
         }
       }
     }
@@ -266,7 +323,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     let best = null;
     for (const it of nearItems) {
       let t = null;
-      if (it.kind === 'palm' || it.kind === 'jungle') {
+      if (it.kind === 'palm' || it.kind === 'jungle' || it.kind === 'mangrove') {
         const r = kinds[it.kind].r * it.s + 0.15;
         const ox = origin.x - it.x, oz = origin.z - it.z, a = dir.x * dir.x + dir.z * dir.z, b = 2 * (ox * dir.x + oz * dir.z), c = ox * ox + oz * oz - r * r;
         const disc = b * b - 4 * a * c;
@@ -275,8 +332,9 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           if (t0 > 0 && y > it.y - 0.3 && y < it.y + 4 * it.s) t = t0;
         }
       } else {
-        const r = it.kind === 'rock' ? 0.9 * it.s : 0.85 * it.s;
-        _o.set(it.x, it.y + (it.kind === 'rock' ? 0.35 * it.s : 0.15), it.z).sub(origin);
+        const big = it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian';
+        const r = big ? 0.9 * it.s : it.kind === 'bush' ? 1.0 * it.s : it.kind === 'crate' ? 0.6 : 0.85 * it.s;
+        _o.set(it.x, it.y + (big ? 0.35 * it.s : it.kind === 'bush' ? 0.5 * it.s : it.kind === 'crate' ? 0.35 : 0.15), it.z).sub(origin);
         const tc = _o.dot(dir), d2 = _o.lengthSq() - tc * tc;
         if (tc > 0 && d2 < r * r) t = tc - Math.sqrt(r * r - d2);
       }

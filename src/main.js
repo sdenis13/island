@@ -77,6 +77,8 @@ async function enter(code, offline) {
   }
   $('world-code').textContent = offline ? 'offline' : code;
   show('invite-row', !offline);
+  game.onCraftToggle = () => updatePause();
+  if (offline) game.afterSync();
   game.start();
   $('pause-title').textContent = 'Welcome to the island';
   updatePause();
@@ -91,7 +93,7 @@ $('btn-offline').onclick = () => enter('OFFLINE' + Math.floor(Math.random() * 9)
 // Pause screen: shown whenever the mouse is released during play.
 function updatePause() {
   const inGame = !!(game && game.running);
-  show('pause', inGame && !input.locked && $('settings').classList.contains('hidden') && $('disconnected').classList.contains('hidden') && !debug);
+  show('pause', inGame && !input.locked && !game.craftMenu.open && $('settings').classList.contains('hidden') && $('disconnected').classList.contains('hidden') && !debug);
 }
 input.onLockChange = (locked) => { if (!locked && game) $('pause-title').textContent = 'Paused'; updatePause(); };
 $('pause').addEventListener('click', (e) => { if (e.target.closest('button')) return; audio.init(); input.requestLock(); });

@@ -89,16 +89,30 @@ export const PIECES = {
     anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, 2, 0) }],
     rest: 0,
   },
+  // Furniture: made in the crafting menu, placed like a piece (nothing snaps to it).
+  bench: {
+    name: 'Workbench', len: 1, fixed: true, craft: { palm: 6, stone: 3 },
+    box: () => ({ min: v(-0.7, 0, -0.4), max: v(0.7, 0.92, 0.4) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
 };
 export const PIECE_KEYS = Object.keys(PIECES);
 
 // Wood needed per metre of length.
 const COST_PER_M = { plank: 0.5, beam: 1, pole: 0.5, floor: 2, wall: 2, triangle: 1 };
 export const pieceCost = (t, l) => Math.max(1, Math.ceil(l * COST_PER_M[t] - 1e-6));
+// Everything a piece costs, as [{ res, n }] (wood pieces cost their wood; furniture has its own recipe).
+export function pieceCosts(t, l, m) {
+  if (PIECES[t].craft) return Object.entries(PIECES[t].craft).map(([res, n]) => ({ res, n }));
+  return [{ res: MATERIALS[m].res, n: pieceCost(t, l) }];
+}
 // How much support a piece loses (0..1). Upright pieces (poles, walls) carry weight well; horizontal spans don't.
 // q: world rotation. Beams are the strongest horizontal piece, planks the weakest.
 const _ax = new THREE.Vector3();
 export function supportLoss(t, m, q) {
+  if (t === 'bench') return 0.1;
   _ax.set(t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 0 : 1, t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 1 : 0, 0).applyQuaternion(q);
   let upright = Math.abs(_ax.y);                       // length axis (or wall height) pointing up
   if (t === 'floor') upright = Math.sqrt(Math.max(0, 1 - _ax.y * _ax.y)); // a floor's local Y is its normal
@@ -141,6 +155,15 @@ export function pieceGeometry(type) {
     case 'pole': g = colorize(strip(new THREE.CylinderGeometry(0.1, 0.1, 1, 7).translate(0, 0.5, 0)), 0.9); break;
     case 'floor': g = boards(8, 2, 1, 0.1, 'z'); break;
     case 'wall': g = boards(8, 2, 1, 0.1, 'y'); break;
+    case 'bench': {
+      const parts = [colorize(strip(new THREE.BoxGeometry(1.4, 0.1, 0.8).translate(0, 0.87, 0)), 1)];
+      for (const x of [-0.6, 0.6]) for (const z of [-0.32, 0.32]) parts.push(colorize(strip(new THREE.BoxGeometry(0.1, 0.82, 0.1).translate(x, 0.41, z)), 0.8));
+      parts.push(colorize(strip(new THREE.BoxGeometry(1.2, 0.06, 0.06).translate(0, 0.25, -0.32)), 0.8));
+      parts.push(colorize(strip(new THREE.BoxGeometry(0.18, 0.16, 0.24).translate(0.5, 1.0, 0.18)), 0.45)); // vise
+      parts.push(colorize(strip(new THREE.BoxGeometry(0.5, 0.04, 0.06).translate(-0.25, 0.94, 0.15)), 0.35)); // saw
+      g = mergeGeometries(parts);
+      break;
+    }
     case 'triangle': {
       const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, 2)]);
       g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false }).translate(0, 0, -0.05);

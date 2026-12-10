@@ -16,6 +16,13 @@ const LAYOUT = [
   { name: 'Rocky Isle', type: 'rocky', x: 10, z: -330, r: 115, peak: 34 },
   { name: 'Sandbar', type: 'sandbar', x: 30, z: 215, r: 36, peak: 1.6 },
   { name: 'Sandbar', type: 'sandbar', x: -150, z: -110, r: 30, peak: 1.4 },
+  // Added in milestone 3, out in open sea so the first islands (and anything built on them) are unchanged.
+  { name: 'Mangrove Swamp', type: 'mangrove', x: -560, z: -360, r: 130, peak: 2 },
+  { name: 'Coral Atoll', type: 'atoll', x: -520, z: 520, r: 105, peak: 1.5 },
+  { name: 'Volcano Island', type: 'volcano', x: 540, z: -440, r: 165, peak: 58 },
+  { name: 'Wreck Islets', type: 'wreck', x: 500, z: 560, r: 42, peak: 1.8 },
+  { name: 'Wreck Islets', type: 'wreck', x: 568, z: 612, r: 28, peak: 1.4 },
+  { name: 'Wreck Islets', type: 'wreck', x: 446, z: 626, r: 25, peak: 1.2 },
 ];
 
 export function createWorldGen(seedStr) {
@@ -58,8 +65,28 @@ export function createWorldGen(seedStr) {
         break;
       }
       case 'sandbar':
+      case 'wreck':
         hill = isl.peak * smoothstep(0, 0.7, s) + f * 0.4 * smoothstep(0.1, 0.5, s) - 1.2;
         break;
+      case 'mangrove': {
+        // low mud flats cut by winding water channels
+        const ch = Math.abs(nB(x * 0.022 + 40, z * 0.022)) ;
+        const cut = 1 - smoothstep(0.05, 0.16, ch);
+        hill = smoothstep(0.05, 0.3, s) * (0.4 + f * 1.4) - cut * 2.4 * smoothstep(0.05, 0.25, s);
+        break;
+      }
+      case 'atoll': {
+        // a ring of sand around a shallow lagoon
+        const ring = smoothstep(0.02, 0.09, s) * (1 - smoothstep(0.17, 0.27, s));
+        hill = ring * (0.9 + (f + 0.5) * 1.2) - 4.3 * smoothstep(0.2, 0.36, s) - 1.2 * (1 - ring) * smoothstep(0.12, 0.2, s);
+        break;
+      }
+      case 'volcano': {
+        const cone = Math.pow(smoothstep(0.08, 0.9, s), 1.55);
+        const ridges = (1 - Math.abs(nC(Math.atan2(z - isl.z, x - isl.x) * 3.2, s * 4))) * 4 * smoothstep(0.2, 0.7, s);
+        hill = isl.peak * cone + ridges + f * 2 * smoothstep(0.1, 0.4, s) - isl.peak * 0.42 * smoothstep(0.86, 0.99, s); // crater
+        break;
+      }
     }
     return shelf + beach + hill;
   }
@@ -101,7 +128,14 @@ export function createWorldGen(seedStr) {
       const k = smoothstep(-2, -16, y);
       r = 0.8 - k * 0.25; g = 0.74 - k * 0.2; b = 0.55 - k * 0.1;
       if (ny < 0.6) { r *= 0.75; g *= 0.78; b *= 0.8; }
-    } else if (y < 1.7 + v * 0.7 || type === 'sandbar') {
+    } else if (type === 'mangrove') {
+      if (y < 0.5) { r = 0.36; g = 0.32; b = 0.22; }                 // wet mud
+      else { r = 0.28 + v * 0.06; g = 0.36 + v * 0.06; b = 0.18; }  // mossy mud
+    } else if (type === 'volcano' && y > 3.5) {
+      const hot = smoothstep(isl.peak * 0.55, isl.peak * 0.85, y);
+      r = 0.25 + v * 0.05 + hot * 0.14; g = 0.23 + v * 0.04 - hot * 0.05; b = 0.22 + v * 0.03 - hot * 0.07; // basalt, reddish near the top
+      if (ny > 0.8 && y < 14) { r = 0.3; g = 0.36; b = 0.2; }        // a little scrub low down
+    } else if (y < 1.7 + v * 0.7 || type === 'sandbar' || type === 'wreck' || type === 'atoll') {
       r = 0.93; g = 0.84; b = 0.62;                  // beach sand
       if (y < 0.4) { r *= 0.86; g *= 0.84; b *= 0.82; } // wet sand
     } else if (ny < 0.5 || (type === 'rocky' && ny < 0.8) || y > 30) {
@@ -130,5 +164,11 @@ export function createWorldGen(seedStr) {
     return { x: best.x, y: height(best.x, best.z), z: best.z, yaw: Math.atan2(-dx, -dz) };
   }
 
-  return { seed, islands, height, islandAt, natural, color, spawnPoint, noise: nC };
+  // Top of the volcano's crater (for the lava pool).
+  function crater() {
+    const v = islands.find((i) => i.type === 'volcano');
+    return { x: v.x, z: v.z, y: height(v.x, v.z), r: v.r * 0.12 };
+  }
+
+  return { seed, islands, height, islandAt, natural, color, spawnPoint, crater, noise: nC };
 }
