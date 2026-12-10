@@ -29,7 +29,8 @@ Design doc and handoff. Paste or attach this at the start of a new session.
 
 ## Terrain and digging
 - Terrain is a **voxel grid** (1 m cells to start; maybe 0.5 m later) with a material per cell, generated from a seed. Only edits are stored.
-- Meshed per chunk in a Web Worker with **surface nets** (already in `sculpt.js`), so the ground looks smooth and organic, not blocky.
+- Meshed per chunk (32×32 m) in a Web Worker with **surface nets**, so untouched ground looks smooth and organic.
+- **Decided:** dug or filled ground shows crisp 1 m cubes, with half-cube slopes where it meets natural ground (done in milestone 1).
 - Shovel removes one cell; pick for rock/ore; better tools dig 3×3. You can put soil back (fill, raise, make ramps).
 - Caves, tunnels, ore veins and buried loot under the surface.
 - Feasibility: proven technique, moderate work. The main cost is re-meshing a chunk after each dig; chunks of 16×16×64 in a worker keep that fast.
@@ -45,7 +46,7 @@ Inspiration: Valheim (snap points + structural support), Sons of the Forest (log
 
 **Snapping rules:**
 - Every piece has **snap points** (ends, middle, quarters, corners) and **snap lines** (its edges and centre line). A new piece can attach to a point, or slide anywhere along a line (with an optional 0.25 m step).
-- **Any angle:** once attached, the piece swings around the connection like a hinge. Rotation steps of 90° / 45° / 15° / 5° / free, chosen with a key; rotate on all three axes.
+- **Any angle:** once attached, the piece swings around the connection like a hinge. Rotation steps of 90° / 45° / 15° / 5° / free, chosen with a key; rotate on all three axes. **Decided:** default step 15°.
 - **Flush on surfaces:** panels can lie on any face of another piece or on the terrain.
 - **Free placement** (no snapping) is allowed, as long as the piece touches something.
 - Green/red ghost preview; shows which connection it will use and how much support it will get.
@@ -104,7 +105,7 @@ Inspiration: Valheim (snap points + structural support), Sons of the Forest (log
 - **Free-tier budget:** Workers Free allows 100,000 SQLite rows written and 5 million rows read per day, and 5 GB of storage per account in total. A busy evening of building is a few thousand writes, so a group fits easily if writes stay batched. Also check how WebSocket messages count towards the 100,000 Worker requests per day.
 
 ## Milestones
-1. **Islands you can walk and dig:** 2–3 islands from a seed, smooth voxel terrain, ocean, day/night, walking, swimming, dig and fill. Multiplayer: see friends, shared digging.
+1. ✅ **Islands you can walk and dig** (done, Dec 2026): Home Island, Jungle Island, Rocky Isle and two sandbars from a seed (the world code), smooth voxel terrain with cube digging, ocean with shallows and surf, day/night, walking, swimming, diving, dig and fill, map. Multiplayer: see friends, shared digging, and digging is already **saved in the Durable Object** (pulled forward from milestone 2). Not yet: saved player positions (everyone spawns on the home beach), trees can't be cut, sound is basic.
 2. **Snap building core:** plank, beam, pole, floor, wall, triangle; snap points and lines, angle steps, cut to length, ghost preview, remove. Shared and **saved in the Durable Object** (world survives everyone leaving).
 3. **Gathering and crafting:** inventory, hotbar, trees/stone/ore, workbench, starter raft, the full archipelago with resources split across islands.
 4. **Survival:** health, hunger, cooking, night creatures, simple combat and weapons.
@@ -112,9 +113,9 @@ Inspiration: Valheim (snap points + structural support), Sons of the Forest (log
 6. **Player-built boats** (hull core, floats, sails, rudder), rope bridges, zip-lines, blueprints, copy/paste/mirror.
 7. **Escape project**, storms/tides/volcano, then voice chat, polish, performance presets.
 
-## Open questions for Denis
-- Digging: smooth terrain (planned) or should dug holes show visible cube steps?
-- Default rotation step when placing: 15° (planned) or free?
+## Decisions log
+- Digging: cubes once dug, half-cubes on slopes (Dec 2026).
+- Default rotation step when placing pieces: 15° (Dec 2026).
 
 ## Lessons learned from the Bigfoot build (avoid repeating)
 - Cloudflare build runs `npm ci`: keep `package-lock.json` in sync (pin `@types/node@^22` as a devDependency; vite and wrangler deps conflict otherwise).

@@ -1,0 +1,23 @@
+{
+  "name": "island",
+  "version": "0.1.0",
+  "description": "Co-op browser island survival and building game",
+  "scripts": {
+    "dev": "vite",
+    "dev:relay": "wrangler dev --port 8787",
+    "build": "vite build",
+    "preview": "npm run build && wrangler dev --port 8787",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "vite": "^8.4.2",
+    "wrangler": "^4.172.1"
+  },
+  "private": true,
+  "type": "module"
+}

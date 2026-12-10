@@ -1,0 +1,78 @@
+// HUD: clock, toasts, hints, the player list and the archipelago map (M).
+const $ = (id) => document.getElementById(id);
+
+export class Hud {
+  constructor(terrain, gen) {
+    this.terrain = terrain; this.gen = gen;
+    this.el = $('hud');
+    this.toastEl = $('toast'); this.clockEl = $('clock'); this.placeEl = $('place');
+    this.mapEl = $('map'); this.mapCanvas = $('map-canvas'); this.listEl = $('player-list');
+    this.targetEl = $('target-hint');
+    this.toastTimer = 0;
+    this.mapImage = null;
+  }
+  show(v) { this.el.classList.toggle('hidden', !v); }
+  toast(text, secs = 3) {
+    this.toastEl.textContent = text;
+    this.toastEl.classList.add('show');
+    this.toastTimer = secs;
+  }
+  update(dt) {
+    if (this.toastTimer > 0) { this.toastTimer -= dt; if (this.toastTimer <= 0) this.toastEl.classList.remove('show'); }
+  }
+  setClock(text) { if (this.clockEl.textContent !== text) this.clockEl.textContent = text; }
+  setPlace(text) { if (this.placeEl.textContent !== text) this.placeEl.textContent = text; }
+  setTargetHint(text) { if (this.targetEl.textContent !== text) this.targetEl.textContent = text; }
+  setPlayers(names) {
+    const html = names.map((n) => `<li>${n.replace(/[<&>]/g, '')}</li>`).join('');
+    if (this.listEl.innerHTML !== html) this.listEl.innerHTML = html;
+  }
+  toggleMap(v) { this.mapEl.classList.toggle('hidden', !v); }
+  get mapOpen() { return !this.mapEl.classList.contains('hidden'); }
+
+  buildMapImage() {
+    const { N, h } = this.terrain.grid;
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), img = g.createImageData(N, N);
+    for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) {
+      const y = h[k * N + i], o = (k * N + i) * 4;
+      let r, gg, b;
+      if (y < -0.2) { const d = Math.min(1, -y / 16); r = 30 + (1 - d) * 60; gg = 110 + (1 - d) * 90; b = 150 + (1 - d) * 40; }
+      else if (y < 2.2) { r = 230; gg = 212; b = 160; }
+      else if (y > 26) { r = 150; gg = 145; b = 135; }
+      else { const t = y / 26; r = 90 + t * 40; gg = 150 - t * 20; b = 70; }
+      // contour lines
+      if (y > 2.2 && Math.abs((y % 6) - 0) < 0.35) { r *= 0.85; gg *= 0.85; b *= 0.85; }
+      img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    this.mapImage = c;
+  }
+  drawMap(self, others) {
+    if (!this.mapImage) this.buildMapImage();
+    const cv = this.mapCanvas, S = cv.width, g = cv.getContext('2d');
+    const half = this.terrain.grid.half, view = 600; // show -600..600 m
+    const toPx = (x) => ((x + view) / (2 * view)) * S;
+    g.fillStyle = '#1e6e96'; g.fillRect(0, 0, S, S);
+    const src = this.mapImage.width, k = src / (2 * half);
+    g.drawImage(this.mapImage, (half - view) * k, (half - view) * k, 2 * view * k, 2 * view * k, 0, 0, S, S);
+    g.font = 'bold 15px Trebuchet MS, sans-serif'; g.textAlign = 'center';
+    for (const isl of this.gen.islands) {
+      if (isl.type === 'sandbar') continue;
+      g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillText(isl.name, toPx(isl.x) + 1, toPx(isl.z) - isl.r * (S / (2 * view)) * 0.2 + 1);
+      g.fillStyle = '#fff8e0'; g.fillText(isl.name, toPx(isl.x), toPx(isl.z) - isl.r * (S / (2 * view)) * 0.2);
+    }
+    g.font = '13px Trebuchet MS, sans-serif';
+    for (const o of others) {
+      g.fillStyle = o.color; g.beginPath(); g.arc(toPx(o.x), toPx(o.z), 5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = '#fff'; g.fillText(o.name, toPx(o.x), toPx(o.z) - 9);
+    }
+    // you: an arrow
+    const x = toPx(self.x), y = toPx(self.z);
+    g.save(); g.translate(x, y); g.rotate(-self.yaw);
+    g.fillStyle = '#ff4b3a'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+}

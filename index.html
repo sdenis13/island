@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Island</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8F%9D%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Main menu -->
+  <div id="menu" class="screen">
+    <div class="panel">
+      <h1>ISLAND<span>build · dig · survive</span></h1>
+      <p class="tag">An archipelago for you and up to 5 friends. Your world is saved online.</p>
+      <p id="mobile-note" class="error hidden">This game needs a keyboard and mouse.</p>
+      <label>Your name <input id="name" maxlength="16" placeholder="Castaway" /></label>
+      <div class="row"><button id="btn-create" class="primary">Create a new world</button></div>
+      <div class="row">
+        <input id="code" maxlength="8" placeholder="WORLD CODE" class="code-input" />
+        <button id="btn-join">Join</button>
+      </div>
+      <div id="continue-row" class="row small hidden">
+        <span>Last world:</span><button id="btn-continue"></button>
+      </div>
+      <div class="row small"><button id="btn-offline">Explore offline</button><span class="muted">(nothing is saved)</span></div>
+      <p id="menu-error" class="error"></p>
+      <div class="row small"><button class="btn-settings">Settings</button></div>
+      <details>
+        <summary>How to play</summary>
+        <div class="help">
+          <p>WASD move · Mouse look · Shift sprint · Space jump / swim up · C dive · M map · Esc menu</p>
+          <p><b>Left click</b> dig out a 1 m cube of ground · <b>Right click</b> place soil back.</p>
+          <p>Swim or wade between the islands. Everything you dig is saved for everyone in your world.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading" class="screen hidden">
+    <div class="loading-box"><div class="loading-text" id="loading-text">Washing ashore…</div><div class="bar"><div id="loading-fill"></div></div></div>
+  </div>
+
+  <!-- Pause / click to play -->
+  <div id="pause" class="screen hidden">
+    <div class="panel">
+      <h2 id="pause-title">Paused</h2>
+      <p class="click-hint">Click anywhere to play</p>
+      <div id="invite-row" class="row">
+        <span>World <span id="world-code" class="code"></span></span>
+        <button id="btn-copy">Copy invite link</button>
+        <span id="copy-note" class="muted"></span>
+      </div>
+      <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · Left click dig · Right click place soil · M map</p>
+      <div class="row">
+        <button class="btn-settings">Settings</button>
+        <button id="btn-leave">Leave world</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div id="settings" class="screen hidden">
+    <div class="panel">
+      <h2>Settings</h2>
+      <label>Graphics
+        <select id="set-quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+      </label>
+      <label>Mouse sensitivity <input id="set-sens" type="range" min="0.2" max="3" step="0.05" /></label>
+      <label>Field of view <input id="set-fov" type="range" min="60" max="100" step="1" /></label>
+      <label>Volume <input id="set-vol" type="range" min="0" max="1" step="0.05" /></label>
+      <label class="check"><input id="set-invert" type="checkbox" /> Invert mouse Y</label>
+      <p class="muted">Graphics changes apply the next time you enter a world.</p>
+      <div class="row"><button id="btn-settings-close" class="primary">Done</button></div>
+    </div>
+  </div>
+
+  <!-- Disconnected -->
+  <div id="disconnected" class="screen hidden">
+    <div class="panel">
+      <h2>Connection lost</h2>
+      <p class="muted">Your digging up to this point is saved. Reload to rejoin.</p>
+      <div class="row"><button id="btn-reload" class="primary">Rejoin</button></div>
+    </div>
+  </div>
+
+  <!-- In-game HUD -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"></div>
+    <div id="top-right"><div id="clock">--:--</div><div id="place"></div></div>
+    <div id="toast"></div>
+    <div id="target-hint"></div>
+    <div id="map" class="hidden">
+      <canvas id="map-canvas" width="640" height="640"></canvas>
+      <div id="map-side"><h3>Players</h3><ul id="player-list"></ul><p class="muted">M to close</p></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

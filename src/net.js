@@ -1,0 +1,81 @@
+// Connection to the world server. send(payload) goes to everyone else,
+// send(payload, 'host') to the host, send(payload, id) to one player.
+// Terrain edits go through the server (sendEdit), which stores them and echoes them to everyone in order.
+export class Net {
+  constructor() {
+    this.id = null; this.hostId = null;
+    this.peers = new Map(); // id -> name
+    this.handlers = {};
+    this.ws = null;
+    this.offline = false;
+    this.clockOffset = 0; // server time - local time
+  }
+  on(evt, fn) { (this.handlers[evt] ||= []).push(fn); }
+  emit(evt, ...a) { for (const fn of this.handlers[evt] || []) fn(...a); }
+  get isHost() { return this.id !== null && this.id === this.hostId; }
+  now() { return Date.now() + this.clockOffset; }
+
+  // Resolves once the saved world has been received.
+  connect(code, name) {
+    return new Promise((resolve, reject) => {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${proto}://${location.host}/world/${code}?name=${encodeURIComponent(name)}`);
+      this.ws = ws;
+      let settled = false;
+      const fail = (m) => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error(m)); } };
+      const timer = setTimeout(() => { fail('Could not reach the game server.'); ws.close(); }, 15000);
+      ws.onmessage = (ev) => {
+        let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+        switch (msg.t) {
+          case 'welcome':
+            this.id = msg.id; this.hostId = msg.hostId;
+            if (msg.now) this.clockOffset = msg.now - Date.now();
+            this.peers.clear();
+            for (const p of msg.peers) this.peers.set(p.id, p.name);
+            this.peers.set(this.id, name);
+            return;
+          case 'edits': this.emit('edits', msg.e, true); return;
+          case 'synced': settled = true; clearTimeout(timer); resolve(); return;
+          case 'full': fail('That world is full (6 players).'); return;
+          case 'edit': this.emit('edits', msg.e, false, msg.from); return;
+          case 'join': this.peers.set(msg.id, msg.name); this.emit('join', msg.id, msg.name); return;
+          case 'leave': {
+            const pname = this.peers.get(msg.id);
+            this.peers.delete(msg.id);
+            const wasHost = this.isHost;
+            this.hostId = msg.hostId;
+            this.emit('leave', msg.id, pname);
+            if (!wasHost && this.isHost) this.emit('becameHost');
+            return;
+          }
+        }
+        if (msg.from) this.emit('msg', msg, msg.from);
+      };
+      ws.onclose = () => {
+        if (!settled) fail('Could not reach the game server.');
+        else if (!this.closedByUs) this.emit('disconnect');
+      };
+      ws.onerror = () => {};
+    });
+  }
+
+  // Offline exploring: you are alone, nothing is saved.
+  startOffline(name) {
+    this.offline = true; this.id = 'me'; this.hostId = 'me';
+    this.peers.clear(); this.peers.set('me', name);
+  }
+
+  send(payload, to) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) return;
+    this.ws.send(JSON.stringify(to ? { ...payload, to } : payload));
+  }
+  // Terrain edit: flat [x,y,z,v,...]. Offline it is applied straight away.
+  sendEdit(flat) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) {
+      queueMicrotask(() => this.emit('edits', flat, false, this.id));
+      return;
+    }
+    this.ws.send(JSON.stringify({ t: 'edit', e: flat }));
+  }
+  close() { this.closedByUs = true; this.ws?.close(); this.ws = null; }
+}

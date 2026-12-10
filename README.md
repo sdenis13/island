@@ -1,0 +1,106 @@
+# Island
+
+A co-op browser game for up to 6 friends: an archipelago of low-poly islands you can explore, swim between and dig into.
+Every world is saved online, so friends can drop in any time with a link. No downloads.
+
+This is **milestone 1** of the plan in [DESIGN.md](DESIGN.md): islands, digging, day/night, swimming and shared, saved worlds.
+Building with snapping pieces comes next.
+
+## How to play
+
+| | Controls |
+|---|---|
+| Move | WASD, mouse to look, Shift to sprint, Space to jump |
+| Swim | Space swims up, C dives (deep water), Shift swims faster |
+| Dig | Left click removes the 1 m cube of ground under the white outline |
+| Place soil | Right click puts a 1 m cube of soil back |
+| Map | M (shows islands and your friends) |
+| Menu | Esc (invite link, settings, leave) |
+
+- **Create a new world** gives you a 6-letter world code. Use **Copy invite link** in the Esc menu to bring friends in.
+- Everything anyone digs or fills is saved in that world, for everyone, even after you all leave.
+- **Explore offline** is a private world where nothing is saved.
+- Untouched ground is smooth; anything you dig or fill gets crisp cube edges, with half-cube slopes where it meets natural ground.
+- A full day lasts 20 minutes (about 14 min of daylight, 6 min of night) and is the same for everyone in a world.
+
+**Settings** (menu or Esc): graphics quality (Low / Medium / High), mouse sensitivity, field of view, volume, invert Y.
+If the game stutters, switch to Medium or Low.
+
+## How it works
+
+- `src/` is the game, built with [Three.js](https://threejs.org) and bundled with Vite. No texture, model or sound files:
+  everything is generated in code.
+- The islands come from a seed (the world code), so the terrain itself is never stored or downloaded. Only edits are.
+- The terrain is a voxel grid (1 m samples). Chunks of 32×32 m are meshed in Web Workers with "surface nets":
+  natural cells give smooth hills; edited cells are solved per axis, which gives sharp cubes.
+- Further away, a low-detail copy of the whole archipelago is drawn so distant islands are always on the horizon.
+- `relay/worker.js` is a Cloudflare Worker that serves the game and runs one Durable Object per world. The Durable Object
+  relays player positions, and is the authority for terrain edits: it checks them, saves them in its SQLite storage
+  (one row per edited chunk), sends them to everyone in the same order, and sends the saved world to anyone who joins.
+
+## Run it locally
+
+Needs [Node.js](https://nodejs.org) 20 or newer.
+
+```bash
+npm install
+npm run preview     # builds the game and runs the Worker locally at http://localhost:8787
+```
+
+Open http://localhost:8787 in two browser tabs and join the same world code to play with yourself.
+
+## Deploy for free on Cloudflare
+
+Everything (game files + world server) is one Cloudflare Worker, so it's a single deploy.
+
+1. In the Cloudflare dashboard go to **Workers & Pages → Create → Import a repository** and pick `sdenis13/island`.
+2. Use these settings:
+   - Build command: `npm run build`
+   - Deploy command: `npx wrangler deploy`
+3. Deploy. You get an address like `https://island.<your-subdomain>.workers.dev`.
+
+From then on, every push to the main branch redeploys automatically.
+The Worker name in `wrangler.jsonc` (`island`) must match the project name in Cloudflare.
+
+**Free plan limits:** Durable Objects on the free plan allow 100,000 requests a day (incoming WebSocket messages count
+at 20 per request), 100,000 SQLite rows written a day and 5 GB of storage. Each player sends 10 position updates a second,
+so 6 players use about 11,000 requests an hour. Each dig or fill writes 1–2 rows, so a busy evening is a few thousand writes.
+
+## Tests
+
+The tests drive the real game in headless Chrome through debug hooks (`?debug&noloop`, `window.__game`, `window.__step`).
+Start the game with `npm run preview`, install Playwright (`npm i -D playwright && npx playwright install chromium`), then:
+
+```bash
+node tests/multi.mjs     # two players share digging live; a later player gets the saved world
+node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
+node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
+```
+
+Debug URL options: `?debug` (no pointer lock needed, F to fly, N to skip time), `&autostart=offline` or `&autostart=CODE`,
+`&time=0.0–1.0` (fixed time of day: 0 sunrise, 0.35 noon, 0.7 sunset), `&pos=x,z,yaw` (spawn point).
+
+## Project layout
+
+```
+index.html            menus and HUD markup
+src/main.js           menus, creating/joining worlds, pause and settings screens
+src/game.js           the running game: frame loop, digging/filling, network wiring
+src/gen.js            archipelago generation: island shapes, heights, voxel density, terrain colours
+src/mesher.js         surface-nets chunk mesher (smooth natural ground, crisp edited cubes)
+src/mesher.worker.js  runs the mesher in Web Workers
+src/terrain.js        chunk streaming, edits, ground/raycast queries, distant-island silhouettes
+src/water.js          ocean shader: shallows, depth colour, shore foam, sun glints
+src/sky.js            sky dome, sun/moon/stars/clouds and the day/night lighting
+src/vegetation.js     palms, jungle trees, bushes, rocks, grass (instanced)
+src/player.js         first-person walking, swimming, diving and collisions
+src/avatars.js        other players as blob characters with name tags
+src/hud.js            clock, toasts, map and player list
+src/net.js            WebSocket connection to the world server
+src/audio.js          synthesized sound (surf, wind, digging, splashes, steps)
+src/post.js           bloom, light film grade, underwater tint
+src/shaders.js        wind sway and ground-detail shader tweaks
+src/settings.js       saved settings and quality presets
+relay/worker.js       Cloudflare Worker + World Durable Object (relay + saved edits)
+tests/                headless browser tests
+```

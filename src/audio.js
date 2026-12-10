@@ -1,0 +1,120 @@
+// All sounds are synthesized with the Web Audio API, so the game needs no audio files.
+export class Audio3D {
+  constructor() { this.ctx = null; this.master = null; this.noiseBuf = null; this.volume = 0.8; }
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain(); this.master.gain.value = this.volume;
+    const comp = this.ctx.createDynamicsCompressor();
+    this.master.connect(comp); comp.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate * 2;
+    this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.6 + b * 3; }
+    this.startAmbient();
+  }
+  setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+
+  setListener(cam) {
+    if (!this.ctx) return;
+    const L = this.ctx.listener, t = this.ctx.currentTime;
+    const fx = -Math.sin(cam.rotation.y), fz = -Math.cos(cam.rotation.y);
+    if (L.positionX) {
+      L.positionX.setValueAtTime(cam.position.x, t); L.positionY.setValueAtTime(cam.position.y, t); L.positionZ.setValueAtTime(cam.position.z, t);
+      L.forwardX.setValueAtTime(fx, t); L.forwardY.setValueAtTime(0, t); L.forwardZ.setValueAtTime(fz, t);
+      L.upX.setValueAtTime(0, t); L.upY.setValueAtTime(1, t); L.upZ.setValueAtTime(0, t);
+    } else { L.setPosition(cam.position.x, cam.position.y, cam.position.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
+  }
+  out(pos, ref = 6, gain = 1) {
+    const g = this.ctx.createGain(); g.gain.value = gain;
+    if (pos) {
+      const p = this.ctx.createPanner();
+      p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1.1; p.maxDistance = 300;
+      p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z;
+      g.connect(p); p.connect(this.master);
+    } else g.connect(this.master);
+    return g;
+  }
+  noise(dest, t0, dur, { type = 'lowpass', f0 = 2000, f1 = 300, q = 0.7, a = 0.005, peak = 1 } = {}) {
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const flt = this.ctx.createBiquadFilter(); flt.type = type; flt.Q.value = q;
+    flt.frequency.setValueAtTime(f0, t0); flt.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(flt); flt.connect(g); g.connect(dest);
+    src.start(t0, Math.random()); src.stop(t0 + dur + 0.05);
+  }
+  tone(dest, t0, dur, { type = 'sine', f0 = 440, f1 = f0, peak = 0.5, a = 0.01 } = {}) {
+    const o = this.ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(10, f1), t0 + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(dest); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+
+  // Surf + wind bed whose loudness follows how close the player is to the shore and how high up they are.
+  startAmbient() {
+    const c = this.ctx;
+    const mk = (type, freq, q) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; return f; };
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const surfF = mk('lowpass', 600, 0.5), surfG = c.createGain(); surfG.gain.value = 0;
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.11; const lfoG = c.createGain(); lfoG.gain.value = 0.5;
+    const surfMod = c.createGain(); surfMod.gain.value = 0.6;
+    lfo.connect(lfoG); lfoG.connect(surfMod.gain); lfo.start();
+    src.connect(surfF); surfF.connect(surfMod); surfMod.connect(surfG); surfG.connect(this.master);
+    const src2 = c.createBufferSource(); src2.buffer = this.noiseBuf; src2.loop = true; src2.playbackRate.value = 0.5;
+    const windF = mk('bandpass', 380, 0.6), windG = c.createGain(); windG.gain.value = 0;
+    src2.connect(windF); windF.connect(windG); windG.connect(this.master);
+    src.start(); src2.start();
+    this.amb = { surfG, windG, surfF };
+  }
+  setAmbient(shore, height, underwater) {
+    if (!this.amb) return;
+    const t = this.ctx.currentTime;
+    this.amb.surfG.gain.setTargetAtTime(underwater ? 0.05 : 0.05 + shore * 0.35, t, 0.5);
+    this.amb.surfF.frequency.setTargetAtTime(underwater ? 250 : 700, t, 0.3);
+    this.amb.windG.gain.setTargetAtTime(underwater ? 0 : 0.03 + Math.min(1, Math.max(0, height) / 30) * 0.1, t, 1);
+  }
+
+  play(name, pos, opts = {}) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    switch (name) {
+      case 'dig': {
+        const o = this.out(pos, 4, 0.9);
+        this.noise(o, t, 0.18, { type: 'bandpass', f0: 900, f1: 300, q: 1.2, peak: 0.9 });
+        this.noise(o, t + 0.04, 0.3, { f0: 600, f1: 120, peak: 0.5 });
+        if (opts.rock) this.tone(o, t, 0.12, { type: 'triangle', f0: 1400, f1: 900, peak: 0.25 });
+        break;
+      }
+      case 'place': {
+        const o = this.out(pos, 4, 0.9);
+        this.noise(o, t, 0.15, { f0: 500, f1: 80, peak: 0.9, a: 0.003 });
+        this.tone(o, t, 0.12, { f0: 140, f1: 60, peak: 0.4, a: 0.003 });
+        break;
+      }
+      case 'step': {
+        const o = this.out(null, 1, opts.sand ? 0.16 : 0.12);
+        this.noise(o, t, 0.09, { type: 'bandpass', f0: opts.sand ? 1800 : 900, f1: 400, q: 0.8, peak: 0.8 });
+        break;
+      }
+      case 'splash': {
+        const o = this.out(pos, 6, 0.8);
+        this.noise(o, t, 0.6, { f0: 3500, f1: 400, peak: 0.9, a: 0.01 });
+        this.noise(o, t + 0.08, 0.9, { type: 'bandpass', f0: 1200, f1: 300, q: 0.8, peak: 0.4 });
+        break;
+      }
+      case 'stroke': {
+        const o = this.out(null, 1, 0.12);
+        this.noise(o, t, 0.35, { type: 'bandpass', f0: 1400, f1: 500, q: 0.9, peak: 0.6, a: 0.05 });
+        break;
+      }
+      case 'land': { const o = this.out(null, 1, 0.3); this.noise(o, t, 0.2, { f0: 400, f1: 60, peak: 0.9 }); break; }
+      case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
+    }
+  }
+}
