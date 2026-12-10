@@ -19,7 +19,7 @@ export class Audio3D {
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
 
   setListener(cam) {
-    if (!this.ctx) return;
+    if (!this.ctx || !Number.isFinite(cam.position.x + cam.position.y + cam.position.z)) return;
     const L = this.ctx.listener, t = this.ctx.currentTime;
     const fx = -Math.sin(cam.rotation.y), fz = -Math.cos(cam.rotation.y);
     if (L.positionX) {
@@ -29,6 +29,7 @@ export class Audio3D {
     } else { L.setPosition(cam.position.x, cam.position.y, cam.position.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
   }
   out(pos, ref = 6, gain = 1) {
+    if (pos && !Number.isFinite(pos.x + pos.y + pos.z)) pos = null; // never feed NaN to the audio graph
     const g = this.ctx.createGain(); g.gain.value = gain;
     if (pos) {
       const p = this.ctx.createPanner();
@@ -145,6 +146,11 @@ export class Audio3D {
         this.noise(o, t + 0.5, 0.5, { f0: 600, f1: 80, peak: 0.8, a: 0.01 });
         break;
       }
+      case 'hurt': { const o = this.out(null, 1, 0.5); this.noise(o, t, 0.18, { f0: 900, f1: 200, peak: 0.8, a: 0.003 }); this.tone(o, t, 0.2, { type: 'sawtooth', f0: 180, f1: 90, peak: 0.25 }); break; }
+      case 'eat': { const o = this.out(null, 1, 0.3); for (let i = 0; i < 3; i++) this.noise(o, t + i * 0.13, 0.08, { type: 'bandpass', f0: 1400, f1: 700, q: 2, peak: 0.6, a: 0.005 }); break; }
+      case 'swish': { const o = this.out(null, 1, 0.25); this.noise(o, t, 0.2, { type: 'bandpass', f0: 2500, f1: 600, q: 1.2, peak: 0.6, a: 0.04 }); break; }
+      case 'hit': { const o = this.out(pos, 4, 0.8); this.noise(o, t, 0.1, { f0: 1800, f1: 300, peak: 0.9, a: 0.002 }); this.tone(o, t, 0.12, { type: 'square', f0: 220, f1: 110, peak: 0.15 }); break; }
+      case 'crawlerdie': { const o = this.out(pos, 6, 0.8); this.tone(o, t, 0.6, { type: 'sawtooth', f0: 420, f1: 60, peak: 0.3, a: 0.01 }); this.noise(o, t, 0.5, { type: 'bandpass', f0: 1200, f1: 200, q: 3, peak: 0.4 }); break; }
       case 'land': { const o = this.out(null, 1, 0.3); this.noise(o, t, 0.2, { f0: 400, f1: 60, peak: 0.9 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }

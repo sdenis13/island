@@ -14,14 +14,18 @@ import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
 import { BuildWorld, BuildTool } from './building.js';
 import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
-import { ITEMS, ALWAYS_SHOWN, newInventory, canCraft, CraftMenu } from './crafting.js';
+import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu } from './crafting.js';
+import { Mobs, MOB } from './mobs.js';
 import { Vehicles } from './vehicles.js';
 import { createLandmarks } from './landmarks.js';
 
-export const SLOTS = ['shovel', 'axe', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle'];
+export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle'];
+// Resources you lose half of when you die (tools and crafted gear are kept).
+const LOSE_ON_DEATH = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked'];
+const HUNGER_MINUTES = 45; // full to empty
 // What gathering gives: hits needed (halved with the iron axe) and the reward.
 const GATHER = {
-  palm: { hits: 4, give: { palm: 4 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5 }, name: 'tree' },
+  palm: { hits: 4, give: { palm: 4, coconut: 2 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5 }, name: 'tree' },
   rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
   bush: { hits: 1, give: { fiber: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
   obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2 }, name: 'mangrove' },
@@ -45,6 +49,8 @@ export class Game {
     if (this.creative) for (const k of Object.keys(this.inv)) this.inv[k] = 9999;
     this.hits = new Map(); this.debris = []; this.collapsing = new Set();
     this.saveTimer = 0; this.savedKey = '';
+    this.hp = 100; this.food = 100; this.breath = 1; this.dead = false; this.spawnPos = null;
+    this.attackCool = 0; this.thrust = 0; this.mobSendT = 0;
   }
 
   init() {
@@ -76,7 +82,7 @@ export class Game {
     this.player = new Player(camera, this.terrain, this.input);
     this.player.debug = this.debug;
     this.player.onStep = () => this.audio.play('step', null, { sand: this.player.pos.y < 2.4 });
-    this.player.onLand = () => this.audio.play('land');
+    this.player.onLand = (v) => { this.audio.play('land'); if (v < -13) this.hurt((-v - 12) * 7, null, 'fall'); };
     this.build = new BuildWorld(scene);
     this.tool = new BuildTool(scene, this.build);
     this.player.build = this.build;
@@ -84,6 +90,8 @@ export class Game {
     this.vehicles = new Vehicles(scene, this.terrain);
     this.ride = null; // { v, seat } while aboard a raft
     this.landmarks = createLandmarks(scene, this.gen);
+    this.mobs = new Mobs(scene, this.gen, this.terrain, this.build);
+    this.fires = new Map(); // campfire piece id -> { pos, flame }
     this.craftMenu = new CraftMenu(this);
     this.placing = null;
     // torch lights: [0] is ours, the rest follow friends carrying lit torches
@@ -103,6 +111,7 @@ export class Game {
     this.buildHammer();
     this.buildAxe();
     this.buildTorch();
+    this.buildSpear();
 
     // spawn
     const sp = this.gen.spawnPoint();
@@ -139,10 +148,11 @@ export class Game {
     });
     net.on('build', (op, initial, from) => {
       let pc = null;
-      if (op.op === 'add' && op.pc) pc = this.build.add(op.pc, initial);
+      if (op.op === 'add' && op.pc) { pc = this.build.add(op.pc, initial); if (pc && pc.t === 'campfire') this.addFire(pc); }
       else if (op.op === 'del') {
         pc = this.build.remove(op.id);
         this.collapsing.delete(op.id);
+        if (pc && pc.t === 'campfire') this.removeFire(pc.id);
         if (pc && op.c) this.spawnPieceDebris(pc);
         if (pc && from === net.id) this.collapse(pc.affected);
       }
@@ -174,7 +184,12 @@ export class Game {
     net.on('notice', (text) => this.hud.toast(text, 4));
     net.on('msg', (msg, from) => {
       if (msg.t === 'p' && Array.isArray(msg.p) && msg.p.length === 3) this.avatars.push(from, net.peers.get(from), msg);
+      else if (msg.t === 'mobs' && from === net.hostId && !net.isHost && Array.isArray(msg.m)) this.mobs.applyState(msg.m);
+      else if (msg.t === 'hurt' && from === net.hostId && typeof msg.dmg === 'number') this.hurt(Math.min(50, msg.dmg), msg.from);
+      else if (msg.t === 'hit' && net.isHost && typeof msg.id === 'string' && typeof msg.dmg === 'number') this.hostHit(msg.id, Math.min(40, msg.dmg), from);
+      else if (msg.t === 'kill' && from === net.hostId) this.onKill(msg.id, msg.type, msg.by);
     });
+    net.on('becameHost', () => this.mobs.adopt());
     net.on('join', (id, name) => { this.hud.toast(`${name} joined the island`); this.audio.play('join'); this.sendState(); });
     net.on('leave', (id, name) => { this.avatars.remove(id); if (name) this.hud.toast(`${name} left`); });
     net.on('disconnect', () => this.onDisconnect?.());
@@ -235,6 +250,143 @@ export class Game {
     g.visible = false;
     this.torch = g; this.camera.add(g);
   }
+  buildSpear() {
+    const g = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.5, 6), new THREE.MeshLambertMaterial({ color: 0x8a6a3a }));
+    shaft.rotation.x = Math.PI / 2; g.add(shaft);
+    this.spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a8d90, flatShading: true }));
+    this.spearTip.position.z = -0.82; g.add(this.spearTip);
+    g.position.set(0.28, -0.3, -0.55); g.rotation.set(0.05, 0.08, 0);
+    for (const m of g.children) m.renderOrder = 5;
+    g.visible = false;
+    this.spear = g; this.camera.add(g);
+  }
+  // ----- survival -----
+  hurt(dmg, from, why) {
+    if (this.dead || this.creative || dmg <= 0) return;
+    this.hp -= dmg;
+    this.hud.flashHurt(Math.min(1, dmg / 25));
+    this.audio.play('hurt');
+    if (from) { // knocked back away from the creature
+      const d = new THREE.Vector3(this.player.pos.x - from[0], 0, this.player.pos.z - from[1]).normalize();
+      if (!this.ride) { this.player.vel.addScaledVector(d, 5); this.player.vel.y = Math.max(this.player.vel.y, 2.5); }
+    }
+    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : 'The crawlers got you');
+  }
+  die(reason) {
+    this.hp = 0; this.dead = true; this.deathT = 4;
+    if (this.ride) this.leaveRaft(true);
+    this.torchOn = false;
+    this.hud.showDeath(reason);
+    this.sendState();
+  }
+  respawn() {
+    for (const k of LOSE_ON_DEATH) this.inv[k] = Math.floor(this.inv[k] / 2);
+    this.invChanged = true;
+    let sp = null;
+    if (this.spawnPos) { // only if the bed is still there
+      for (const id of this.build.near(this.spawnPos.x - 1.5, this.spawnPos.z - 1.5, this.spawnPos.x + 1.5, this.spawnPos.z + 1.5)) { const pc = this.build.pieces.get(id); if (pc.t === 'bed') { sp = { x: pc.p.x + 1.2, y: pc.p.y + 0.1, z: pc.p.z, yaw: this.player.yaw }; break; } }
+      if (!sp) { this.spawnPos = null; this.hud.toast('Your bed is gone: back to the beach', 3); }
+    }
+    if (!sp) sp = this.gen.spawnPoint();
+    this.player.spawn(sp); this.player.swimming = false;
+    this.hp = 100; this.food = Math.max(this.food, 60); this.breath = 1; this.dead = false;
+    this.hud.showDeath(null);
+    this.hud.toast('You lost half of your resources', 3);
+    this.saveNow(true);
+  }
+  eat() {
+    if (this.food >= 98) { this.hud.toast('You are full', 1.2); return; }
+    const best = Object.keys(FOOD).find((k) => this.inv[k] > 0);
+    if (!best) { this.hud.toast('No food: coconuts from palms, fish and crabs with a spear', 2.5); return; }
+    this.inv[best]--; this.invChanged = true;
+    this.food = Math.min(100, this.food + FOOD[best]);
+    this.audio.play('eat');
+    this.hud.toast(`Ate ${ITEMS[best].toLowerCase()}`, 1.2);
+  }
+  bandage() {
+    if (this.inv.bandage < 1) { this.hud.toast('Craft bandages (Tab): fibre + resin', 2); return; }
+    if (this.hp >= 100) return;
+    this.inv.bandage--; this.invChanged = true; this.hp = Math.min(100, this.hp + 35);
+    this.hud.toast('Bandaged: +35 health', 1.2);
+  }
+  updateSurvival(dt) {
+    if (this.dead) {
+      this.deathT -= dt;
+      if (this.deathT <= 0) this.respawn();
+      return;
+    }
+    this.food = Math.max(0, this.food - dt * (100 / (HUNGER_MINUTES * 60)));
+    if (this.food <= 0) this.hurt(dt * 1.2, null, 'hunger');
+    else if (this.food > 50 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * 0.5);
+    if (this.player.underwater) {
+      this.breath = Math.max(0, this.breath - dt / 25);
+      if (this.breath <= 0) this.hurt(dt * 12, null, 'drown');
+    } else this.breath = Math.min(1, this.breath + dt / 3);
+    this.hud.setBars(this.hp, this.food, this.breath);
+  }
+  // ----- creatures -----
+  hostHit(id, dmg, by) {
+    const m = this.mobs.list.get(id);
+    if (!m) return;
+    const type = m.type;
+    if (this.mobs.damage(id, dmg)) {
+      this.net.send({ t: 'kill', id, type, by });
+      this.onKill(id, type, by);
+    }
+  }
+  onKill(id, type, by) {
+    const m = this.mobs.list.get(id);
+    if (m) { if (this.mobs.list.has(id)) this.mobs.remove(id); }
+    if (by === this.net.id) {
+      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : {};
+      for (const [k, n] of Object.entries(loot)) this.inv[k] += n;
+      this.invChanged = true;
+      if (Object.keys(loot).length) this.hud.toast(Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.4);
+    }
+    this.audio.play(type === 'crawler' ? 'crawlerdie' : 'unbuild');
+  }
+  updateMobs(dt) {
+    const net = this.net;
+    if (net.isHost) {
+      const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride }];
+      for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit });
+      const fires = [...this.fires.values()].map((f) => f.pos);
+      const events = this.mobs.simulate(dt, players, fires, this.sky.state.night, net.id);
+      for (const e of events) { if (e.to === net.id) this.hurt(e.dmg, e.from); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from }, e.to); }
+      this.mobSendT -= dt;
+      if (this.mobSendT <= 0) { this.mobSendT = 0.1; net.send({ t: 'mobs', m: this.mobs.state() }); }
+    }
+    this.mobs.render(dt, this.time, net.isHost);
+  }
+  attack(dir, weapon) {
+    if (this.attackCool > 0) return;
+    const reach = weapon === 'axe' ? 2.3 : 2.9;
+    const dmg = weapon === 'axe' ? 9 : this.inv.spearObs ? 26 : 15;
+    this.attackCool = weapon === 'axe' ? 0.45 : 0.55;
+    this.swing = 1; this.thrust = 1;
+    const m = this.mobs.pick(this.camera.position, dir, reach);
+    this.audio.play(m ? 'hit' : 'swish', m ? m.pos.clone() : null);
+    if (!m) return;
+    if (this.net.isHost) this.hostHit(m.id, dmg, this.net.id);
+    else { this.net.send({ t: 'hit', id: m.id, dmg }, 'host'); m.flash = 1; }
+  }
+  // ----- campfires -----
+  addFire(pc) {
+    const flame = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.3, 0.25) });
+    for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.13 - i * 0.03, 0.5 - i * 0.1, 6), mat); c.position.set((i - 1) * 0.08, 0.32, (i % 2) * 0.06); flame.add(c); }
+    flame.position.copy(pc.p);
+    this.scene.add(flame);
+    this.fires.set(pc.id, { pos: pc.p.clone(), flame });
+  }
+  removeFire(id) { const f = this.fires.get(id); if (f) { this.scene.remove(f.flame); this.fires.delete(id); } }
+  nearFire() { for (const f of this.fires.values()) if (f.pos.distanceTo(this.player.pos) < 4) return true; return false; }
+  nearBed() {
+    const p = this.player.pos;
+    for (const id of this.build.near(p.x - 3, p.z - 3, p.x + 3, p.z + 3)) { const pc = this.build.pieces.get(id); if (pc.t === 'bed' && pc.p.distanceTo(p) < 2.8) return pc; }
+    return null;
+  }
   // ----- crafting -----
   toggleCraft(v = !this.craftMenu.open) {
     if (v === this.craftMenu.open) return;
@@ -248,7 +400,7 @@ export class Game {
     return false;
   }
   craft(r) {
-    if (!r || canCraft(r, this.inv, this.nearBench())) return;
+    if (!r || canCraft(r, this.inv, this.nearBench(), this.nearFire())) return;
     if (r.place) { // placed like a building piece; the cost is paid when it's placed
       this.toggleCraft(false);
       this.placing = r.place;
@@ -304,6 +456,8 @@ export class Game {
     if (inp.pressed('KeyE')) {
       if (this.ride) { this.leaveRaft(true); return; }
       const v = this.vehicles.nearest(p.pos);
+      const bed = !v && this.nearBed();
+      if (bed) { this.spawnPos = bed.p.clone(); this.saveNow(true); this.hud.toast('You will wake up here after dying', 2.5); }
       if (v) {
         if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight')) {
           if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.net.sendVeh({ op: 'del', id: v.id });
@@ -315,6 +469,7 @@ export class Game {
     }
     if (!this.ride) {
       if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
+      else if (this.nearBed()) this.raftHint = 'E: sleep here (wake up here after dying)';
       return;
     }
     const v = this.ride.v;
@@ -390,6 +545,9 @@ export class Game {
     }
     if (saved.inv && !this.creative) for (const k of Object.keys(this.inv)) if (Number.isInteger(saved.inv[k])) this.inv[k] = saved.inv[k];
     if (Array.isArray(saved.p) && saved.p[1] < -0.5) this.player.swimming = true;
+    if (typeof saved.hp === 'number') this.hp = Math.max(20, saved.hp);
+    if (typeof saved.food === 'number') this.food = saved.food;
+    if (Array.isArray(saved.spawn)) this.spawnPos = new THREE.Vector3().fromArray(saved.spawn);
     this.lastIsland = undefined;
   }
   // Called once the saved world has arrived: work out which buildings stand.
@@ -401,10 +559,10 @@ export class Game {
   saveNow(force = false) {
     if (this.net.offline) return;
     const p = this.player.pos;
-    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}`;
+    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)}`;
     if (!force && key === this.savedKey) return;
     this.savedKey = key;
-    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv });
+    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined });
   }
 
   selectSlot(i, keepRotation = false) {
@@ -500,6 +658,10 @@ export class Game {
 
     if (inp.pressed('KeyM')) this.hud.toggleMap(!this.hud.mapOpen);
     if (inp.pressed('Tab')) this.toggleCraft();
+    if (inp.pressed('KeyF') && !this.dead) this.eat();
+    if (inp.pressed('KeyH') && !this.dead) this.bandage();
+    this.updateSurvival(dt);
+    this.attackCool -= dt; this.thrust = Math.max(0, this.thrust - dt * 4);
     if (inp.pressed('KeyL')) {
       if (this.inv.torch > 0) { this.torchOn = !this.torchOn; this.sendState(); }
       else this.hud.toast('Craft a torch first (Tab)', 1.5);
@@ -509,7 +671,8 @@ export class Game {
     this.vehicles.update(dt, this.time, this.ride && this.ride.seat === 0 ? this.ride.v : null);
     if (this.ride) p.pos.copy(this.vehicles.seatWorld(this.ride.v, this.ride.seat)).y -= 0.15;
     if (this.debug && inp.pressed('KeyN')) this.timeSkip = (this.timeSkip || 0) + 0.05;
-    if (playing) p.update(dt, settings.sensitivity); else p.setCamera(dt);
+    if (playing && !this.dead) p.update(dt, settings.sensitivity); else p.setCamera(dt);
+    if (!Number.isFinite(p.pos.x + p.pos.y + p.pos.z)) { p.spawn(this.gen.spawnPoint()); p.setCamera(0); } // safety net
     const wasSwim = this.wasSwim;
     this.wasSwim = p.swimming;
     if (p.swimming && !wasSwim) this.audio.play('splash', p.pos);
@@ -543,7 +706,9 @@ export class Game {
     if (building) this.updateBuilding(dt, dir);
     else this.tool.show(null);
     if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
-    if (SLOTS[this.slot] === 'axe' && playing && !this.ride) this.updateAxe(dt, dir);
+    if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
+    if (SLOTS[this.slot] === 'spear' && playing && !this.dead) this.updateSpear(dt, dir);
+    this.updateMobs(dt);
 
     // dig / fill targeting (shovel)
     const hit = playing && !p.fly && this.slot === 0 && !this.placing && !this.ride ? this.terrain.raycast(cam.position, dir, REACH) : null;
@@ -570,10 +735,13 @@ export class Game {
     this.shovel.position.x += walk * 0.012; this.shovel.position.y += Math.abs(walk) * 0.012 - s * 0.12; this.shovel.position.z -= s * 0.12;
     this.swingQ.setFromAxisAngle(this.swingAxis, -s * 0.7);
     this.shovel.quaternion.copy(this.shovelBase).premultiply(this.swingQ);
-    const hands = !p.swimming && !this.ride;
+    const hands = !p.swimming && !this.ride && !this.dead;
     this.shovel.visible = hands && this.slot === 0 && !this.placing;
     this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
     this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
+    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && (this.inv.spear > 0 || this.inv.spearObs > 0);
+    this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
+    this.spearTip.material.color.setHex(this.inv.spearObs ? 0x2a2035 : 0x8a8d90);
     this.updateTorches(dt);
     this.landmarks.update(dt, this.time, this.sky.state.night);
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
@@ -641,8 +809,16 @@ export class Game {
     this.hud.setTargetHint(target ? `Left click: build  ·  Right click: remove ${PIECES[target.t].name.toLowerCase()}  ·  Middle click: copy it` : 'Left click: build');
   }
 
+  updateSpear(dt, dir) {
+    const has = this.inv.spear > 0 || this.inv.spearObs > 0;
+    const m = has && this.mobs.pick(this.camera.position, dir, 2.9);
+    this.hud.setTargetHint(!has ? 'Craft a spear first (Tab)' : m ? `Left click: attack the ${m.type}` : 'Spear: crawlers, crabs, fish (in shallow water)');
+    if (has && this.input.mouseDown[0]) this.attack(dir, 'spear');
+  }
   updateAxe(dt, dir) {
     const cam = this.camera, inp = this.input;
+    const mob = this.mobs.pick(cam.position, dir, 2.3);
+    if (mob) { this.hud.setTargetHint(`Left click: hit the ${mob.type}`); if (inp.mouseDown[0]) this.attack(dir, 'axe'); return; }
     const hit = this.veg.pick(cam.position, dir, 3.4);
     const ground = this.terrain.raycast(cam.position, dir, 3.4);
     const target = hit && (!ground || hit.distance < ground.distance + 0.3) ? hit.item : null;
@@ -664,7 +840,7 @@ export class Game {
 
   sendState() {
     const p = this.player;
-    this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: this.ride ? 2 : p.swimming ? 1 : 0, l: this.torchOn ? 1 : 0 });
+    this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: this.ride ? 2 : p.swimming ? 1 : 0, l: this.torchOn ? 1 : 0, d: this.dead ? 1 : 0 });
   }
   // Our torch, and lights for the nearest friends carrying lit torches.
   updateTorches(dt) {
@@ -674,11 +850,18 @@ export class Game {
     const L0 = this.lights[0];
     L0.intensity = on && !this.player.underwater ? 10 * flick : 0;
     if (on) { L0.position.set(-0.5, 0.6, 0.1).applyMatrix4(this.camera.matrixWorld); this.flame.scale.set(1, flick, 1); } // above the shoulder, so your hands aren't blown out
-    const lit = [...this.avatars.list.values()].filter((a) => a.torch && a.root.visible)
-      .sort((a, b) => a.pos.distanceTo(this.player.pos) - b.pos.distanceTo(this.player.pos));
+    // the other lights go to the nearest friends' torches and campfires
+    const src = [];
+    for (const a of this.avatars.list.values()) if (a.torch && a.root.visible) src.push({ x: a.pos.x, y: a.pos.y + 1.9, z: a.pos.z, i: 10 });
+    for (const f of this.fires.values()) {
+      src.push({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z, i: 16 });
+      f.flame.children.forEach((c, k) => { c.scale.y = 1 + Math.sin(this.time * (9 + k * 3) + k) * 0.18; });
+    }
+    const me = this.player.pos;
+    src.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
     for (let i = 1; i < this.lights.length; i++) {
-      const a = lit[i - 1], l = this.lights[i];
-      if (a) { l.position.set(a.pos.x, a.pos.y + 1.9, a.pos.z); l.intensity = 10 * flick; } else l.intensity = 0;
+      const sl = src[i - 1], l = this.lights[i];
+      if (sl) { l.position.set(sl.x, sl.y, sl.z); l.intensity = sl.i * flick; } else l.intensity = 0;
     }
   }
 

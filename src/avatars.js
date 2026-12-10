@@ -67,14 +67,14 @@ export class Avatars {
   push(id, name, msg) {
     const a = this.ensure(id, name);
     a.buf.push({ t: performance.now(), x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.y, swim: msg.s === 1, sit: msg.s === 2 });
-    a.torch = !!msg.l;
+    a.torch = !!msg.l; a.dead = !!msg.d;
     if (a.buf.length > 20) a.buf.shift();
   }
   update(dt) {
     const renderT = performance.now() - 130; // interpolate slightly in the past for smooth motion
     for (const a of this.list.values()) {
       const b = a.buf;
-      if (!b.length) { a.root.visible = false; continue; }
+      if (!b.length || a.dead) { a.root.visible = false; continue; }
       a.root.visible = true;
       let s0 = b[0], s1 = b[b.length - 1];
       for (let i = 0; i < b.length - 1; i++) if (b[i].t <= renderT && b[i + 1].t >= renderT) { s0 = b[i]; s1 = b[i + 1]; break; }

@@ -5,7 +5,8 @@ Every world is saved online, so friends can drop in any time with a link. No dow
 
 Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, digging, day/night, swimming, shared and saved
 worlds), **milestone 2** (building with snapping pieces), **milestone 3** (gathering, crafting, workbench, rafts, the full
-archipelago), and structural support with collapses from milestone 5.
+archipelago), **milestone 4** (health, hunger, food and cooking, night crawlers, spear combat, campfires, beds),
+and structural support with collapses from milestone 5.
 
 ## How to play
 
@@ -13,7 +14,8 @@ archipelago), and structural support with collapses from milestone 5.
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Tools | 1 shovel, 2 axe, 3 plank, 4 beam, 5 pole, 6 floor, 7 wall, 8 triangle |
+| Tools | 1 shovel, 2 axe, 3 spear, 4 plank, 5 beam, 6 pole, 7 floor, 8 wall, 9 triangle |
+| Survival | F eats your best food, H uses a bandage, E on a bed sets where you wake up |
 | Shovel | Left click digs out the 1 m cube under the white outline (gives soil, or stone deep down), right click puts soil back |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates |
 | Crafting | Tab opens the crafting menu |
@@ -51,6 +53,12 @@ archipelago), and structural support with collapses from milestone 5.
 - **Rafts:** launch one from the crafting menu while facing open water near the shore. Up to 4 players can ride; the first seat
   steers. Rafts stop when they reach shallow water, and they stay where you leave them (saved in the world).
 - **Torch:** craft one and press L; friends see your light too. Nights are dark.
+- **Survival:** health, food (empties in about 45 minutes) and air when diving. Long falls hurt. Food: coconuts from palms,
+  and crabs (beaches) and fish (shallow water) caught with the spear; cook them at a campfire to fill up much more.
+  Bandages (fibre + resin) heal. If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
+- **Crawlers:** at night they climb out of the sea (or the undergrowth, far inland) and hunt you. Three spear hits kill one
+  (two with the obsidian spear). They won't come near a campfire, walls keep them out, and at dawn they go back to the sea.
+  One player's game runs the creatures for everyone; if that player leaves, another takes over.
 - **Support:** every piece needs a path down to the ground. Upright pieces (poles, walls) carry weight well; horizontal ones
   (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
@@ -113,11 +121,12 @@ node tests/multi.mjs     # two players share digging and building live; a later 
 node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
+node tests/creatures.mjs # crawlers, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 
-Debug URL options: `?debug` (no pointer lock needed, F to fly, N to skip time), `&creative` (unlimited resources), `&autostart=offline` or `&autostart=CODE`,
+Debug URL options: `?debug` (no pointer lock needed, ` to fly, N to skip time), `&creative` (unlimited resources), `&autostart=offline` or `&autostart=CODE`,
 `&time=0.0–1.0` (fixed time of day: 0 sunrise, 0.35 noon, 0.7 sunset), `&pos=x,z,yaw` (spawn point).
 
 ## Project layout
@@ -138,6 +147,7 @@ src/building.js       placed pieces (storage, instanced drawing, collisions) and
 src/crafting.js       items, recipes and the crafting menu
 src/vehicles.js       rafts: paddling, smoothing for other players, seats
 src/landmarks.js      the shipwreck and the volcano's lava and smoke
+src/mobs.js           crawlers, crabs and fish: host simulation, smoothing for others, attacks
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags
 src/hud.js            clock, toasts, map and player list

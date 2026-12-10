@@ -9,13 +9,14 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark'];
 const MAX_PIECES = 30000;
 const PIECE_BATCH = 400;
 const REGROW_MS = 45 * 60 * 1000;   // must match src/vegetation.js
 const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian',
-  'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel']; // must match src/crafting.js
+  'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel', 'spear', 'spearObs', 'bandage',
+  'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked']; // must match src/crafting.js
 const MAX_VEHICLES = 40;
 
 export default {
@@ -236,6 +237,9 @@ export class World extends DurableObject {
     for (const k of RESOURCES) { const v = msg.inv[k]; inv[k] = Number.isInteger(v) && v >= 0 && v <= 100000 ? v : 0; }
     this.lastSave.set(ws, now);
     const rec = { p: msg.p.map((x) => +x.toFixed(2)), y: +msg.y.toFixed(3), inv, t: now };
+    const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 100);
+    rec.hp = pct(msg.hp); rec.food = pct(msg.food);
+    if (fin(msg.spawn, 3) && Math.abs(msg.spawn[0]) <= WORLD_HALF && Math.abs(msg.spawn[2]) <= WORLD_HALF) rec.spawn = msg.spawn.map((x) => +x.toFixed(2));
     this.sql.exec('INSERT INTO players (name, data) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data', me.name.toLowerCase(), JSON.stringify(rec));
   }
 

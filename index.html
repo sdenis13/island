@@ -37,7 +37,9 @@
           <p><b>Tab</b> Crafting: rope, torch, workbench, raft, sail raft, iron tools. <b>E</b> board a raft (Shift+E picks it up), <b>L</b> torch.
             Each island has its own resources: hardwood on Jungle Island, iron ore on Rocky Isle, resin in the Mangrove Swamp,
             cloth at the Wreck Islets, obsidian on Volcano Island.</p>
-          <p><b>3–8</b> Build: plank, beam, pole, floor, wall, triangle. Building costs wood (you get it back when you remove a piece).
+          <p><b>3</b> Spear: fight crawlers (they come out of the sea at night), catch crabs and fish. <b>F</b> eats, <b>H</b> uses a bandage.
+            Campfires cook food and keep crawlers away; a bed (press E on it) is where you wake up after dying. Dying costs half your resources.</p>
+          <p><b>4–9</b> Build: plank, beam, pole, floor, wall, triangle. Building costs wood (you get it back when you remove a piece).
             Pieces need support: overhangs need poles or walls under them, or they fall down. Pieces snap at ends, middles, corners and along edges.
             <b>Wheel</b> turn, <b>Q/E</b> tilt, <b>Z/X</b> twist, <b>Shift+Wheel</b> length, <b>G</b> joint point, <b>T</b> angle step, <b>V</b> wood type.
             <b>Right click</b> removes a piece, <b>middle click</b> copies one.</p>
@@ -63,8 +65,8 @@
         <span id="copy-note" class="muted"></span>
       </div>
       <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · M map<br>
-        1 Shovel (left dig, right soil) · 2 Axe (chop, break, pick up) · 3–8 build pieces (left build, right remove, middle copy)<br>
-        Tab crafting · E board raft (Shift+E pick up) · L torch<br>
+        1 Shovel (left dig, right soil) · 2 Axe (chop, break, pick up) · 3 Spear · 4–9 build pieces (left build, right remove, middle copy)<br>
+        Tab crafting · F eat · H bandage · E raft / bed (Shift+E pick up raft) · L torch<br>
         Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</p>
       <div class="row">
         <button class="btn-settings">Settings</button>
@@ -118,9 +120,16 @@
     <div id="build-keys" class="hidden">Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</div>
     <div id="inventory"></div>
     <div id="hotbar">
-      <div class="slot active"><b>1</b>Shovel</div><div class="slot"><b>2</b>Axe</div><div class="slot"><b>3</b>Plank</div><div class="slot"><b>4</b>Beam</div>
-      <div class="slot"><b>5</b>Pole</div><div class="slot"><b>6</b>Floor</div><div class="slot"><b>7</b>Wall</div><div class="slot"><b>8</b>Triangle</div>
+      <div class="slot active"><b>1</b>Shovel</div><div class="slot"><b>2</b>Axe</div><div class="slot"><b>3</b>Spear</div><div class="slot"><b>4</b>Plank</div>
+      <div class="slot"><b>5</b>Beam</div><div class="slot"><b>6</b>Pole</div><div class="slot"><b>7</b>Floor</div><div class="slot"><b>8</b>Wall</div><div class="slot"><b>9</b>Triangle</div>
     </div>
+    <div id="bars">
+      <div class="bar-row"><span>Health</span><div class="bar"><div id="bar-hp"></div></div></div>
+      <div class="bar-row"><span>Food</span><div class="bar"><div id="bar-food"></div></div></div>
+      <div class="bar-row hidden" id="bar-breath-row"><span>Air</span><div class="bar"><div id="bar-breath"></div></div></div>
+    </div>
+    <div id="hurt"></div>
+    <div id="death" class="hidden"><div><h1>You died</h1><p id="death-reason"></p><p class="muted">Waking up…</p></div></div>
     <div id="map" class="hidden">
       <canvas id="map-canvas" width="640" height="640"></canvas>
       <div id="map-side"><h3>Players</h3><ul id="player-list"></ul><p class="muted">M to close</p></div>

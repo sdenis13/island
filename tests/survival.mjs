@@ -71,7 +71,7 @@ const onTop = await A.evaluate(() => {
 await A.waitForTimeout(200);
 const plank = await A.evaluate(() => {
   const g = window.__game, f = window.__fl;
-  g.input.pressedSet.add('Digit3'); window.__step(1); g.tool.yaw = 0; g.tool.anchor.plank = 1;
+  g.input.pressedSet.add('Digit4'); window.__step(1); g.tool.yaw = 0; g.tool.anchor.plank = 1;
   g.player.fly = true; g.player.pos.set(f.x + 1, f.y + 1.5, f.z + 4); window.__step(1);
   T.look(f.x + 1, f.y + 0.05, f.z + 1); // the floor's centre point
   const pl = g.tool.plan; g.player.fly = false;
@@ -82,7 +82,7 @@ ok(plank.snapped && Math.abs(plank.y - (plank.floorTop + 0.025)) < 0.01, `plank 
 // 5) costs: no palm wood -> can't build in palm wood; chop a palm -> +4 palm wood, then you can
 const cost1 = await A.evaluate(() => {
   const g = window.__game; g.inv.palm = 0; g.inv.drift = 0;
-  g.input.pressedSet.add('Digit6'); window.__step(1); g.tool.material = 'wood';
+  g.input.pressedSet.add('Digit7'); window.__step(1); g.tool.material = 'wood';
   T.look(g.player.pos.x, g.player.pos.y, g.player.pos.z - 3);
   return { valid: g.tool.plan.valid, why: g.tool.plan.why };
 });
@@ -100,7 +100,7 @@ const palm = await A.evaluate(() => {
 await A.waitForTimeout(300); await A.evaluate(() => window.__step(2));
 const after = await A.evaluate((palm) => ({ palm: window.__game.inv.palm, cut: window.__game.veg.cut.has(palm.id), visible: window.__game.veg.nearItems.some((i) => i.id === palm.id) }), palm);
 ok(after.palm === 4 && after.cut && !after.visible, `chopping a palm gives 4 palm wood and it disappears (${JSON.stringify(after)})`);
-const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit6'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
+const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit7'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
 ok(cost2.valid || !/Needs/.test(cost2.why), `with 4 palm wood a floor can be built (${cost2.why || 'valid'})`);
 await A.close();
 

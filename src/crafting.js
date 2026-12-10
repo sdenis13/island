@@ -3,7 +3,11 @@ export const ITEMS = {
   palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil',
   fiber: 'Fibre', rope: 'Rope', iron: 'Iron', cloth: 'Cloth', resin: 'Resin', obsidian: 'Obsidian',
   torch: 'Torch', raft: 'Raft', sailraft: 'Sail raft', ironAxe: 'Iron axe', ironShovel: 'Iron shovel',
+  spear: 'Spear', spearObs: 'Obsidian spear', bandage: 'Bandage',
+  coconut: 'Coconut', fishRaw: 'Raw fish', fishCooked: 'Cooked fish', crabRaw: 'Raw crab', crabCooked: 'Cooked crab',
 };
+// Food: how much hunger each fills (F eats the best you have).
+export const FOOD = { fishCooked: 35, crabCooked: 30, coconut: 15, fishRaw: 8, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
 export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone', 'soil'];
 export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -12,14 +16,22 @@ export const RECIPES = [
   { id: 'rope', name: 'Rope', needs: { fiber: 3 }, gives: { rope: 1 }, desc: 'Fibre comes from bushes and jungle vines.' },
   { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Press L to light it. Friends see it too.' },
   { id: 'bench', name: 'Workbench', needs: { palm: 6, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
+  { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights crawlers, catches fish and crabs.' },
+  { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'Light, cooking, and crawlers keep away from it.' },
+  { id: 'bed', name: 'Bed', needs: { palm: 4, fiber: 6 }, place: 'bed', desc: 'Press E on it to wake up there after you die.' },
+  { id: 'bandage', name: 'Bandage', needs: { fiber: 2, resin: 1 }, gives: { bandage: 1 }, desc: 'H heals 35 health. Resin is in the Mangrove Swamp.' },
+  { id: 'fishCooked', name: 'Cook fish', needs: { fishRaw: 1 }, gives: { fishCooked: 1 }, fire: true, desc: 'Cooked fish fills 35 hunger (raw: 8).' },
+  { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },
   { id: 'raft', name: 'Raft', needs: { palm: 12, rope: 4 }, gives: { raft: 1 }, bench: true, desc: 'Paddle between islands. Launch it below, near water.' },
   { id: 'sailraft', name: 'Sail raft', needs: { raft: 1, cloth: 3, rope: 2, hard: 2 }, gives: { sailraft: 1 }, bench: true, desc: 'Nearly twice as fast. Cloth is salvaged at the Wreck Islets.' },
   { id: 'ironAxe', name: 'Iron axe', needs: { iron: 4, hard: 2 }, gives: { ironAxe: 1 }, bench: true, max: 1, desc: 'Chops and breaks in half the hits. Iron ore is on Rocky Isle.' },
   { id: 'ironShovel', name: 'Iron shovel', needs: { iron: 3, hard: 2 }, gives: { ironShovel: 1 }, bench: true, max: 1, desc: 'Digs twice as fast.' },
+  { id: 'spearObs', name: 'Obsidian spear', needs: { spear: 1, obsidian: 2, hard: 1 }, gives: { spearObs: 1 }, bench: true, max: 1, desc: 'Nearly twice the damage. Obsidian is on Volcano Island.' },
 ];
 
-export function canCraft(r, inv, nearBench) {
+export function canCraft(r, inv, nearBench, nearFire) {
   if (r.bench && !nearBench) return 'Needs a workbench nearby';
+  if (r.fire && !nearFire) return 'Needs a campfire nearby';
   if (r.max && Object.keys(r.gives || {}).some((k) => (inv[k] || 0) >= r.max)) return 'You already have one';
   for (const [k, n] of Object.entries(r.needs)) if ((inv[k] || 0) < n) return `Needs ${n} ${ITEMS[k].toLowerCase()}`;
   return '';
@@ -43,11 +55,11 @@ export class CraftMenu {
   get open() { return !this.el.classList.contains('hidden'); }
   show(v) { this.el.classList.toggle('hidden', !v); if (v) this.render(); }
   render() {
-    const g = this.game, inv = g.inv, bench = g.nearBench();
+    const g = this.game, inv = g.inv, bench = g.nearBench(), fire = g.nearFire();
     const chip = (k, n) => `<span class="need ${(inv[k] || 0) >= n ? 'ok' : 'no'}">${n} ${ITEMS[k].toLowerCase()}</span>`;
     this.list.innerHTML = RECIPES.map((r) => {
-      const why = canCraft(r, inv, bench);
-      return `<div class="recipe"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : ''}</div>
+      const why = canCraft(r, inv, bench, fire);
+      return `<div class="recipe"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>
         <div class="r-needs">${Object.entries(r.needs).map(([k, n]) => chip(k, n)).join('')}</div>
         <div class="r-desc">${r.desc}</div>
         <button data-recipe="${r.id}" ${why ? 'disabled' : ''} title="${why}">${r.place ? 'Craft &amp; place' : 'Craft'}</button>${why ? `<span class="why">${why}</span>` : ''}</div>`;

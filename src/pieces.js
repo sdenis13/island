@@ -97,6 +97,20 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0,
   },
+  campfire: {
+    name: 'Campfire', len: 1, fixed: true, craft: { stone: 5, drift: 3 },
+    box: () => ({ min: v(-0.5, 0, -0.5), max: v(0.5, 0.35, 0.5) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  bed: {
+    name: 'Bed', len: 1, fixed: true, craft: { palm: 4, fiber: 6 },
+    box: () => ({ min: v(-0.5, 0, -1.05), max: v(0.5, 0.45, 1.05) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
 };
 export const PIECE_KEYS = Object.keys(PIECES);
 
@@ -112,7 +126,7 @@ export function pieceCosts(t, l, m) {
 // q: world rotation. Beams are the strongest horizontal piece, planks the weakest.
 const _ax = new THREE.Vector3();
 export function supportLoss(t, m, q) {
-  if (t === 'bench') return 0.1;
+  if (PIECES[t].fixed) return 0.1;
   _ax.set(t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 0 : 1, t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 1 : 0, 0).applyQuaternion(q);
   let upright = Math.abs(_ax.y);                       // length axis (or wall height) pointing up
   if (t === 'floor') upright = Math.sqrt(Math.max(0, 1 - _ax.y * _ax.y)); // a floor's local Y is its normal
@@ -161,6 +175,28 @@ export function pieceGeometry(type) {
       parts.push(colorize(strip(new THREE.BoxGeometry(1.2, 0.06, 0.06).translate(0, 0.25, -0.32)), 0.8));
       parts.push(colorize(strip(new THREE.BoxGeometry(0.18, 0.16, 0.24).translate(0.5, 1.0, 0.18)), 0.45)); // vise
       parts.push(colorize(strip(new THREE.BoxGeometry(0.5, 0.04, 0.06).translate(-0.25, 0.94, 0.15)), 0.35)); // saw
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'campfire': {
+      const parts = [];
+      for (let i = 0; i < 9; i++) { // ring of stones
+        const a = (i / 9) * Math.PI * 2, st = new THREE.DodecahedronGeometry(0.11, 0);
+        st.scale(1.2, 0.8, 1); st.translate(Math.cos(a) * 0.42, 0.07, Math.sin(a) * 0.42);
+        parts.push(colorize(strip(st), 0.45));
+      }
+      for (let i = 0; i < 4; i++) { // logs leaning together
+        const a = (i / 4) * Math.PI * 2 + 0.4, lg = new THREE.CylinderGeometry(0.04, 0.05, 0.6, 5);
+        lg.translate(0, 0.3, 0); lg.rotateZ(0.6); lg.rotateY(a);
+        parts.push(colorize(strip(lg), 0.7));
+      }
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'bed': {
+      const parts = [colorize(strip(new THREE.BoxGeometry(1, 0.22, 2.1).translate(0, 0.16, 0)), 0.85)];
+      parts.push(colorize(strip(new THREE.BoxGeometry(0.92, 0.1, 1.95).translate(0, 0.32, 0.02)), 1.6)); // woven mat (lighter)
+      parts.push(colorize(strip(new THREE.BoxGeometry(0.6, 0.1, 0.3).translate(0, 0.42, -0.8)), 1.8));   // pillow
       g = mergeGeometries(parts);
       break;
     }

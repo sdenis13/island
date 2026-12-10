@@ -37,6 +37,21 @@ export class Hud {
     $('inventory').innerHTML = Object.keys(names).filter((k) => always.includes(k) || inv[k] > 0)
       .map((k) => `<div class="res res-${k}"><span>${names[k]}</span><b>${inv[k] > 9000 ? '∞' : inv[k]}</b></div>`).join('');
   }
+  setBars(hp, food, breath) {
+    const set = (id, v) => { const el = $(id); const w = `${Math.max(0, Math.min(100, v)).toFixed(0)}%`; if (el.style.width !== w) el.style.width = w; };
+    set('bar-hp', hp); set('bar-food', food); set('bar-breath', breath * 100);
+    $('bar-breath-row').classList.toggle('hidden', breath >= 0.999);
+    $('bars').classList.toggle('low', hp < 30);
+  }
+  flashHurt(k) {
+    const el = $('hurt');
+    el.style.transition = 'none'; el.style.opacity = String(0.35 + k * 0.5);
+    requestAnimationFrame(() => { el.style.transition = 'opacity 0.8s'; el.style.opacity = '0'; });
+  }
+  showDeath(reason) {
+    $('death').classList.toggle('hidden', !reason);
+    if (reason) $('death-reason').textContent = reason;
+  }
   setBuildInfo(text, why) {
     if (this.buildEl.textContent !== text) this.buildEl.textContent = text;
     if (this.whyEl.textContent !== why) this.whyEl.textContent = why;
