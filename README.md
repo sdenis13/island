@@ -152,6 +152,7 @@ node tests/survival.mjs  # support and collapses, gathering, costs, saving posit
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, soil in pieces, refunds, support, terrain holes
+node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
 node tests/camp.mjs     # fire (bow drill, skill, fuel, torches), the shared chest, fish and bird traps, the rod, birds, online sharing
 node tests/story.mjs    # the six plants and their catches, the Wardian case, the diary, shells and songs, tougher nights, theft, brewing, the ending online
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants

@@ -570,6 +570,7 @@ export class Game {
   toggleCraft(v = !this.craftMenu.open) {
     if (v === this.craftMenu.open) return;
     if (v && this.guide.open) this.guide.show(false);
+    if (v) this.closeOverlays();
     this.craftMenu.show(v);
     if (v) document.exitPointerLock?.(); else this.input.requestLock();
     this.onCraftToggle?.(v);
@@ -816,7 +817,10 @@ export class Game {
         requestAnimationFrame(loop);
         const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000);
         this.last = now;
-        this.frame(dt);
+        try { this.frame(dt); } catch (e) { // keep going, but say so (once per kind of error)
+          const k = String(e?.message);
+          if (!this.frameErrs?.has(k)) { (this.frameErrs ||= new Set()).add(k); console.error('frame error', e); }
+        }
       };
       requestAnimationFrame(loop);
     }
@@ -872,7 +876,7 @@ export class Game {
     const inp = this.input, p = this.player, cam = this.camera;
     const playing = inp.locked || this.debug;
 
-    if (inp.pressed('KeyM')) this.hud.toggleMap(!this.hud.mapOpen);
+    if (inp.pressed('KeyM')) { if (!this.hud.mapOpen) { this.toggleGuide(false); this.toggleCraft(false); this.closeOverlays(); } this.hud.toggleMap(!this.hud.mapOpen); }
     if (inp.pressed('KeyI')) this.toggleGuide();
     if (this.seedPicker.open) this.updateSeedPicker();
     else if (inp.pressed('KeyP') && playing && !this.ride && !this.dead) this.openSeedPicker(this.gardenTarget(true), true);
@@ -1283,8 +1287,17 @@ export class Game {
       if (pl && from === net.id && m.r) { this.inv[CROPS[pl.k].seed]++; this.invChanged = true; this.hud.toast(`Dug up: ${ITEMS[CROPS[pl.k].seed].toLowerCase()} back`, 1.5); }
     }
   }
+  // Opening the book or crafting closes the chest and the brewing choice, and stops lighting a fire (they'd sit
+  // underneath otherwise, with the fire still taking A/D/Space).
+  closeOverlays() {
+    if (this.camp.chestId) { this.camp.chestId = null; this.camp.chestEl.classList.add('hidden'); }
+    if (this.camp.fg) this.camp.endFireGame(false);
+    if (this.endingOpen) { document.getElementById('ending').classList.add('hidden'); this.endingOpen = false; }
+    if (this.hud.mapOpen) this.hud.toggleMap(false);
+  }
   toggleGuide(v = !this.guide.open) {
     if (v === this.guide.open) return;
+    if (v) this.closeOverlays();
     if (v && !this.story.read) { this.story.read = true; this.saveNow(true); }
     if (v && this.craftMenu.open) this.toggleCraft(false);
     this.guide.show(v);

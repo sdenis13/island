@@ -291,6 +291,7 @@ export class Mobs {
   }
   // Birds. Returns true when it moved the bird itself (flying). Otherwise sets m.goal for a walk / run.
   birdStep(m, def, dt, nearest, nd) {
+    if (m.fly > 0 && !m.flyTo) { m.fly = 0; m.pos.y = this.ground(m.pos.x, m.pos.z, m.pos.y + 1); } // (shouldn't happen: land)
     if (m.fly > 0) { // in the air: up, across, and down again at the landing spot
       const g = m.flyTo, dx = g.x - m.pos.x, dz = g.z - m.pos.z, d = Math.hypot(dx, dz);
       m.yaw = Math.atan2(-dx, -dz);
@@ -492,7 +493,17 @@ export class Mobs {
     for (const id of [...this.list.keys()]) if (!seen.has(id)) this.remove(id);
   }
   // Became host: carry on from where everyone last saw the creatures.
-  adopt() { for (const m of this.list.values()) { m.buf.length = 0; m.cool = 0.5; } }
+  // We just became the host: the creatures were only being drawn here until now, so give them what the old host
+  // kept to itself (where a flying bird was heading, for one).
+  adopt() {
+    for (const m of this.list.values()) {
+      m.buf.length = 0; m.cool = 0.5; m.goal = null;
+      if (m.fly > 0 && !m.flyTo) {
+        const x = m.pos.x - Math.sin(m.yaw) * 12, z = m.pos.z - Math.cos(m.yaw) * 12;
+        m.flyTo = new THREE.Vector3(x, Math.max(this.gen.height(x, z), SEA), z);
+      }
+    }
+  }
 
   // Interpolate (non-host) and animate (everyone).
   render(dt, time, isHost) {

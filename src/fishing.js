@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { SEA } from './gen.js';
 
-const CAST_RANGE = 16;
+const CAST_RANGE = 20;
 
 export class Fishing {
   constructor(game) {
@@ -14,11 +14,18 @@ export class Fishing {
     this.state = 'idle';
     // the rod in our hands
     const rod = new THREE.Group();
-    const wood = new THREE.MeshLambertMaterial({ color: 0x8a6a3a, flatShading: true });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.02, 1.5, 5).translate(0, 0.75, 0), wood);
-    pole.rotation.x = -1.05; rod.add(pole);
-    this.tipLocal = new THREE.Vector3(0, 0.75 + 0.75, 0).applyEuler(pole.rotation);
-    rod.position.set(0.28, -0.3, -0.35);
+    const cane = new THREE.MeshPhongMaterial({ color: 0xb08a4e, shininess: 30, specular: 0x332a1a });
+    const cork = new THREE.MeshLambertMaterial({ color: 0x9a7650 }), dark = new THREE.MeshPhongMaterial({ color: 0x2a2a2e, shininess: 60, specular: 0x555555 });
+    // a bamboo pole: thin, tapering, with knots; a cork grip and a little reel near the hand
+    const pole = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.013, 1.45, 6).translate(0, 0.72, 0), cane); pole.add(shaft);
+    for (const y of [0.3, 0.6, 0.88, 1.12]) { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.013 - y * 0.0055, 0.013 - y * 0.0055, 0.014, 6), cane); k.position.y = y; pole.add(k); }
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.2, 8), cork); grip.position.y = -0.06; pole.add(grip);
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.022, 10).rotateZ(Math.PI / 2), dark); reel.position.set(0, 0.08, 0.035); pole.add(reel);
+    pole.rotation.set(-0.95, 0, -0.32);
+    rod.add(pole);
+    this.tipLocal = new THREE.Vector3(0, 1.45, 0).applyEuler(pole.rotation);
+    rod.position.set(0.3, -0.34, -0.42);
     rod.visible = false;
     game.camera.add(rod);
     this.rod = rod;
@@ -45,7 +52,7 @@ export class Fishing {
     if (this.game.terrain.raycast(eye, dir, t)) return null;
     const p = eye.clone().addScaledVector(dir, t);
     const depth = SEA - this.game.gen.height(p.x, p.z);
-    return depth > 0.5 ? { p, depth } : null;
+    return depth > 0.35 ? { p, depth } : null; // knee-deep is enough (bites are slower in the shallows)
   }
 
   reset(msg) {
@@ -64,7 +71,7 @@ export class Fishing {
     const tip = this.rod.localToWorld(this.tipLocal.clone());
     if (this.state === 'idle') {
       const w = this.waterSpot(cam.position, dir);
-      g.hud.setTargetHint(w ? 'Left click: cast here' : 'Fishing rod: aim at open water to cast (3 swaps back to the spear)');
+      g.hud.setTargetHint(w ? (w.depth < 1.5 ? 'Left click: cast here (shallow: bites come slowly)' : 'Left click: cast here') : 'Fishing rod: aim at the water, up to 20 m out (3 swaps back to the spear)');
       if (click && w) {
         this.state = 'flying'; this.t0 = t; this.spot.copy(w.p); this.depth = w.depth; this.from.copy(tip); this.float.position.copy(tip);
         this.float.visible = true; this.line.visible = true;
