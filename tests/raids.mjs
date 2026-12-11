@@ -74,10 +74,13 @@ const amb = await A.evaluate(() => {
   for (let i = 0; i < 3; i++) { g.ambient.anchorT = 0; g.ambient.update(0.1, g.player.pos, 0, false); }
   const vis = (arr) => arr.filter((x) => x.obj.visible).length;
   const day = { gulls: vis(g.ambient.gulls), rays: vis(g.ambient.rays), turtles: vis(g.ambient.turtles), butterflies: vis(g.ambient.butterflies), school: g.ambient.school.visible };
+  // at dusk the birds fly off (they don't blink out): still there a moment later, gone after a while
   g.ambient.anchorT = 0; g.ambient.update(0.1, g.player.pos, 1, false);
-  return { ...day, fireflies: g.ambient.fireflies.visible, nightGulls: vis(g.ambient.gulls) };
+  const dusk = vis(g.ambient.gulls);
+  for (let i = 0; i < 400; i++) g.ambient.update(0.1, g.player.pos, 1, false);
+  return { ...day, fireflies: g.ambient.fireflies.visible, duskGulls: dusk, nightGulls: vis(g.ambient.gulls) };
 });
-ok(amb.gulls > 0 && amb.rays + amb.turtles > 0 && amb.butterflies > 0 && amb.fireflies && amb.nightGulls === 0, `wildlife at the beach: ${JSON.stringify(amb)}`);
+ok(amb.gulls > 0 && amb.rays + amb.turtles > 0 && amb.butterflies > 0 && amb.fireflies && amb.duskGulls > 0 && amb.nightGulls === 0, `wildlife at the beach: ${JSON.stringify(amb)}`);
 await A.close();
 
 // ---------- materials, doors, repair, traps, raids ----------

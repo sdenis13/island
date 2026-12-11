@@ -104,7 +104,7 @@ export class Guide {
       <li>${key('Shift')}+${key('Wheel')} makes a piece longer or shorter. ${key('G')} picks which point of the piece you hold it by.</li>
       <li>${key('V')} changes the material.</li></ul>
     <h3>Materials</h3>${table(['Material', 'Made from', 'Health'], mats)}
-    <h3>Support</h3><p>Everything must connect back to the ground. Upright walls and poles carry weight well; long flat spans don't, and stronger materials reach further. Take away what holds something up and it falls down.</p>`;
+    <h3>Support</h3><p>Everything must connect back to the ground. Upright walls and poles carry weight well; long flat spans don't. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
   }
 
   defence() {

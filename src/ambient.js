@@ -90,7 +90,7 @@ export class Ambient {
     const n = (k) => Math.max(1, Math.round(k * (q.trees ?? 1)));
     this.group = new THREE.Group(); scene.add(this.group);
     const add = (o) => { o.visible = false; this.group.add(o); return o; };
-    this.gulls = [...Array(n(7))].map((_, i) => ({ obj: add(i % 3 === 2 ? birdMesh(C(0.1, 0.1, 0.12), C(0.08, 0.08, 0.1), 2.2) : birdMesh(C(0.95, 0.95, 0.95), C(0.85, 0.87, 0.9), 1.2)), phase: Math.random() * 6 }));
+    this.gulls = [...Array(n(7))].map((_, i) => ({ obj: add(i % 3 === 2 ? birdMesh(C(0.1, 0.1, 0.12), C(0.08, 0.08, 0.1), 2.2) : birdMesh(C(0.95, 0.95, 0.95), C(0.85, 0.87, 0.9), 1.2)), phase: Math.random() * 6, pos: null, vel: new THREE.Vector3(), alt: 15 + Math.random() * 8 }));
     this.hornbills = [...Array(n(3))].map(() => ({ obj: add(hornbillMesh()), phase: Math.random() * 6, t: 0 }));
     this.rays = [...Array(n(4))].map((_, i) => ({ obj: add(rayMesh(i % 2 === 1)), phase: Math.random() * 6 }));
     this.turtles = [...Array(n(2))].map(() => ({ obj: add(turtleMesh()), phase: Math.random() * 6 }));
@@ -146,23 +146,47 @@ export class Ambient {
     const reanchor = this.anchorT <= 0;
     if (reanchor) this.anchorT = 4;
 
-    // gulls & frigatebirds: circle over the coast by day
+    // gulls & frigatebirds: circle over the coast by day. They never teleport: a new circle means flying over
+    // to it, at dusk they fly off out of sight, and in the morning they fly back in from far away.
     for (const b of this.gulls) {
-      if (reanchor && (!b.c || b.c.distanceTo(p) > 140)) b.c = this.find(p, 20, 90, (h) => h < 1 && h > -15, 6);
-      b.obj.visible = day && !!b.c;
-      if (!b.obj.visible) continue;
+      if (reanchor && day && (!b.c || b.c.distanceTo(p) > 140)) {
+        const c = this.find(p, 40, 110, (h) => h < 1 && h > -15, 10);
+        if (c) b.c = c; // if there's no coast nearby, keep circling the old spot
+      }
+      if (!b.pos) { // first appearance: somewhere far off, so it flies in
+        if (!day || !b.c) { b.obj.visible = false; continue; }
+        const a0 = Math.random() * 6.28;
+        b.pos = new THREE.Vector3(p.x + Math.cos(a0) * 170, b.alt + 25, p.z + Math.sin(a0) * 170);
+      }
       b.phase += dt * 0.25;
-      const r = 14 + (b.phase * 37 % 1) * 0, ang = b.phase + (b.c.x % 7);
-      b.obj.position.set(b.c.x + Math.cos(ang) * 16, 18 + Math.sin(b.phase * 0.7) * 4, b.c.z + Math.sin(ang) * 16);
-      b.obj.rotation.set(0, Math.PI - ang, -0.35); // circling to its right, banked into the turn
-      const flap = Math.sin(t * 8 + b.phase * 10) * (Math.sin(t * 0.5 + b.phase) > 0.3 ? 0.6 : 0.05);
+      const ang = b.phase + (b.c ? b.c.x % 7 : 0);
+      let tx, ty, tz;
+      if (day && b.c) { tx = b.c.x + Math.cos(ang) * 16; ty = b.alt + Math.sin(b.phase * 0.7) * 4; tz = b.c.z + Math.sin(ang) * 16; }
+      else { const away = b.pos.clone().sub(p).setY(0).normalize(); tx = p.x + away.x * 260; ty = b.alt + 40; tz = p.z + away.z * 260; }
+      // steer towards the target point at a bird's pace
+      const dx = tx - b.pos.x, dy = ty - b.pos.y, dz = tz - b.pos.z, d = Math.hypot(dx, dy, dz);
+      const speed = d > 8 ? 13 : 4.5;
+      b.vel.lerp(new THREE.Vector3(dx, dy, dz).multiplyScalar(speed / Math.max(d, 0.01)), Math.min(1, dt * 1.5));
+      b.pos.addScaledVector(b.vel, dt);
+      const far = b.pos.distanceTo(p) > 230;
+      if (!day && far) { b.pos = null; b.obj.visible = false; continue; } // gone for the night
+      b.obj.visible = true;
+      b.obj.position.copy(b.pos);
+      const hv = Math.hypot(b.vel.x, b.vel.z);
+      if (hv > 0.3) b.obj.rotation.set(0, Math.atan2(-b.vel.x, -b.vel.z), d > 8 ? 0 : -0.35);
+      const flap = Math.sin(t * 8 + b.phase * 10) * (d > 8 || Math.sin(t * 0.5 + b.phase) > 0.3 ? 0.6 : 0.05);
       b.obj.userData.wings[0].rotation.z = flap; b.obj.userData.wings[1].rotation.z = -flap;
     }
     // hornbills: fly between treetops on the jungle island
     const isl = this.gen.islandAt(p.x, p.z);
     for (const h of this.hornbills) {
       if (h.t <= 0 && reanchor) {
-        const a = this.find(p, 15, 50, (y) => y > 5), b = a && this.find(a, 20, 45, (y) => y > 5);
+        // fly across from one side to the other, starting and ending far enough away that nobody sees them appear
+        const dir = Math.random() * 6.28, r0 = 75 + Math.random() * 20, side = (Math.random() - 0.5) * 50;
+        const ax = p.x + Math.cos(dir) * r0 - Math.sin(dir) * side, az = p.z + Math.sin(dir) * r0 + Math.cos(dir) * side;
+        const bx = p.x - Math.cos(dir) * r0 + Math.sin(dir) * side * 0.3, bz = p.z - Math.sin(dir) * r0 - Math.cos(dir) * side * 0.3;
+        const ha = this.gen.height(ax, az), hb = this.gen.height(bx, bz);
+        const a = ha > 3 ? new THREE.Vector3(ax, ha, az) : null, b = a && hb > 3 ? new THREE.Vector3(bx, hb, bz) : null;
         if (a && b && isl && (isl.type === 'jungle' || isl.type === 'home')) { h.a = a; h.b = b; h.t = 1; h.len = a.distanceTo(b) / 9; }
       }
       h.obj.visible = day && h.t > 0;
@@ -254,7 +278,11 @@ export class Ambient {
     }
     // butterflies: flutter around low over the grass by day
     for (const b of this.butterflies) {
-      if (reanchor && (!b.home || b.home.distanceTo(p) > 30)) { b.home = this.find(p, 3, 22, (h) => h > 2.8 && h < 18); if (b.home) b.pos.copy(b.home).setY(b.home.y + 0.8); }
+      if (reanchor && (!b.home || b.home.distanceTo(p) > 30)) {
+        const first = !b.home;
+        const h = this.find(p, first ? 16 : 6, 24, (y) => y > 2.8 && y < 18);
+        if (h) { b.home = h; if (first || b.pos.distanceTo(p) > 40) b.pos.copy(h).setY(h.y + 0.8); } // otherwise it flutters over
+      }
       b.obj.visible = day && !!b.home && !underwater;
       if (!b.obj.visible) continue;
       b.vel.x += (Math.random() - 0.5) * dt * 8 + (b.home.x - b.pos.x) * dt * 0.3; b.vel.z += (Math.random() - 0.5) * dt * 8 + (b.home.z - b.pos.z) * dt * 0.3;
@@ -267,14 +295,17 @@ export class Ambient {
       b.obj.userData.wings[0].rotation.z = flap; b.obj.userData.wings[1].rotation.z = -flap;
     }
     // fireflies: drift and blink over the land at night
-    if (reanchor && (!this.ffCenter || this.ffCenter.distanceTo(p) > 25)) this.ffCenter = p.y > 1 ? p.clone() : null;
-    this.fireflies.visible = night > 0.5 && !!this.ffCenter && !underwater;
+    this.fireflies.visible = night > 0.5 && !underwater;
     if (this.fireflies.visible) {
-      const pos = this.fireflies.geometry.attributes.position, c = this.ffCenter;
+      // Each firefly lives at a fixed spot in a 44 m tile that repeats around the player, so they stay where they
+      // are as you walk and only wrap round at the edge of the swarm, far from you.
+      const pos = this.fireflies.geometry.attributes.position, T = 44;
       for (let i = 0; i < 80; i++) {
-        const [a, b, r] = this.ffSeed[i], x = c.x + Math.cos(a + t * 0.05 * (1 + r)) * (4 + r * 16), z = c.z + Math.sin(b + t * 0.04) * (4 + r * 16);
+        const [a, b, r] = this.ffSeed[i];
+        const bx = (a / 6.28) * T + Math.cos(t * 0.05 * (1 + r) + b) * 2.5, bz = (b / 6.28) * T + Math.sin(t * 0.04 + a) * 2.5;
+        const x = bx + T * Math.round((p.x - bx) / T), z = bz + T * Math.round((p.z - bz) / T), gh = this.gen.height(x, z);
         const blink = Math.sin(t * (1.5 + r) + a * 10) > 0.2;
-        pos.setXYZ(i, x, blink ? this.gen.height(x, z) + 0.6 + Math.sin(t + a) * 0.5 : -999, z);
+        pos.setXYZ(i, x, blink && gh > 1 ? gh + 0.6 + Math.sin(t + a) * 0.5 : -999, z);
       }
       pos.needsUpdate = true;
       this.fireflies.material.opacity = Math.min(1, (night - 0.5) * 3);

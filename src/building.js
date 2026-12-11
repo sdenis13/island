@@ -252,6 +252,11 @@ export class BuildWorld {
     return this.add(rec);
   }
   // The piece whose solid shape contains a point (doors that stand open don't count as blocking).
+  // Is a point inside (or just around) a piece's box? pad: extra room in the piece's own x/z and y.
+  nearBox(pc, point, padXZ, padY) {
+    const l = _v2.copy(point).applyMatrix4(pc.inv), b = pc.box;
+    return l.x > b.min.x - padXZ && l.x < b.max.x + padXZ && l.z > b.min.z - padXZ && l.z < b.max.z + padXZ && l.y > b.min.y - padY && l.y < b.max.y + padY;
+  }
   pieceAt(x, y, z) {
     for (const id of this.near(x, z, x, z)) {
       const pc = this.pieces.get(id);
@@ -504,7 +509,10 @@ export class BuildTool {
     else if (this.duplicate(t, l, pos, q)) why = 'Already built';
     else if (support <= 0) why = 'Not enough support: add a pole or wall underneath';
     else if (missing) why = def.craft ? `Needs ${costs.map((c) => `${c.n} ${c.res}`).join(' + ')}` : `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0}). V changes the wood.`;
-    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, costs, support, hitPiece: hitP && (!hitT || hitP.distance <= hitT.distance) ? hitP.piece : null };
+    // The piece we're looking at (for remove / repair / copy). A floor on bumpy ground has the ground poking up
+    // through it in places; when the ground we hit is right at that piece, it still counts as aiming at the piece.
+    const pieceAimed = hitP && (!hitT || hitP.distance <= hitT.distance + 0.05 || (hitP.distance - hitT.distance < 1.5 && w.nearBox(hitP.piece, hitT.point, 0.25, 0.8)));
+    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, costs, support, hitPiece: pieceAimed ? hitP.piece : null };
     return this.plan;
   }
   overlapsBody(t, l, pos, q, body) {
@@ -554,7 +562,7 @@ export class BuildTool {
   describe() {
     const t = this.type, f = (x) => `${+(+x).toFixed(1)}°`;
     const p = this.plan, sup = p && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
-    if (PIECES[t].fixed) return `${PIECES[t].name} · turn ${f(this.yaw)} (mouse wheel) · Esc or 1–8 to cancel`;
+    if (PIECES[t].fixed) return `${PIECES[t].name} · turn ${f(this.yaw)} (mouse wheel) · Esc or a hotbar key to cancel`;
     return `${PIECES[t].name} ${this.len[t].toFixed(2)} m · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)} tilt ${f(this.tilt)} twist ${f(this.twist)} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${sup}`;
   }
 }

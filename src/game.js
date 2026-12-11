@@ -379,7 +379,7 @@ export class Game {
   }
   onKill(id, type, by) {
     const m = this.mobs.list.get(id);
-    if (m) { if (this.mobs.list.has(id)) this.mobs.remove(id); }
+    if (m) this.mobs.kill(id);
     if (by === this.net.id) {
       const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : {};
       for (const [k, n] of Object.entries(loot)) this.inv[k] += n;
@@ -548,7 +548,8 @@ export class Game {
     if (inp.pressed('KeyE')) {
       if (this.ride) { this.leaveRaft(true); return; }
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
-      if (!PIECES[SLOTS[this.slot]] && !this.placing && this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
+      if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: E tilts it, nothing else
+      if (this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
       const door = this.aimedDoor();
       if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
       const v = this.vehicles.nearest(p.pos);
@@ -564,11 +565,12 @@ export class Game {
       }
     }
     if (!this.ride) {
+      if (PIECES[SLOTS[this.slot]] || this.placing) return; // building: the build hints show instead
       const door = this.aimedDoor();
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
       else if (this.nearBed()) this.raftHint = 'E: sleep here (wake up here after dying)';
-      if (!this.raftHint && !PIECES[SLOTS[this.slot]] && !this.placing) this.raftHint = this.gardenHint();
+      if (!this.raftHint) this.raftHint = this.gardenHint();
       return;
     }
     const v = this.ride.v;
@@ -733,6 +735,12 @@ export class Game {
     }
     return best;
   }
+  // A building piece in that 1 m cell? (so soil isn't put inside walls and floors)
+  cellBlockedByPiece(c) {
+    const b = this.build, o = [[0, 0, 0], [0.3, 0.3, 0.3], [-0.3, 0.3, 0.3], [0.3, -0.3, 0.3], [-0.3, -0.3, 0.3], [0.3, 0.3, -0.3], [-0.3, 0.3, -0.3], [0.3, -0.3, -0.3], [-0.3, -0.3, -0.3]];
+    for (const [dx, dy, dz] of o) { const pc = b.pieceAt(c[0] + dx, c[1] + dy, c[2] + dz); if (pc) return pc; }
+    return null;
+  }
   cellBlockedByPlayer(c) {
     if (this.player.overlapsCell(c[0], c[1], c[2])) return true;
     for (const a of this.avatars.list.values()) if (a.root.visible && this.player.overlapsCell(c[0], c[1], c[2], a.pos)) return true;
@@ -827,7 +835,8 @@ export class Game {
           this.inv[res]++; this.invChanged = true;
         }
       } else if (inp.mousePressed[2] && cells.fill && this.inv.soil < 1) this.hud.toast('No soil left: dig some first', 1.5);
-      else if (inp.mouseDown[2] && cells.fill && this.inv.soil >= 1 && !this.cellBlockedByPlayer(cells.fill)) {
+      else if (inp.mousePressed[2] && cells.fill && this.cellBlockedByPiece(cells.fill)) this.hud.toast('A building piece is in the way', 1.5);
+      else if (inp.mouseDown[2] && cells.fill && this.inv.soil >= 1 && !this.cellBlockedByPlayer(cells.fill) && !this.cellBlockedByPiece(cells.fill)) {
         if (this.editCell(cells.fill, true)) { this.digCooldown = this.inv.ironShovel ? 0.12 : 0.25; this.swing = 1; this.inv.soil--; this.invChanged = true; }
       }
     }
@@ -925,7 +934,7 @@ export class Game {
     }
     if (inp.mousePressed[2] && target) {
       this.net.sendBuild({ op: 'del', id: target.id }); this.swing = 1;
-      if (!this.creative) { for (const c of pieceCosts(target.t, target.l, target.m)) this.inv[c.res] += c.n; this.invChanged = true; } // you get it back
+      if (!this.creative) { for (const c of pieceCosts(target.t, target.l, target.m)) this.inv[c.res] += Math.floor(c.n * Math.max(0, target.h) / target.maxH); this.invChanged = true; } // you get back what is left of it
     }
     if (inp.mousePressed[1] && target) tool.copyFrom(target);
     this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why);

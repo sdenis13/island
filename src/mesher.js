@@ -93,10 +93,17 @@ export function meshChunk(gen, cx, cz, editsFlat) {
     const bx = pos[q2 * 3] - pos[q0 * 3], by = pos[q2 * 3 + 1] - pos[q0 * 3 + 1], bz = pos[q2 * 3 + 2] - pos[q0 * 3 + 2];
     const cxp = ay * bz - az * by, cyp = az * bx - ax * bz, czp = ax * by - ay * bx;
     if (cxp * nx + cyp * ny + czp * nz < 0) { const t = q1; q1 = q3; q3 = t; }
-    // split along the shorter diagonal
+    // split along the shorter diagonal; a folded quad can leave one of its two triangles facing inwards (it would
+    // be culled and show as a hole), so check each triangle on its own and turn it round if needed
     const d02 = dist2(q0, q2), d13 = dist2(q1, q3);
-    if (d02 <= d13) idx.push(q0, q1, q2, q0, q2, q3);
-    else idx.push(q1, q2, q3, q1, q3, q0);
+    if (d02 <= d13) { tri(q0, q1, q2, nx, ny, nz); tri(q0, q2, q3, nx, ny, nz); }
+    else { tri(q1, q2, q3, nx, ny, nz); tri(q1, q3, q0, nx, ny, nz); }
+  };
+  const tri = (a, b, c, nx, ny, nz) => {
+    const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+    const wx = pos[c * 3] - pos[a * 3], wy = pos[c * 3 + 1] - pos[a * 3 + 1], wz = pos[c * 3 + 2] - pos[a * 3 + 2];
+    const cxp = uy * wz - uz * wy, cyp = uz * wx - ux * wz, czp = ux * wy - uy * wx;
+    if (cxp * nx + cyp * ny + czp * nz < 0) idx.push(a, c, b); else idx.push(a, b, c);
   };
   const dist2 = (a, b) => (pos[a * 3] - pos[b * 3]) ** 2 + (pos[a * 3 + 1] - pos[b * 3 + 1]) ** 2 + (pos[a * 3 + 2] - pos[b * 3 + 2]) ** 2;
   for (let k = 1; k <= CHUNK; k++) for (let j = 0; j < NY; j++) for (let i = 1; i <= CHUNK; i++) {

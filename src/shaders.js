@@ -138,6 +138,10 @@ export function patchDetail(material) {
             // tiny clover/flower specks now and then
             float sp = dots(uv * 6.0 + 3.3, 0.05, 0.05, 0.09, rnd);
             g = mix(g, rnd < 0.02 ? vec3(2.6, 2.6, 2.3) : vec3(1.5, 1.35, 0.4), sp * fine * up);
+            // far away, where real trees aren't drawn any more, darker blotches stand in for the canopy
+            float farK = smoothstep(170.0, 300.0, dist) * up;
+            float canopy = smoothstep(0.42, 0.62, dNoise(w * 0.16) * 0.7 + dNoise(w * 0.5) * 0.3);
+            g *= mix(vec3(1.0), mix(vec3(0.42, 0.55, 0.4), vec3(1.0), canopy), farK);
             mul *= mix(vec3(1.0), g, grassW);
           }
           // --- sand: fine grains, wind ripples on dry sand, scattered pebbles and shell bits ---
@@ -195,7 +199,7 @@ export function patchDetail(material) {
           diffuseColor.rgb *= mul;
         }`);
   };
-  material.customProgramCacheKey = () => 'detail5';
+  material.customProgramCacheKey = () => 'detail6';
   return material;
 }
 

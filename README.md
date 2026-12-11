@@ -135,6 +135,7 @@ node tests/build.mjs     # snapping floors/walls/planks, standing on floors, wal
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # crawlers, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
+node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, soil in pieces, refunds, support, terrain holes
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step

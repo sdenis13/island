@@ -67,6 +67,7 @@ export class Mobs {
     this.list = new Map(); // id -> mob
     this.rand = mulberry32((Math.random() * 1e9) >>> 0);
     this.seq = 0; this.spawnT = 0; this.sendT = 0;
+    this.dying = []; // killed creatures roll over and sink for a moment instead of vanishing
   }
   make(id, type, x, y, z) {
     const m = { id, type, pos: new THREE.Vector3(x, y, z), yaw: this.rand() * 6.28, hp: MOB[type].hp, anim: 0, buf: [], phase: this.rand() * 6, cool: 0, wind: 0, flash: 0, target: null, wander: null, flee: 0 };
@@ -81,6 +82,13 @@ export class Mobs {
     this.scene.remove(m.mesh);
     m.mesh.traverse((o) => o.geometry?.dispose());
     this.list.delete(id);
+  }
+  // Killed: keep the body for a moment (it rolls over and sinks into the ground), then remove it.
+  kill(id) {
+    const m = this.list.get(id);
+    if (!m) return;
+    this.list.delete(id);
+    this.dying.push({ mesh: m.mesh, t: 0, y: m.mesh.position.y });
   }
   clear() { for (const id of [...this.list.keys()]) this.remove(id); }
 
@@ -284,7 +292,7 @@ export class Mobs {
     if (!m) return false;
     m.hp -= dmg; m.flash = 1;
     if (m.type !== 'crawler' && m.type !== 'brute') { m.flee = 2; }
-    if (m.hp <= 0) { this.remove(id); return true; }
+    if (m.hp <= 0) { this.kill(id); return true; }
     return false;
   }
   state() {
@@ -313,6 +321,14 @@ export class Mobs {
 
   // Interpolate (non-host) and animate (everyone).
   render(dt, time, isHost) {
+    for (let i = this.dying.length - 1; i >= 0; i--) {
+      const d = this.dying[i];
+      d.t += dt;
+      const k = Math.min(1, d.t / 0.35);
+      d.mesh.rotation.z = k * Math.PI * 0.9;                       // keel over
+      d.mesh.position.y = d.y - Math.max(0, d.t - 0.5) * 0.8;       // then sink
+      if (d.t > 1.4) { this.scene.remove(d.mesh); d.mesh.traverse((o) => o.geometry?.dispose()); this.dying.splice(i, 1); }
+    }
     const renderT = performance.now() - 130;
     for (const m of this.list.values()) {
       if (!isHost && m.buf.length) {
