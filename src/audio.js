@@ -161,6 +161,15 @@ export class Audio3D {
       case 'door': { const o = this.out(pos, 4, 0.6); this.noise(o, t, 0.35, { type: 'bandpass', f0: 600, f1: 300, q: 4, peak: 0.5, a: 0.05 }); this.tone(o, t + 0.3, 0.1, { type: 'triangle', f0: 300, f1: 150, peak: 0.4 }); break; }
       case 'chirp': { const o = this.out(pos, 10, 0.12); const f = 2500 + Math.random() * 1500; for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) this.tone(o, t + i * 0.11, 0.08, { f0: f, f1: f * (1.2 + Math.random() * 0.4), peak: 0.5, a: 0.005 }); break; }
       case 'land': { const o = this.out(null, 1, 0.3); this.noise(o, t, 0.2, { f0: 400, f1: 60, peak: 0.9 }); break; }
+      case 'sing': { // a conch maiden's song: an eerie wavering chord, minor and unsettled (soft and warm after the Accord)
+        const o = this.out(pos, 8, opts.friend ? 0.22 : 0.3), base = opts.friend ? 392 : 330 + Math.random() * 40;
+        const chord = opts.friend ? [1, 1.25, 1.5] : [1, 1.19, 1.5, 1.68];
+        chord.forEach((k, i) => { this.tone(o, t + i * 0.06, 1.3, { type: 'sine', f0: base * k, f1: base * k * (opts.friend ? 1 : 0.94), peak: 0.22, a: 0.25 }); });
+        this.tone(o, t, 1.3, { type: 'triangle', f0: base * 2, f1: base * 2.06, peak: 0.08, a: 0.4 });
+        break;
+      }
+      case 'brew': { const o = this.out(null, 1, 0.4); for (let i = 0; i < 6; i++) this.noise(o, t + i * 0.18, 0.15, { type: 'bandpass', f0: 500 + i * 120, f1: 300, q: 6, peak: 0.5, a: 0.01 }); [523, 659, 784, 1047].forEach((f, i) => this.tone(o, t + 1.1 + i * 0.22, 0.9, { f0: f, peak: 0.25, a: 0.02 })); break; }
+      case 'page': { const o = this.out(null, 1, 0.25); this.noise(o, t, 0.35, { type: 'bandpass', f0: 3000, f1: 1500, q: 0.8, peak: 0.6, a: 0.05 }); this.tone(o, t + 0.25, 0.4, { f0: 784, peak: 0.2 }); this.tone(o, t + 0.45, 0.6, { f0: 1175, peak: 0.18 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }
   }

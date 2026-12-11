@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
 import { patchWind } from './shaders.js';
+import { storySpots, rafflesiaBlooming } from './story.js';
 
 function merge(parts) {
   for (const g of parts) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
@@ -194,6 +195,77 @@ function rafflesiaGeometry(rand) {
   const bowl = new THREE.CylinderGeometry(0.26, 0.2, 0.18, 10, 1, true).translate(0, 0.1, 0);
   parts.push(vcol(strip2(bowl), (c) => lin(c, 0.48, 0.07, 0.06)));
   parts.push(vcol(strip2(new THREE.CircleGeometry(0.22, 10).rotateX(-Math.PI / 2).translate(0, 0.06, 0)), (c) => lin(c, 0.3, 0.05, 0.05)));
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+// ---- the story's rare plants ----
+function rafflesiaBudGeometry(rand) { // most days a Rafflesia is only a dark cabbage-like bud
+  const parts = [];
+  const bud = jitter(new THREE.IcosahedronGeometry(0.22, 1), 0.05, rand); bud.scale(1, 0.85, 1).translate(0, 0.18, 0);
+  parts.push(vcol(strip2(bud), (c, x, y) => lin(c, 0.34 + y * 0.3, 0.16 + y * 0.1, 0.12)));
+  for (let i = 0; i < 6; i++) { const b = new THREE.SphereGeometry(0.14, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 0.6).translate(0.18, 0.03, 0).rotateY((i / 6) * Math.PI * 2); parts.push(vcol(strip2(b), (c) => lin(c, 0.4, 0.22, 0.14))); }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function ghostOrchidGeometry(rand) { // leafless: roots flat on the bark, one white flower with two long trailing tails
+  const parts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 1.6 - 0.8, len = 0.35 + rand() * 0.25;
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(Math.sin(a) * len * 0.5, -0.05, 0.05), new THREE.Vector3(Math.sin(a) * len, -len * 0.6, 0.02));
+    parts.push(vcol(strip2(new THREE.TubeGeometry(curve, 4, 0.008, 3)), (c) => lin(c, 0.62, 0.7, 0.6)));
+  }
+  const stem = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.12, 0.12), new THREE.Vector3(0, 0.18, 0.3));
+  parts.push(vcol(strip2(new THREE.TubeGeometry(stem, 4, 0.006, 3)), (c) => lin(c, 0.6, 0.72, 0.55)));
+  const f = (geo) => parts.push(vcol(strip2(geo), (c) => lin(c, 0.98, 1, 0.96)));
+  f(new THREE.CircleGeometry(0.05, 6).scale(1.4, 0.7, 1).translate(0, 0.2, 0.31));                          // the lip
+  for (const sx of [-1, 1]) {
+    f(new THREE.CircleGeometry(0.03, 5).scale(0.5, 1.6, 1).rotateZ(sx * 0.9).translate(sx * 0.05, 0.23, 0.3)); // petals
+    const tail = new THREE.QuadraticBezierCurve3(new THREE.Vector3(sx * 0.02, 0.17, 0.31), new THREE.Vector3(sx * 0.07, 0.05, 0.36), new THREE.Vector3(sx * 0.05, -0.12, 0.33));
+    f(new THREE.TubeGeometry(tail, 5, 0.006, 3));                                                            // the two long tails
+  }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function silverswordGeometry(rand) { // a ball of silver blades with a tall spike of purple flowers
+  const parts = [];
+  for (let i = 0; i < 46; i++) {
+    const u = rand(), v = rand() * Math.PI * 2, up = Math.acos(1 - u * 1.4), L = 0.32 + rand() * 0.12;
+    const blade = new THREE.ConeGeometry(0.03, L, 3).translate(0, L / 2, 0).rotateX(up).rotateY(v).translate(0, 0.2, 0);
+    parts.push(vcol(strip2(blade), (c, x, y) => lin(c, 0.72 + y * 0.2, 0.76 + y * 0.2, 0.74 + y * 0.18)));
+  }
+  parts.push(vcol(strip2(new THREE.CylinderGeometry(0.05, 0.08, 1.3, 6).translate(0, 0.85, 0)), (c) => lin(c, 0.55, 0.62, 0.45)));
+  for (let i = 0; i < 30; i++) {
+    const y = 0.6 + rand() * 0.9, a = rand() * Math.PI * 2, r = 0.09 + (1.5 - y) * 0.08;
+    const fl = new THREE.IcosahedronGeometry(0.045, 0).translate(Math.cos(a) * r, y, Math.sin(a) * r);
+    parts.push(vcol(strip2(fl), (c) => lin(c, 0.6 + rand() * 0.15, 0.22, 0.4)));
+  }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function brighamiaGeometry(rand) { // "cabbage on a stick": a fat pale stem, a tuft of leaves, long white trumpet flowers
+  const parts = [];
+  const stem = new THREE.CylinderGeometry(0.07, 0.17, 1.1, 7, 3).translate(0, 0.55, 0);
+  const p = stem.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const k = 1 + Math.sin(y * 3) * 0.12; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+  parts.push(vcol(strip2(stem), (c, x, y) => lin(c, 0.52 + y * 0.05, 0.6 + y * 0.04, 0.42)));
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2, leaf = new THREE.CircleGeometry(0.18, 6).scale(0.55, 1.2, 1).translate(0, 0.2, 0).rotateX(-0.9 + rand() * 0.3).rotateY(a).translate(0, 1.08, 0);
+    parts.push(vcol(strip2(leaf), (c, x, y) => lin(c, 0.24, 0.5 + (y - 1.1) * 0.3, 0.2)));
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4, tube = new THREE.CylinderGeometry(0.028, 0.008, 0.18, 5).translate(0, 0.09, 0).rotateX(0.5).rotateY(a).translate(Math.cos(a) * 0.05, 1.18, Math.sin(a) * 0.05);
+    parts.push(vcol(strip2(tube), (c) => lin(c, 0.97, 0.96, 0.86)));
+  }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function moonflowerGeometry(rand, open) { // a dune vine with heart-shaped leaves; big white flowers that open at night
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    const a = rand() * Math.PI * 2, r = 0.15 + rand() * 0.45, leaf = new THREE.CircleGeometry(0.11, 6).scale(1, 0.85, 1).rotateX(-Math.PI / 2 + 0.25).rotateY(a).translate(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+    parts.push(vcol(strip2(leaf), (c) => lin(c, 0.2, 0.46, 0.18)));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5, r = 0.22, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (open) {
+      parts.push(vcol(strip2(new THREE.CylinderGeometry(0.11, 0.02, 0.07, 10, 1, true).translate(x, 0.16, z)), (c, gx, gy) => lin(c, 0.98, 0.98, 0.9 + (gy - 0.12) * 0.5)));
+      parts.push(vcol(strip2(new THREE.CircleGeometry(0.1, 10).rotateX(-Math.PI / 2).translate(x, 0.19, z)), (c) => lin(c, 1, 1, 0.94)));
+    } else parts.push(vcol(strip2(new THREE.ConeGeometry(0.03, 0.16, 5).translate(x, 0.12, z)), (c) => lin(c, 0.92, 0.94, 0.82)));
+  }
   const g = merge(parts); g.computeVertexNormals(); return g;
 }
 function orchidGeometry(rand) {
@@ -403,6 +475,12 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     wildflower: { geo: wildflowerGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.5, start: 0, freq: 2.2 }), max: Math.round(2500 * q.grass + 200), dist: Math.max(30, q.grassDist), shadow: false },
     morningglory: { geo: morningGloryGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: Math.round(600 * q.grass + 100), dist: Math.max(35, q.grassDist), shadow: false },
     rafflesia: { geo: rafflesiaGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: 60, dist: Math.min(q.treeDist, 150), shadow: true },
+    rafbud: { geo: rafflesiaBudGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: 60, dist: Math.min(q.treeDist, 150), shadow: false },
+    ghostorchid: { geo: ghostOrchidGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.25, emissive: 0xc8ffe8, emissiveIntensity: 0 }), max: 60, dist: 80, shadow: false },
+    silversword: { geo: silverswordGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.02, start: 0.8, freq: 1.4 }), max: 20, dist: Math.min(q.treeDist, 160), shadow: true },
+    brighamia: { geo: brighamiaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { amp: 0.02, start: 0.9, freq: 1.4 }), max: 20, dist: Math.min(q.treeDist, 160), shadow: true, r: 0.22 },
+    moonflower: { geo: moonflowerGeometry(rand, true), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0xfffff0, emissiveIntensity: 0.25 }), max: 30, dist: 90, shadow: false },
+    moonbud: { geo: moonflowerGeometry(rand, false), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: 30, dist: 90, shadow: false },
     orchid: { geo: orchidGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: 200, dist: 70, shadow: false },
     banana: { geo: bananaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.01, start: 1.6, freq: 1.2 }), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 180), shadow: true, r: 0.25 },
     fern: { geo: fernGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.15, start: 0.1, freq: 1.6 }), max: Math.round(1500 * q.grass + 150), dist: Math.max(35, q.grassDist), shadow: false },
@@ -435,6 +513,10 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     }
   }
 
+  const spots = storySpots(gen);
+  let dayIndex = () => 0, nightOpen = false, lastDay = -1;
+  // What an item looks like right now: a Rafflesia that isn't in bloom today is a bud; moonflowers open only at night.
+  const looks = (it) => it.kind === 'rafflesia' && !it.planted && !rafflesiaBlooming(it.id, dayIndex()) ? 'rafbud' : it.kind === 'moonflower' && !nightOpen ? 'moonbud' : it.kind;
   // Deterministic scatter for one 32 m cell.
   const cells = new Map();
   function slope(x, z) { const e = 1; return Math.hypot(gen.height(x + e, z) - gen.height(x - e, z), gen.height(x, z + e) - gen.height(x, z - e)) / (2 * e); }
@@ -540,6 +622,16 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         items.push({ kind: 'orchid', x: it.x + Math.cos(a) * r, z: it.z + Math.sin(a) * r, y: it.y + (2 + r3()) * it.s, s: 0.9 + r3() * 0.4, rot: -a + Math.PI / 2, parent: it.id ?? null, parentRef: it });
       }
     }
+    // The story's rare plants (fixed spots per world), and ghost orchids on a few of the mangroves.
+    for (const sp of spots) if (Math.floor(sp.x / CELL) === cx && Math.floor(sp.z / CELL) === cz) items.push({ ...sp });
+    if (isl && isl.type === 'mangrove') {
+      const r6 = mulberry32((gen.seed ^ (cx * 1597334677) ^ (cz * 3812015801) ^ 0x6a0) >>> 0);
+      for (const it of items.slice()) {
+        if (it.kind !== 'mangrove' || r6() > 0.03) continue;
+        const a = r6() * Math.PI * 2, r = 0.2 * it.s;
+        items.push({ kind: 'ghostorchid', x: it.x + Math.cos(a) * r, z: it.z + Math.sin(a) * r, y: it.y + 2.2 * it.s, s: 1.1, rot: -a + Math.PI / 2, parentRef: it });
+      }
+    }
     items.forEach((it, i) => { it.id = `${key},${i}`; });
     cells.set(key, items);
     return items;
@@ -593,7 +685,8 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   let cutVersion = 0, lastCutVer = -1, lastRegrowCheck = 0;
   const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
   const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true, rafflesia: true, orchid: true, banana: true,
-    hibiscus: true, frangipani: true, wildflower: true, morningglory: true, fern: true, mushroom: true };
+    hibiscus: true, frangipani: true, wildflower: true, morningglory: true, fern: true, mushroom: true,
+    ghostorchid: true, silversword: true, brighamia: true, moonflower: true };
   function rebuild(px, pz) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.count = 0; if (k.near) k.near.count = 0; }
     colliders.length = 0; nearItems.length = 0;
@@ -605,7 +698,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         const near = Math.hypot(ccx - px, ccz - pz) < DECOR_R + CELL;
         const list = near ? cellItems(cx, cz).concat(decorItems(cx, cz)) : cellItems(cx, cz);
         for (const it of list) {
-          const k = kinds[it.kind];
+          const k = kinds[looks(it)];
           if (!k.mesh || k.mesh.count + (k.near ? k.near.count : 0) >= k.max) continue;
           const d = Math.hypot(it.x - px, it.z - pz);
           if (d > k.dist || (it.nd && d > it.nd)) continue;
@@ -643,12 +736,12 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
 
   // Ray against nearby gatherable things: trunks as upright cylinders, rocks and logs as spheres.
   const _o = new THREE.Vector3();
-  const SMALL = { wildflower: 0.45, morningglory: 0.45, frangipani: 0.45, fern: 0.55, mushroom: 0.35, hibiscus: 0.6 };
+  const SMALL = { wildflower: 0.45, morningglory: 0.45, frangipani: 0.45, fern: 0.55, mushroom: 0.35, hibiscus: 0.6, ghostorchid: 0.4, silversword: 0.6, moonflower: 0.55 };
   function pick(origin, dir, far) {
     let best = null;
     for (const it of nearItems) {
       let t = null;
-      if (it.kind === 'palm' || it.kind === 'jungle' || it.kind === 'mangrove' || it.kind === 'banana') {
+      if (it.kind === 'palm' || it.kind === 'jungle' || it.kind === 'mangrove' || it.kind === 'banana' || it.kind === 'brighamia') {
         const r = kinds[it.kind].r * it.s + 0.15;
         const ox = origin.x - it.x, oz = origin.z - it.z, a = dir.x * dir.x + dir.z * dir.z, b = 2 * (ox * dir.x + oz * dir.z), c = ox * ox + oz * oz - r * r;
         const disc = b * b - 4 * a * c;
@@ -673,8 +766,17 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     colliders, nearItems, pick, cut,
     kinds,
     setCut(id, at) { cut.set(id, at); cutVersion++; },
-    setNight(n) { kinds.mushroom.mat.emissiveIntensity = 0.15 + n * 1.6; }, // glowing mushrooms
+    // Glowing mushrooms, the ghost orchid (all but invisible by day, glowing at night), moonflowers opening.
+    setNight(n) {
+      kinds.mushroom.mat.emissiveIntensity = 0.15 + n * 1.6;
+      kinds.ghostorchid.mat.opacity = 0.2 + n * 0.8; kinds.ghostorchid.mat.emissiveIntensity = n * 0.9;
+      const open = n > 0.45, day = dayIndex();
+      if (open !== nightOpen || day !== lastDay) { nightOpen = open; lastDay = day; cutVersion++; }
+    },
+    setDayIndex(fn) { dayIndex = fn; },
+    looks,
     find(id) { const [cx, cz] = id.split(',').map(Number); return cellItems(cx, cz).find((it) => it.id === id); },
+    items: (cx, cz) => cellItems(cx, cz),
     update(px, pz) {
       const t = performance.now();
       if (t - lastRegrowCheck > 30000) { lastRegrowCheck = t; if (cut.size) cutVersion++; } // let regrown trees come back

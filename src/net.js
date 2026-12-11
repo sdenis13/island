@@ -34,6 +34,7 @@ export class Net {
             this.cut = msg.cut || [];
             this.vehicles = msg.vehicles || [];
             this.seats = msg.seats || {};
+            this.ending = msg.ending || null; // the story's ending, if someone has brewed the draught
             this.peers.clear();
             for (const p of msg.peers) this.peers.set(p.id, p.name);
             this.peers.set(this.id, name);
@@ -47,6 +48,7 @@ export class Net {
           case 'plants': for (const pl of msg.list) this.emit('plant', { op: 'add', pl }, true); return;
           case 'plant': this.emit('plant', msg, false, msg.from); return;
           case 'notice': this.emit('notice', msg.text); return;
+          case 'ending': this.emit('ending', msg.ending, msg.from); return;
           case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
           case 'veh': this.emit('veh', msg, msg.from); return;
           case 'seats': this.emit('seats', msg.seats); return;
@@ -96,6 +98,11 @@ export class Net {
       return;
     }
     this.ws.send(JSON.stringify({ t: 'build', ...op }));
+  }
+  // The ending of the story (offline: straight back to us).
+  sendBrew(ending) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('ending', { e: ending, by: this.peers.get(this.id) || 'you', at: this.now() }, this.id)); return; }
+    this.ws.send(JSON.stringify({ t: 'brew', ending }));
   }
   // Gardening: { op: 'add', pl } / { op: 'reap', id } / { op: 'del', id }. Echoed to everyone, us included.
   sendPlant(op) {

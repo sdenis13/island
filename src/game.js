@@ -21,6 +21,7 @@ import { Vehicles } from './vehicles.js';
 import { createLandmarks } from './landmarks.js';
 import { Garden, SeedPicker, CROPS, CROP_KEYS, growMs } from './garden.js';
 import { Guide } from './guide.js';
+import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } from './story.js';
 
 export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
@@ -43,7 +44,13 @@ export const GATHER = {
   mushroom: { hits: 1, give: { mushroom: 2 }, name: 'glowing mushrooms', verb: 'pick the' },
   rafflesia: { hits: 1, give: { rafflesia: 1 }, name: 'Rafflesia', verb: 'pick the' },
   orchid: { hits: 1, give: { orchid: 1 }, name: 'orchid', verb: 'pick the' },
+  // the story's rare plants: each gives its specimen (see src/story.js)
+  ghostorchid: { hits: 1, give: { specGhost: 1 }, name: 'ghost orchid', verb: 'pick the' },
+  silversword: { hits: 1, give: { specSilver: 1 }, name: 'silversword', verb: 'take a rosette of the' },
+  brighamia: { hits: 1, give: { specBrighamia: 1 }, name: 'Brighamia', verb: 'collect the seed pod of the' },
+  moonflower: { hits: 1, give: { specMoon: 1 }, name: 'moonflower', verb: 'pick the' },
 };
+const POLLINATE_MS = DAY_LENGTH * 1000 / 2; // a hand-pollinated Brighamia sets its seed pod in half a day
 const RARE = {
   rafflesia: 'A Rafflesia! The biggest flower in the world, and it smells of rotting meat.',
   orchid: 'An orchid, growing high on a jungle tree.',
@@ -118,6 +125,10 @@ export class Game {
     this.garden = new Garden(scene, this.veg, this.build, () => this.net.now());
     this.seedPicker = new SeedPicker(document.getElementById('seeds'));
     this.guide = new Guide(document.getElementById('guide'), this, { gather: GATHER });
+    this.story = { found: [], pol: {}, read: false }; // the diary: species found (in order), hand-pollinated plants
+    this.ending = null;                                 // the world's ending once someone brews the draught
+    this.veg.setDayIndex(() => Math.floor(this.net.now() / 1000 / DAY_LENGTH + 0.05));
+    this.mobs.onSing = (m, friend) => { if (m.pos.distanceTo(this.player.pos) < 45) this.audio.play('sing', m.pos.clone(), { friend }); };
     this.placing = null;
     // torch lights: [0] is ours, the rest follow friends carrying lit torches
     this.torchOn = false;
@@ -215,16 +226,23 @@ export class Game {
         const first = RARE[it.kind] && !this.inv[it.kind];
         for (const [k, n] of Object.entries(g.give)) this.inv[k] += n;
         this.invChanged = true;
+        // a blooming wild Rafflesia also gives the specimen for the draught; the other story plants give theirs
+        const sp = SPECIES_BY_KIND[it.kind];
+        let gave = sp && it.kind !== 'rafflesia';
+        if (sp && it.kind === 'rafflesia' && !this.inv[sp.item]) { this.inv[sp.item] = 1; gave = true; }
+        if (it.kind === 'brighamia') delete this.story.pol[it.id];
+        if (gave) { this.onFound(sp); return; }
         if (first) { this.hud.toast(`Rare find: ${RARE[it.kind]}`, 5); this.audio.play('join'); return; }
         this.hud.toast(Object.entries(g.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.6);
       }
     });
     net.on('plant', (m, initial, from) => this.onPlant(m, initial, from));
+    net.on('ending', (e, from) => this.setEnding(e, true, from));
     net.on('notice', (text) => this.hud.toast(text, 4));
     net.on('msg', (msg, from) => {
       if (msg.t === 'p' && Array.isArray(msg.p) && msg.p.length === 3) this.avatars.push(from, net.peers.get(from), msg);
       else if (msg.t === 'mobs' && from === net.hostId && !net.isHost && Array.isArray(msg.m)) this.mobs.applyState(msg.m);
-      else if (msg.t === 'hurt' && from === net.hostId && typeof msg.dmg === 'number') this.hurt(Math.min(50, msg.dmg), msg.from);
+      else if (msg.t === 'hurt' && from === net.hostId && typeof msg.dmg === 'number') this.hurt(Math.min(50, msg.dmg), msg.from, msg.by ? 'seafolk' : undefined);
       else if (msg.t === 'hit' && net.isHost && typeof msg.id === 'string' && typeof msg.dmg === 'number') this.hostHit(msg.id, Math.min(40, msg.dmg), from);
       else if (msg.t === 'kill' && from === net.hostId) this.onKill(msg.id, msg.type, msg.by);
       else if (msg.t === 'raid' && from === net.hostId) this.announceRaid(msg.name);
@@ -311,10 +329,16 @@ export class Game {
       const d = new THREE.Vector3(this.player.pos.x - from[0], 0, this.player.pos.z - from[1]).normalize();
       if (!this.ride) { this.player.vel.addScaledVector(d, 5); this.player.vel.y = Math.max(this.player.vel.y, 2.5); }
     }
-    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : 'The crawlers got you');
+    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : 'The conch maidens got you', why);
   }
-  die(reason) {
+  die(reason, why) {
     this.hp = 0; this.dead = true; this.deathT = 4;
+    // They came for the plants: the sea-folk take back the specimen you found last.
+    this.stolen = null;
+    if (why === 'seafolk' && !this.ending) {
+      const sp = [...this.story.found].reverse().map((id) => SPECIES.find((s) => s.id === id)).find((s) => s && this.inv[s.item] > 0);
+      if (sp) { this.inv[sp.item]--; this.invChanged = true; this.stolen = sp; reason += `, and took your ${sp.name} back to the sea`; }
+    }
     if (this.ride) this.leaveRaft(true);
     this.torchOn = false;
     this.hud.showDeath(reason);
@@ -332,7 +356,7 @@ export class Game {
     this.player.spawn(sp); this.player.swimming = false;
     this.hp = 100; this.food = Math.max(this.food, 60); this.breath = 1; this.dead = false;
     this.hud.showDeath(null);
-    this.hud.toast('You lost half of your resources', 3);
+    this.hud.toast(this.stolen ? `You lost half of your resources, and the ${this.stolen.name}. Find another: it grows where you found it.` : 'You lost half of your resources', this.stolen ? 6 : 3);
     this.saveNow(true);
   }
   eat() {
@@ -391,16 +415,16 @@ export class Game {
   updateMobs(dt) {
     const net = this.net;
     if (net.isHost) {
-      const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride }];
-      for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit });
+      const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride, spec: this.ending ? 0 : this.specimenCount() }];
+      for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit, spec: this.ending ? 0 : a.spec || 0 });
       const fires = [...this.fires.values()].map((f) => f.pos);
       const night = this.sky.state.night;
-      if (night > 0.6 && !this.raidNight) { this.raidNight = true; this.maybeRaid(players); }
+      if (night > 0.6 && !this.raidNight) { this.raidNight = true; if (!this.ending) this.maybeRaid(players); }
       else if (night < 0.3) this.raidNight = false;
       const events = this.mobs.simulate(dt, players, fires, night, net.id);
       for (const e of events) {
         if (e.kill) { net.send({ t: 'kill', id: e.kill, type: e.type, by: null }); this.onKill(e.kill, e.type, null); continue; }
-        if (e.to === net.id) this.hurt(e.dmg, e.from); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from }, e.to);
+        if (e.to === net.id) this.hurt(e.dmg, e.from, e.by ? 'seafolk' : undefined); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from, by: e.by }, e.to);
       }
       this.pieceDmgT -= dt;
       if (this.pieceDmgT <= 0) { this.pieceDmgT = 0.5; this.flushPieceDamage(); }
@@ -416,6 +440,7 @@ export class Game {
     this.attackCool = weapon === 'axe' ? 0.45 : 0.55;
     this.swing = 1; this.thrust = 1;
     const m = this.mobs.pick(this.camera.position, dir, reach);
+    if (m && (m.type === 'crawler' || m.type === 'brute') && this.ending?.e === 'accord') { this.hud.toast('She is a friend now. She just looks at you, and sings.', 2); return; }
     this.audio.play(m ? 'hit' : 'swish', m ? m.pos.clone() : null);
     if (!m) return;
     if (this.net.isHost) this.hostHit(m.id, dmg, this.net.id);
@@ -440,12 +465,14 @@ export class Game {
     for (const p of players) {
       if (!p.alive || p.ride) continue;
       const ids = [...this.build.near(p.pos.x - 16, p.pos.z - 16, p.pos.x + 16, p.pos.z + 16)].map((id) => this.build.pieces.get(id)).filter((pc) => pc.p.distanceTo(p.pos) < 16);
-      if (ids.length < (force ? 1 : 12) || (!force && Math.random() > 0.5)) continue;
+      // carrying rare plants: they come for even a small camp, and more often
+      const spec = p.spec || 0;
+      if (ids.length < (force ? 1 : spec ? 6 : 12) || (!force && Math.random() > 0.5 + spec * 0.08)) continue;
       // the weakest point: the upright piece (wall, door, pole) with the least health, nearest the player
       const walls = ids.filter((pc) => VERTICAL[pc.t]);
       const pool = walls.length ? walls : ids;
       pool.sort((a, b) => a.h - b.h || a.p.distanceTo(p.pos) - b.p.distanceTo(p.pos));
-      const count = Math.min(10, 3 + Math.floor(ids.length / 15));
+      const count = Math.min(12, 3 + Math.floor(ids.length / 15) + spec);
       if (this.mobs.startRaid(p, pool[0], count, this.net.id)) {
         const name = this.net.peers.get(p.id) || 'someone';
         this.net.send({ t: 'raid', name });
@@ -455,7 +482,7 @@ export class Game {
     }
   }
   announceRaid(name) {
-    this.hud.toast(`A raid is coming! Crawlers are gathering near ${name === this.net.peers.get(this.net.id) ? 'your' : `${name}'s`} base`, 6);
+    this.hud.toast(`A raid is coming! The sea-folk are gathering near ${name === this.net.peers.get(this.net.id) ? 'your' : `${name}'s`} camp, the Matriarch with them`, 6);
     this.audio.play('horn');
   }
   // ----- campfires -----
@@ -489,6 +516,7 @@ export class Game {
   }
   craft(r) {
     if (!r || canCraft(r, this.inv, this.nearBench(), this.nearFire())) return;
+    if (r.story) { this.brew(); return; }
     if (r.place) { // placed like a building piece; the cost is paid when it's placed
       this.toggleCraft(false);
       this.placing = r.place;
@@ -549,6 +577,7 @@ export class Game {
       if (this.ride) { this.leaveRaft(true); return; }
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: E tilts it, nothing else
+      if (this.openCase()) return;
       if (this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
       const door = this.aimedDoor();
       if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
@@ -567,6 +596,8 @@ export class Game {
     if (!this.ride) {
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // building: the build hints show instead
       const door = this.aimedDoor();
+      this.raftHint = this.caseHint();
+      if (this.raftHint) return;
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
       else if (this.nearBed()) this.raftHint = 'E: sleep here (wake up here after dying)';
@@ -649,21 +680,23 @@ export class Game {
     if (typeof saved.hp === 'number') this.hp = Math.max(20, saved.hp);
     if (typeof saved.food === 'number') this.food = saved.food;
     if (Array.isArray(saved.spawn)) this.spawnPos = new THREE.Vector3().fromArray(saved.spawn);
+    if (saved.story) this.story = { found: saved.story.found || [], pol: saved.story.pol || {}, read: !!saved.story.read };
     this.lastIsland = undefined;
   }
   // Called once the saved world has arrived: work out which buildings stand.
   afterSync() {
     this.build.recomputeAll();
+    if (this.net.ending) this.setEnding(this.net.ending, false);
     for (const v of this.net.vehicles || []) this.vehicles.add(v);
     this.onSeats(this.net.seats || {});
   }
   saveNow(force = false) {
     if (this.net.offline) return;
     const p = this.player.pos;
-    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)}`;
+    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)}|${JSON.stringify(this.story)}`;
     if (!force && key === this.savedKey) return;
     this.savedKey = key;
-    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined });
+    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined, story: this.story });
   }
 
   selectSlot(i, keepRotation = false) {
@@ -698,6 +731,7 @@ export class Game {
     this.running = true;
     this.hud.show(true);
     this.hud.toast(this.net.offline ? 'Exploring offline: nothing is saved' : `World ${this.code}: your digging is saved`, 4);
+    if (!this.story.read) setTimeout(() => this.hud.toast("There's a waterlogged diary in your pack. Press I to read it.", 7), 4500);
     this.last = performance.now();
     window.__game = this;
     window.__step = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) this.frame(dt); };
@@ -945,17 +979,23 @@ export class Game {
   updateSpear(dt, dir) {
     const has = this.inv.spear > 0 || this.inv.spearObs > 0;
     const m = has && this.mobs.pick(this.camera.position, dir, 2.9);
-    this.hud.setTargetHint(!has ? 'Craft a spear first (Tab)' : m ? `Left click: attack the ${m.type}` : 'Spear: crawlers, crabs, fish (in shallow water)');
+    this.hud.setTargetHint(!has ? 'Craft a spear first (Tab)' : m ? this.mobHint(m) : 'Spear: conch maidens (strike while they sing), crabs, fish (in shallow water)');
     if (has && this.input.mouseDown[0]) this.attack(dir, 'spear');
   }
   updateAxe(dt, dir) {
     const cam = this.camera, inp = this.input;
     const mob = this.mobs.pick(cam.position, dir, 2.3);
-    if (mob) { this.hud.setTargetHint(`Left click: hit the ${mob.type}`); if (inp.mouseDown[0]) this.attack(dir, 'axe'); return; }
+    if (mob) { this.hud.setTargetHint(this.mobHint(mob)); if (inp.mouseDown[0]) this.attack(dir, 'axe'); return; }
     const hit = this.veg.pick(cam.position, dir, 3.4);
     const ground = this.terrain.raycast(cam.position, dir, 3.4);
     const target = hit && (!ground || hit.distance < ground.distance + 0.3) ? hit.item : null;
     this.axeCooldown = (this.axeCooldown || 0) - dt;
+    const gate = target && this.storyGate(target);
+    if (gate) {
+      this.hud.setTargetHint(gate.hint);
+      if (inp.mousePressed[0] && this.axeCooldown <= 0) { this.axeCooldown = 0.45; this.swing = 1; gate.act?.(); }
+      return;
+    }
     if (target) {
       const g = GATHER[target.kind], done = this.hits.get(target.id) || 0;
       const need = this.inv.ironAxe ? Math.ceil(g.hits / 2) : g.hits;
@@ -969,6 +1009,96 @@ export class Game {
         else this.hits.set(target.id, n);
       }
     } else this.hud.setTargetHint('Axe: chop trees, cut bushes, pick flowers, break rocks and ore, pick up driftwood, open crates');
+  }
+
+  mobHint(m) {
+    const name = MOB[m.type].name;
+    if ((m.type === 'crawler' || m.type === 'brute') && this.ending?.e === 'accord') return `A ${name}, a friend now`;
+    if (m.type === 'crawler' || m.type === 'brute') return m.closed > 0 ? `The ${name} is shut in her shell: wait for her to open` : m.wind > 0 ? `Left click: strike now, while she sings!` : `Left click: hit the ${name} (hardest while she sings)`;
+    return `Left click: attack the ${name}`;
+  }
+  // ----- the story -----
+  // A story plant that can't be picked right now: what to show, and what a click does instead.
+  storyGate(it) {
+    if (it.kind === 'rafflesia' && !rafflesiaBlooming(it.id, Math.floor(this.net.now() / 1000 / DAY_LENGTH + 0.05)))
+      return { hint: 'A Rafflesia, still a closed bud. Each one opens for one day in three: come back tomorrow, or find one in bloom.' };
+    if (it.kind === 'moonflower' && this.veg.looks(it) === 'moonbud') return { hint: 'A moonflower, closed tight. It opens only after dark.' };
+    if (it.kind === 'brighamia') {
+      const at = this.story.pol[it.id];
+      if (!at) return { hint: 'Brighamia. Its moth is extinct, so nothing pollinates it now.  ·  Left click: pollinate it by hand', act: () => {
+        this.story.pol[it.id] = this.net.now(); this.saveNow(true); this.audio.play('page');
+        this.hud.toast('You brush pollen from flower to flower, as Mara did. Come back in about half a day for the seed pod.', 5);
+      } };
+      const left = at + POLLINATE_MS - this.net.now();
+      if (left > 0) return { hint: `Brighamia, pollinated by you. The seed pod is swelling: ready in ${Math.ceil(left / 60000)} min` };
+    }
+    return null;
+  }
+  specimenCount() { let n = 0; for (const k of SPECIMEN_ITEMS) if (this.inv[k] > 0) n++; return n; }
+  onFound(sp) {
+    const first = !this.story.found.includes(sp.id);
+    if (first) this.story.found.push(sp.id);
+    else { this.story.found = this.story.found.filter((x) => x !== sp.id); this.story.found.push(sp.id); } // most recent last
+    const n = this.specimenCount();
+    this.audio.play('page');
+    this.hud.toast(first ? `${sp.name}! A new page in Mara's diary (I): ${n} of 6 found. The sea-folk will smell it on you tonight.` : `${sp.name}: back in your pack (${n} of 6).`, 6);
+    this.saveNow(true);
+  }
+  // The Wardian case by the wreck: dig down to it, then E to take the cutting.
+  nearCase() {
+    const w = this.landmarks.wardian;
+    return w && Math.hypot(w.pos.x - this.player.pos.x, w.pos.z - this.player.pos.z) < 3.2 && Math.abs(w.pos.y + 0.5 - this.player.pos.y) < 3.5 ? w : null;
+  }
+  caseHint() {
+    const w = this.nearCase();
+    if (!w) return '';
+    if (!w.uncovered(this.terrain)) return 'Something glass glints under the sand here. Dig it out with the shovel (1).';
+    return this.inv.specCamellia ? "Mara's Wardian case. You already carry a cutting." : "Mara's Wardian case.  ·  E: open it and take the Middlemist's Red cutting";
+  }
+  openCase() {
+    const w = this.nearCase();
+    if (!w || !w.uncovered(this.terrain)) return false;
+    if (this.inv.specCamellia) { this.hud.toast('You already carry a cutting.', 2); return true; }
+    this.inv.specCamellia = 1; this.invChanged = true;
+    this.onFound(SPECIES.find((s) => s.id === 'camellia'));
+    return true;
+  }
+  // Brewing: all six over a fire, then the choice (for the whole world).
+  brew() {
+    if (this.ending) { this.hud.toast(`The draught has already been brewed: ${ENDINGS[this.ending.e].name}.`, 3); return; }
+    const el = document.getElementById('ending');
+    el.innerHTML = `<div class="end-card"><h2>The draught is ready</h2><p>All six are in the pot: the Rafflesia, the ghost orchid, the silversword, the Brighamia, the moonflower and Middlemist's Red. Mara's diary says it can end the quarrel with the sea one way or the other. This decides it for everyone on these islands.</p>
+      <div class="end-choices">${Object.entries(ENDINGS).map(([k, e]) => `<button data-end="${k}"><b>${e.name}</b><span>${e.choose}</span></button>`).join('')}</div>
+      <button class="end-later" data-end="">Not yet</button></div>`;
+    el.classList.remove('hidden');
+    this.toggleCraft(false);
+    document.exitPointerLock?.();
+    this.endingOpen = true;
+    el.onclick = (ev) => {
+      const b = ev.target.closest('[data-end]');
+      if (!b) return;
+      el.classList.add('hidden'); this.endingOpen = false;
+      if (!this.debug) this.input.requestLock();
+      const choice = b.dataset.end;
+      if (!choice || this.ending) return;
+      for (const k of SPECIMEN_ITEMS) this.inv[k] = Math.max(0, this.inv[k] - 1);
+      this.invChanged = true;
+      this.audio.play('brew');
+      this.net.sendBrew(choice);
+    };
+  }
+  // The ending arrives (from us, a friend, or when joining a world where it's already decided).
+  setEnding(e, announce, from) {
+    if (!e || !ENDINGS[e.e] || (this.ending && this.ending.e === e.e)) return;
+    this.ending = e;
+    this.mobs.mode = e.e;
+    this.ambient.bane = e.e === 'bane';
+    if (e.e === 'bane') for (const m of [...this.mobs.list.values()]) if (m.type === 'crawler' || m.type === 'brute') this.mobs.kill(m.id); // they sink away
+    if (announce) {
+      const who = from === this.net.id ? 'You' : e.by || 'Someone';
+      this.hud.toast(`${who} brewed the draught: ${ENDINGS[e.e].name}. ${e.e === 'accord' ? 'The sea-folk are your friends now.' : 'The sea-folk have left the islands.'} (I: the last page of the diary)`, 9);
+      this.audio.play(e.e === 'accord' ? 'sing' : 'horn', null, { friend: true });
+    }
   }
 
   // ----- gardening -----
@@ -1076,6 +1206,7 @@ export class Game {
   }
   toggleGuide(v = !this.guide.open) {
     if (v === this.guide.open) return;
+    if (v && !this.story.read) { this.story.read = true; this.saveNow(true); }
     if (v && this.craftMenu.open) this.toggleCraft(false);
     this.guide.show(v);
     if (v) document.exitPointerLock?.(); else if (!this.debug) this.input.requestLock();
@@ -1084,7 +1215,7 @@ export class Game {
 
   sendState() {
     const p = this.player;
-    this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: this.ride ? 2 : p.swimming ? 1 : 0, l: this.torchOn ? 1 : 0, d: this.dead ? 1 : 0 });
+    this.net.send({ t: 'p', p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(3), s: this.ride ? 2 : p.swimming ? 1 : 0, l: this.torchOn ? 1 : 0, d: this.dead ? 1 : 0, k: this.specimenCount() });
   }
   // Our torch, and lights for the nearest friends carrying lit torches.
   updateTorches(dt) {

@@ -10,6 +10,9 @@ export const ITEMS = {
   seedTree: 'Tree seed', propagule: 'Mangrove seedling', cutting: 'Bush cutting', sucker: 'Banana sucker',
   hibiscus: 'Hibiscus', frangipani: 'Frangipani', wildflower: 'Wildflowers', morningglory: 'Morning glory',
   fern: 'Fern', mushroom: 'Mushroom', berries: 'Berries', tea: 'Hibiscus tea', salve: 'Herbal salve',
+  // the story's six specimens (src/story.js)
+  specRafflesia: 'Rafflesia bloom', specGhost: 'Ghost orchid', specSilver: 'Silversword rosette', specBrighamia: 'Brighamia seed pod',
+  specMoon: 'Moonflower', specCamellia: "Middlemist's Red cutting",
 };
 // Food: how much hunger each fills (F eats the best you have).
 export const FOOD = { fishCooked: 35, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, mushroom: 6, crabRaw: 6 };
@@ -21,15 +24,17 @@ export const RECIPES = [
   { id: 'rope', name: 'Rope', needs: { fiber: 3 }, gives: { rope: 1 }, desc: 'Fibre comes from bushes and jungle vines.' },
   { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Press L to light it. Friends see it too.' },
   { id: 'bench', name: 'Workbench', needs: { palm: 6, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
-  { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights crawlers, catches fish and crabs.' },
-  { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'Light, cooking, and crawlers keep away from it.' },
+  { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights conch maidens (hit them while they sing), catches fish and crabs.' },
+  { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'Light, cooking, and the sea-folk keep away from it.' },
   { id: 'bed', name: 'Bed', needs: { palm: 4, fiber: 6 }, place: 'bed', desc: 'Press E on it to wake up there after you die.' },
-  { id: 'spikes', name: 'Spike trap', needs: { palm: 3, stone: 1 }, place: 'spikes', desc: 'Hurts crawlers that step on it. Wears out.' },
-  { id: 'firetrap', name: 'Fire trap', needs: { stone: 4, resin: 2 }, place: 'firetrap', desc: 'Burns crawlers badly. Lasts longer than spikes.' },
+  { id: 'spikes', name: 'Spike trap', needs: { palm: 3, stone: 1 }, place: 'spikes', desc: 'Hurts sea-folk that step on it, shell or no shell. Wears out.' },
+  { id: 'firetrap', name: 'Fire trap', needs: { stone: 4, resin: 2 }, place: 'firetrap', desc: 'Burns sea-folk badly. Lasts longer than spikes.' },
   { id: 'garden', name: 'Garden bed', needs: { palm: 4, soil: 4 }, place: 'garden', desc: 'Four planting spots. E on a spot to plant seeds or cuttings.' },
   { id: 'salve', name: 'Herbal salve', needs: { fern: 2, frangipani: 1, resin: 1 }, gives: { salve: 1 }, desc: 'H heals 60 health (used before bandages). Grow the fern and frangipani.' },
   { id: 'bandage', name: 'Bandage', needs: { fiber: 2, resin: 1 }, gives: { bandage: 1 }, desc: 'H heals 35 health. Resin is in the Mangrove Swamp.' },
   { id: 'fishCooked', name: 'Cook fish', needs: { fishRaw: 1 }, gives: { fishCooked: 1 }, fire: true, desc: 'Cooked fish fills 35 hunger (raw: 8).' },
+  { id: 'draught', name: 'The draught', needs: { specRafflesia: 1, specGhost: 1, specSilver: 1, specBrighamia: 1, specMoon: 1, specCamellia: 1 }, gives: {}, fire: true, story: true,
+    desc: 'Brew all six rare plants over a fire, then choose: pour it into the sea (the Accord) or burn it (the Bane). It decides for the whole world.' },
   { id: 'tea', name: 'Hibiscus tea', needs: { hibiscus: 2 }, gives: { tea: 1 }, fire: true, desc: 'Fills 14 hunger and heals 10 health.' },
   { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },
   { id: 'raft', name: 'Raft', needs: { palm: 12, rope: 4 }, gives: { raft: 1 }, bench: true, desc: 'Paddle between islands. Launch it below, near water.' },
@@ -67,7 +72,7 @@ export class CraftMenu {
   render() {
     const g = this.game, inv = g.inv, bench = g.nearBench(), fire = g.nearFire();
     const chip = (k, n) => `<span class="need ${(inv[k] || 0) >= n ? 'ok' : 'no'}">${n} ${ITEMS[k].toLowerCase()}</span>`;
-    this.list.innerHTML = RECIPES.map((r) => {
+    this.list.innerHTML = RECIPES.filter((r) => !(r.story && g.ending)).map((r) => {
       const why = canCraft(r, inv, bench, fire);
       return `<div class="recipe"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>
         <div class="r-needs">${Object.entries(r.needs).map(([k, n]) => chip(k, n)).join('')}</div>

@@ -54,11 +54,13 @@ const picked = await A.evaluate((r) => {
   const g = window.__game; g.player.fly = true; g.player.pos.set(r.x + 2, r.y + 0.5, r.z); window.__step(1);
   g.veg.update(r.x + 30, r.z); g.veg.update(r.x, r.z);
   g.input.pressedSet.add('Digit2'); window.__step(1);
+  // wild Rafflesias open one day in three: pick on a day this one blooms
+  const now0 = g.net.now.bind(g.net); for (let d = 0; d < 9 && g.storyGate(r); d++) g.net.now = () => now0() + d * 1200 * 1000;
   H.look(r.x, r.y + 0.1, r.z); g.axeCooldown = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false;
 }, nature.raff);
 await settle(A);
-const rf = await A.evaluate(() => ({ n: window.__game.inv.rafflesia, toast: document.getElementById('toast').textContent }));
-ok(rf.n === 1 && /Rare find/.test(rf.toast), `picked a Rafflesia ("${rf.toast.slice(0, 40)}...")`);
+const rf = await A.evaluate(() => ({ n: window.__game.inv.rafflesia, spec: window.__game.inv.specRafflesia, toast: document.getElementById('toast').textContent }));
+ok(rf.n === 1 && rf.spec === 1 && /diary/.test(rf.toast), `picked a Rafflesia ("${rf.toast.slice(0, 40)}...")`);
 // cutting a jungle tree takes its orchid with it
 const orch = await A.evaluate((o) => { const g = window.__game; g.net.sendGather(o.parent); return o; }, nature.orch);
 await settle(A);

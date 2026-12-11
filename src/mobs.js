@@ -1,4 +1,5 @@
-// Creatures: crawlers (come out of the sea at night and hunt players), crabs (beaches) and fish (shallow water).
+// Creatures: conch maidens (sea-folk that come out of the sea at night and hunt players; internally still "crawler",
+// with the huge Matriarch as "brute"), crabs (beaches) and fish (shallow water).
 // One player's game (the host) runs them and sends their state 10x a second; everyone else draws them smoothly.
 // Players' attacks go to the host, which applies damage and announces kills; crawler bites go to the bitten player.
 import * as THREE from 'three';
@@ -7,38 +8,85 @@ import { mulberry32 } from './noise.js';
 import { PIECES } from './pieces.js';
 
 export const MOB = {
-  crawler: { hp: 40, speed: 3.1, radius: 0.55, height: 0.9, dmg: 12, breaks: 8 },
-  brute: { hp: 150, speed: 2.4, radius: 0.9, height: 1.5, dmg: 25, breaks: 30 },   // leads raids, smashes walls
-  crab: { hp: 5, speed: 2.6, radius: 0.3, height: 0.3 },
-  fish: { hp: 5, speed: 1.8, radius: 0.3, height: 0.25 },
+  crawler: { name: 'conch maiden', hp: 45, speed: 3.0, radius: 0.7, height: 1.9, dmg: 12, breaks: 8, song: 1.1 },
+  brute: { name: 'Matriarch', hp: 160, speed: 2.3, radius: 1.2, height: 3.0, dmg: 25, breaks: 30, song: 1.4 },   // leads raids, smashes walls
+  crab: { name: 'crab', hp: 5, speed: 2.6, radius: 0.3, height: 0.3 },
+  fish: { name: 'fish', hp: 5, speed: 1.8, radius: 0.3, height: 0.25 },
 };
+const SEAFOLK = { crawler: true, brute: true };
+// Damage to a conch maiden depends on her shell: shut tight she barely feels it; singing (about to strike) she is open.
+export const SHELL = { closed: 0.15, walking: 0.6, singing: 1.6 };
 const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 // ---------- looks ----------
-function crawlerMesh() {
+// A conch maiden: a woman's upper body in the opening of a big spiral conch shell, carried on six long spider-crab
+// legs. Faces -z. userData: legs (swing to walk), body (the shell, bobs), maiden (pulls into the shell when hit),
+// lid (the shell's door, shows when she's shut in), arms, head, eyes, skin (flashes when hit).
+function conchMesh(matriarch) {
   const g = new THREE.Group();
-  const skin = new THREE.MeshLambertMaterial({ color: lin(0.2, 0.17, 0.26), flatShading: true });
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), skin);
-  body.scale.set(1, 0.6, 1.25); body.position.y = 0.55; body.castShadow = true; g.add(body);
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), skin); head.position.set(0, 0.6, -0.65); g.add(head);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 3, 2.2) });
-  for (const x of [-0.12, 0.12]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), eyeMat); e.position.set(x, 0.68, -0.9); g.add(e); }
-  g.userData.legs = [];
-  for (let i = 0; i < 6; i++) {
-    const side = i < 3 ? -1 : 1, z = -0.4 + (i % 3) * 0.4;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.75, 4).translate(0, -0.37, 0), skin);
-    leg.position.set(side * 0.45, 0.6, z); leg.rotation.z = side * 0.8;
-    g.add(leg); g.userData.legs.push(leg);
+  const shellCol = matriarch ? lin(0.36, 0.22, 0.34) : lin(0.93, 0.86, 0.74), lipCol = matriarch ? lin(0.75, 0.32, 0.4) : lin(0.97, 0.62, 0.6);
+  const shellMat = new THREE.MeshLambertMaterial({ color: shellCol, flatShading: true });
+  const lipMat = new THREE.MeshLambertMaterial({ color: lipCol, flatShading: true, side: THREE.DoubleSide });
+  const legMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.3, 0.12, 0.14) : lin(0.62, 0.32, 0.24), flatShading: true });
+  const skinMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.42, 0.55, 0.6) : lin(0.58, 0.78, 0.74), flatShading: true });
+  const hairMat = new THREE.MeshLambertMaterial({ color: lin(0.1, 0.24, 0.16), flatShading: true, side: THREE.DoubleSide });
+  const body = new THREE.Group(); body.position.y = 1.05; g.add(body);
+  // the shell: a fat cone lying along the body, its point up and back, ringed by the spiral and studded with knobs
+  const whorl = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 9, 1).rotateX(Math.PI / 2 + 0.45), shellMat);
+  whorl.position.set(0, 0.25, 0.45); whorl.castShadow = true; body.add(whorl);
+  for (let i = 0; i < 4; i++) {
+    const r = 0.56 - i * 0.12;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 4, 10), shellMat);
+    ring.position.set(0, 0.25 + i * 0.12, 0.1 + i * 0.27); ring.rotation.x = 0.45; ring.rotation.z = i * 0.6; body.add(ring);
+    for (let k = 0; k < (matriarch ? 7 : 5); k++) { // knobs / spines on the shoulder of each turn
+      const a = (k / (matriarch ? 7 : 5)) * Math.PI * 2 + i, sp = new THREE.Mesh(new THREE.ConeGeometry(0.05, matriarch ? 0.32 : 0.16, 4), shellMat);
+      sp.position.set(Math.cos(a) * r, 0.25 + i * 0.12 + Math.sin(a) * r * 0.9, 0.1 + i * 0.27); sp.lookAt(sp.position.clone().multiplyScalar(2)); sp.rotateX(Math.PI / 2); body.add(sp);
+    }
   }
-  g.userData.body = body; g.userData.skin = skin;
-  return g;
-}
-function bruteMesh() {
-  const g = crawlerMesh();
-  g.scale.setScalar(1.7);
-  g.userData.skin.color.copy(lin(0.32, 0.12, 0.12));
-  const spikeMat = new THREE.MeshLambertMaterial({ color: lin(0.75, 0.7, 0.6), flatShading: true });
-  for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 4), spikeMat); s.position.set(0, 0.85, -0.4 + i * 0.2); s.rotation.x = -0.3; g.add(s); }
+  // the flared opening, facing forward, pink inside
+  const lip = new THREE.Mesh(new THREE.CircleGeometry(0.62, 10, 0, Math.PI * 1.4).rotateZ(-0.6), lipMat);
+  lip.position.set(0, 0.12, -0.32); lip.rotation.y = Math.PI; body.add(lip);
+  // the lid that shuts the opening when she pulls in
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.42, 9), new THREE.MeshLambertMaterial({ color: lin(0.42, 0.28, 0.18), flatShading: true, side: THREE.DoubleSide }));
+  lid.position.set(0, 0.12, -0.3); lid.visible = false; body.add(lid);
+  // the maiden herself
+  const maiden = new THREE.Group(); maiden.position.set(0, 0.15, -0.3); body.add(maiden);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.6, 7).translate(0, 0.3, 0), skinMat); maiden.add(torso);
+  const head = new THREE.Group(); head.position.set(0, 0.78, -0.02); maiden.add(head);
+  head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1).scale(0.9, 1.1, 0.95), skinMat));
+  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.6, 2.4) });
+  const eyes = [];
+  for (const x of [-0.055, 0.055]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 4), eyeMat); e.position.set(x, 0.02, -0.13); head.add(e); eyes.push(e); }
+  for (let i = 0; i < 9; i++) { // long kelp hair down her back
+    const a = (i / 8 - 0.5) * 2.4, len = 0.55 + (i % 3) * 0.18;
+    const strand = new THREE.Mesh(new THREE.PlaneGeometry(0.06, len).translate(0, -len / 2, 0), hairMat);
+    strand.position.set(Math.sin(a) * 0.13, 0.1, 0.02 + Math.cos(a) * 0.08); strand.rotation.set(0.25, a, 0); head.add(strand);
+  }
+  if (matriarch) { // a crown of coral
+    const coral = new THREE.MeshLambertMaterial({ color: lin(0.95, 0.42, 0.35), flatShading: true });
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, c = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 4), coral); c.position.set(Math.cos(a) * 0.12, 0.2, Math.sin(a) * 0.12); c.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); head.add(c); }
+  }
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.set(side * 0.2, 0.55, 0); maiden.add(arm);
+    arm.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.55, 5).translate(0, -0.27, 0), skinMat));
+    arm.rotation.set(-0.9, 0, side * 0.25); arms.push(arm);
+  }
+  // six long spider-crab legs: up and out from the shell, then a long shin down to the ground
+  const legs = [];
+  for (let i = 0; i < 6; i++) {
+    const side = i < 3 ? -1 : 1, z = -0.25 + (i % 3) * 0.32;
+    const leg = new THREE.Group(); leg.position.set(side * 0.35, -0.05, z); body.add(leg);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.7, 5).translate(0, 0.35, 0), legMat);
+    thigh.rotation.z = -side * 1.0; leg.add(thigh);
+    const knee = new THREE.Group(); knee.position.set(side * 0.59, 0.38, 0); leg.add(knee);
+    knee.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.012, 1.5, 5).translate(0, -0.75, 0), legMat));
+    knee.rotation.z = side * 0.42;
+    legs.push(leg);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { legs, body, maiden, lid, arms, head, eyes, eyeMat, skin: shellMat, skinMat, open: 1 };
+  if (matriarch) g.scale.setScalar(1.6);
   return g;
 }
 function crabMesh() {
@@ -68,10 +116,12 @@ export class Mobs {
     this.rand = mulberry32((Math.random() * 1e9) >>> 0);
     this.seq = 0; this.spawnT = 0; this.sendT = 0;
     this.dying = []; // killed creatures roll over and sink for a moment instead of vanishing
+    this.mode = 'normal'; // the story's ending: 'accord' (the sea-folk are friendly) or 'bane' (they're gone)
   }
   make(id, type, x, y, z) {
     const m = { id, type, pos: new THREE.Vector3(x, y, z), yaw: this.rand() * 6.28, hp: MOB[type].hp, anim: 0, buf: [], phase: this.rand() * 6, cool: 0, wind: 0, flash: 0, target: null, wander: null, flee: 0 };
-    m.mesh = type === 'crawler' ? crawlerMesh() : type === 'brute' ? bruteMesh() : type === 'crab' ? crabMesh() : fishMesh(this.rand);
+    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : fishMesh(this.rand);
+    m.closed = 0;
     this.scene.add(m.mesh);
     this.list.set(id, m);
     return m;
@@ -127,6 +177,11 @@ export class Mobs {
       if (nd > 95 || ((m.type === 'crawler' || m.type === 'brute') && night < 0.25 && m.pos.y < SEA - 1.2)) { this.remove(m.id); continue; }
       m.cool -= dt; m.flash = Math.max(0, m.flash - dt * 3);
       let goal = null, speed = def.speed;
+      if (SEAFOLK[m.type]) {
+        m.closed = Math.max(0, m.closed - dt);
+        if (this.mode === 'accord') { this.friendly(m, dt, night, nearest, nd); continue; }
+        if (m.closed > 0) { m.wind = 0; this.step(m, null, 0, dt); continue; } // shut in her shell: waits it out
+      }
       if (m.type === 'crawler' || m.type === 'brute') this.traps(m, dt, events);
       if (!this.list.has(m.id)) continue;
       if (m.raid && night >= 0.25) {
@@ -135,10 +190,10 @@ export class Mobs {
         const target = players.find((p) => p.id === m.raid.player && p.alive) || nearest;
         goal = pc ? pc.center : target ? target.pos : null;
         if (pc && this.distToPiece(m, pc) < def.radius + 0.6) { speed = 0; this.smash(m, pc, dt); }
-        if (target && m.pos.distanceTo(target.pos) < 1.6 && m.cool <= 0 && m.wind <= 0) m.wind = 0.45;
+        if (target && m.pos.distanceTo(target.pos) < 1.6 + def.radius * 0.5 && m.cool <= 0 && m.wind <= 0) m.wind = def.song;
         if (m.wind > 0) {
           m.wind -= dt; speed = 0;
-          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (target && m.pos.distanceTo(target.pos) < 2.2) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z] }); }
+          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (target && m.pos.distanceTo(target.pos) < 2.2 + def.radius * 0.5) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type }); }
         }
         const moved = this.step(m, goal, speed, dt);
         if (!moved && speed > 0) { // blocked: break through
@@ -150,19 +205,27 @@ export class Mobs {
         continue;
       }
       if (m.type === 'crawler' || m.type === 'brute') {
+        // They want the rare plants back: whoever carries specimens is the one they go for, from further away.
+        let prey = null, best = Infinity;
+        for (const p of players) {
+          if (!p.alive || p.ride) continue;
+          const d = m.pos.distanceTo(p.pos), spec = p.spec || 0;
+          if (d < 45 + spec * 8 && d - spec * 15 < best) { best = d - spec * 15; prey = p; }
+        }
+        const pd = prey ? m.pos.distanceTo(prey.pos) : Infinity;
         if (night < 0.25) { goal = this.seaward(m); speed *= 1.2; } // dawn: back into the sea
-        else if (nearest && nd < 45 && !nearest.ride) {
-          goal = nearest.pos;
+        else if (prey) {
+          goal = prey.pos;
           // keep away from campfires
           for (const f of fires) { const d = Math.hypot(f.x - m.pos.x, f.z - m.pos.z); if (d < 8) { const away = new THREE.Vector3(m.pos.x - f.x, 0, m.pos.z - f.z).normalize(); goal = m.pos.clone().addScaledVector(away, 4); break; } }
-          // bite
-          if (nd < 1.5 && goal === nearest.pos && m.cool <= 0) {
-            if (m.wind <= 0) m.wind = 0.45;
+          // close enough: open up and sing, then strike (singing is when she can be hurt the most)
+          if (pd < 1.5 + def.radius * 0.5 && goal === prey.pos && m.cool <= 0) {
+            if (m.wind <= 0) m.wind = def.song;
           }
         } else goal = this.wanderGoal(m, 10);
         if (m.wind > 0) {
           m.wind -= dt; speed = 0;
-          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (nearest && m.pos.distanceTo(nearest.pos) < 2.0) events.push({ to: nearest.id, dmg: def.dmg, from: [m.pos.x, m.pos.z] }); }
+          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (prey && m.pos.distanceTo(prey.pos) < 2.0 + def.radius * 0.5) events.push({ to: prey.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type }); }
         }
       } else if (m.type === 'crab') {
         if (nearest && nd < 4) { m.flee = 1.5; m.fleeFrom = nearest.pos.clone(); }
@@ -177,6 +240,18 @@ export class Mobs {
       if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) this.remove(m.id); // safety net
     }
     return events;
+  }
+  // After the Accord: the sea-folk stroll the beaches at night and sing now and then; they leave at dawn.
+  friendly(m, dt, night, nearest, nd) {
+    m.raid = null;
+    let goal;
+    if (night < 0.25) goal = this.seaward(m);
+    else {
+      goal = this.wanderGoal(m, 6);
+      if (m.wind <= 0 && this.rand() < dt * 0.08) m.wind = 2.5; // a song
+    }
+    if (m.wind > 0) m.wind -= dt;
+    this.step(m, m.wind > 0 ? null : goal, m.wind > 0 ? 0 : MOB[m.type].speed * 0.5, dt);
   }
   wanderGoal(m, r) {
     if (!m.wander || m.pos.distanceTo(m.wander) < 0.8 || this.rand() < 0.003) {
@@ -209,7 +284,7 @@ export class Mobs {
       m.flash = 1;
       this.onPieceDamage?.(pc, 4 * dt, null);
       const type = m.type;
-      if (this.damage(m.id, dps * dt)) { events.push({ kill: m.id, type }); return; }
+      if (this.damage(m.id, dps * dt, true)) { events.push({ kill: m.id, type }); return; }
     }
   }
   step(m, goal, speed, dt) {
@@ -259,7 +334,9 @@ export class Mobs {
       const id = () => `${hostId}-${++this.seq}`;
       if (count('crab', p, 40) < 4) { const s = tryPlace(15, 38, (h) => h > 0.3 && h < 2.2); if (s) this.make(id(), 'crab', s.x, s.h, s.z); }
       if (count('fish', p, 40) < 6) { const s = tryPlace(8, 38, (h) => h < -1.8 && h > -9); if (s) this.make(id(), 'fish', s.x, (s.h + SEA) / 2, s.z); }
-      if (night > 0.6 && crawlers < 12 && count('crawler', p, 60) < 3) {
+      // more of them come for whoever carries the rare plants (none at all after the Bane)
+      const spec = p.spec || 0;
+      if (this.mode !== 'bane' && night > 0.6 && crawlers < 12 + spec * 2 && count('crawler', p, 60) < 3 + spec) {
         // they walk up the sea floor out of the sea; far inland, they come out of the undergrowth instead
         const s = tryPlace(26, 50, (h) => h < -0.4 && h > -14) || (this.rand() < 0.35 ? tryPlace(35, 50, (h) => h > 1) : null);
         if (s) { this.make(id(), 'crawler', s.x, s.h, s.z); crawlers++; }
@@ -287,17 +364,23 @@ export class Mobs {
     return count;
   }
   // Apply damage (host). Returns true if it died.
-  damage(id, dmg) {
+  // raw: traps and fire burn whatever the shell is doing.
+  damage(id, dmg, raw = false) {
     const m = this.list.get(id);
     if (!m) return false;
+    if (SEAFOLK[m.type]) {
+      if (this.mode === 'accord') return false; // friends now
+      if (!raw) dmg *= m.closed > 0 ? SHELL.closed : m.wind > 0 ? SHELL.singing : SHELL.walking;
+    }
     m.hp -= dmg; m.flash = 1;
-    if (m.type !== 'crawler' && m.type !== 'brute') { m.flee = 2; }
+    if (!SEAFOLK[m.type]) { m.flee = 2; }
     if (m.hp <= 0) { this.kill(id); return true; }
+    if (SEAFOLK[m.type] && !raw) { m.closed = m.type === 'brute' ? 1.4 : 2.2; m.wind = 0; } // pulls into her shell
     return false;
   }
   state() {
     const out = [];
-    for (const m of this.list.values()) out.push([m.id, m.type, +m.pos.x.toFixed(2), +m.pos.y.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.hp, m.flash > 0.5 ? 1 : 0, m.wind > 0 ? 1 : 0]);
+    for (const m of this.list.values()) out.push([m.id, m.type, +m.pos.x.toFixed(2), +m.pos.y.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.hp, m.flash > 0.5 ? 1 : 0, m.wind > 0 ? 1 : 0, m.closed > 0 ? 1 : 0]);
     return out;
   }
 
@@ -306,11 +389,11 @@ export class Mobs {
     const seen = new Set(), now = performance.now();
     for (const e of list) {
       if (!Array.isArray(e) || !MOB[e[1]] || !e.slice(2, 6).every(Number.isFinite)) continue;
-      const [id, type, x, y, z, yaw, hp, flash, wind] = e;
+      const [id, type, x, y, z, yaw, hp, flash, wind, closed] = e;
       seen.add(id);
       let m = this.list.get(id);
       if (!m) { m = this.make(id, type, x, y, z); m.yaw = yaw; }
-      m.hp = hp; if (flash) m.flash = 1; m.wind = wind ? 0.3 : 0;
+      m.hp = hp; if (flash) m.flash = 1; m.wind = wind ? 0.3 : 0; m.closed = closed ? 0.3 : 0;
       m.buf.push({ t: now, x, y, z, yaw });
       if (m.buf.length > 12) m.buf.shift();
     }
@@ -348,13 +431,27 @@ export class Mobs {
       m.phase += dt * (m.moving ? 14 : 2);
       if (g.userData.legs) g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(m.phase + i * 1.7) * (m.moving ? 0.6 : 0.1); });
       if (g.userData.tail) { g.userData.tail.rotation.y = Math.sin(m.phase * 0.8) * 0.5; g.position.y += Math.sin(time * 2 + m.phase) * 0.03; }
-      if (m.type === 'crawler' || m.type === 'brute') {
-        const lunge = m.wind > 0 ? 0.25 : 0;
-        g.userData.body.position.y = 0.55 + Math.sin(m.phase * 0.5) * 0.04;
-        g.rotation.x = -lunge;
-      }
-      g.userData.skin.emissive?.setRGB(m.flash * 0.9, 0, 0);
+      if (SEAFOLK[m.type]) this.renderSeafolk(m, g, dt, time);
+      else g.userData.skin.emissive?.setRGB(m.flash * 0.9, 0, 0);
     }
+  }
+  renderSeafolk(m, g, dt, time) {
+    const u = g.userData, singing = m.wind > 0, friend = this.mode === 'accord';
+    if (singing && !m.wasSinging) this.onSing?.(m, friend);
+    m.wasSinging = singing;
+    u.open += ((m.closed > 0 ? 0 : 1) - u.open) * Math.min(1, dt * 9);
+    u.maiden.scale.setScalar(0.2 + 0.8 * u.open);
+    u.maiden.position.z = -0.3 + (1 - u.open) * 0.45;
+    u.lid.visible = u.open < 0.4;
+    u.body.position.y = 1.05 + Math.sin(m.phase * 0.5) * 0.04 - (1 - u.open) * 0.25; // hunkers down when shut
+    const raise = singing ? 1 : 0;
+    u.arms.forEach((a, i) => { a.rotation.x += ((-0.9 - raise * 1.7 + Math.sin(time * 3 + i) * 0.1 * raise) - a.rotation.x) * Math.min(1, dt * 6); });
+    u.head.rotation.x += ((raise ? -0.45 : 0.05) - u.head.rotation.x) * Math.min(1, dt * 6);
+    const glow = friend ? 1.6 : singing ? 3.2 : 2.2;
+    u.eyeMat.color.setRGB(0.3 * glow, glow, glow * 0.95);
+    g.rotation.x = singing && !friend ? -0.12 : 0;
+    if (friend) u.skin.emissive.setRGB(0.04 + m.flash * 0.5, 0.2 + Math.sin(time * 1.5 + m.phase) * 0.06, 0.18);
+    else u.skin.emissive.setRGB(m.flash * 0.9, 0, 0);
   }
   // Nearest creature in front of the eye within reach (for attacks).
   pick(eye, dir, reach) {

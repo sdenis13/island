@@ -56,17 +56,23 @@ and structural support with collapses from milestone 5.
 - **Survival:** health, food (empties in about 45 minutes) and air when diving. Long falls hurt. Food: coconuts from palms,
   and crabs (beaches) and fish (shallow water) caught with the spear; cook them at a campfire to fill up much more.
   Bandages (fibre + resin) heal. If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
-- **Crawlers:** at night they climb out of the sea (or the undergrowth, far inland) and hunt you. Three spear hits kill one
-  (two with the obsidian spear). They won't come near a campfire, walls keep them out, and at dawn they go back to the sea.
-  One player's game runs the creatures for everyone; if that player leaves, another takes over.
+- **The story:** you wash up with a waterlogged diary (I). Find the six rare plants of the islands (one per island,
+  each with a catch: a Rafflesia that blooms one day in three, a ghost orchid you can only see at night, a silversword
+  high on the volcano, a Brighamia on the cliffs you have to pollinate by hand, a moonflower that opens after dark, and
+  a camellia in a glass case buried by the wreck), then brew the draught at a campfire and choose the ending for your
+  world: the Accord (the sea-folk become friends) or the Bane (they leave, and take the sea's animals with them).
+- **Conch maidens:** at night they climb out of the sea (or the undergrowth, far inland) and hunt you. Hit one and she
+  shuts her shell; strike while she sings, just before she attacks. They won't come near a campfire, walls keep them out,
+  and at dawn they go back to the sea. The more rare plants you carry, the more of them come, and if they kill you they
+  take one back. One player's game runs the creatures for everyone; if that player leaves, another takes over.
 - **Support:** every piece needs a path down to the ground. Upright pieces (poles, walls) carry weight well; horizontal ones
   (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
   Removing a support, or digging the ground away under a building, makes whatever loses support fall down.
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
   Damaged pieces get darker; **Shift+click** repairs one. **0** places a door (cut it wider for a gate; E opens and closes it).
-  Spike traps and fire traps (Tab) hurt crawlers that walk over them and wear out.
-- **Raids:** on some nights, crawlers led by a big brute come for a base of 12 or more pieces. They go for its weakest wall
+  Spike traps and fire traps (Tab) hurt sea-folk that walk over them (shell or no shell) and wear out.
+- **Raids:** on some nights, conch maidens led by the Matriarch come for a camp of 12 or more pieces (6 if you carry a rare plant). They go for its weakest wall
   or door, smash through it (and anything in their way), then come for you. A horn warns you.
 - **Gardening:** craft a garden bed (Tab), look at a free spot and press **E** to plant. Seeds come from gathering: a coconut
   grows a palm, hardwood trees drop tree seeds, bushes give cuttings, banana plants give suckers, and flowers, ferns, mushrooms,
@@ -134,8 +140,9 @@ node tests/multi.mjs     # two players share digging and building live; a later 
 node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
-node tests/creatures.mjs # crawlers, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
+node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, soil in pieces, refunds, support, terrain holes
+node tests/story.mjs    # the six plants and their catches, the Wardian case, the diary, shells and songs, tougher nights, theft, brewing, the ending online
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
@@ -166,7 +173,8 @@ src/building.js       placed pieces (storage, instanced drawing, collisions) and
 src/crafting.js       items, recipes and the crafting menu
 src/vehicles.js       rafts: paddling, smoothing for other players, seats
 src/landmarks.js      the shipwreck and the volcano's lava and smoke
-src/mobs.js           crawlers, crabs and fish: host simulation, smoothing for others, attacks
+src/mobs.js           conch maidens, the Matriarch, crabs and fish: host simulation, smoothing for others, attacks
+src/story.js          the story: the six species, Mara's letter, the endings, where the plants grow
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags
 src/hud.js            clock, toasts, map and player list

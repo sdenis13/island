@@ -42,6 +42,37 @@ export function createLandmarks(scene, gen) {
     colliders.push({ x: p.x, z: p.z, r: 1.3, y: wreck.position.y, h: 3 });
   }
 
+  // ---- Mara's Wardian case: a sealed glass plant case, buried in the sand a few metres inland from the wreck ----
+  // (the terrain hides it until you dig down to it; the Middlemist's Red cutting is inside)
+  const inl = new THREE.Vector3(isl.x - wx, 0, isl.z - wz).normalize();
+  let cx = wx + inl.x * 5, cz = wz + inl.z * 5, ground = gen.height(cx, cz);
+  for (let d = 3; d <= 14; d++) { const x = wx + inl.x * d, z = wz + inl.z * d, h = gen.height(x, z); if (h > ground) { cx = x; cz = z; ground = h; } } // the highest sand nearby
+  const caseG = new THREE.Group();
+  const frameMat = new THREE.MeshLambertMaterial({ color: lin(0.36, 0.25, 0.16), flatShading: true });
+  const glass = new THREE.MeshLambertMaterial({ color: lin(0.75, 0.92, 0.9), transparent: true, opacity: 0.3, depthWrite: false });
+  caseG.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.6).translate(0, 0.06, 0), frameMat));          // base
+  caseG.add(new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.42, 0.56).translate(0, 0.33, 0), glass));           // glass sides
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.42, 0.24, 4, 1).rotateY(Math.PI / 4).scale(1.05, 1, 0.7).translate(0, 0.66, 0), glass); caseG.add(roof);
+  for (const [x, z] of [[-0.43, -0.28], [0.43, -0.28], [-0.43, 0.28], [0.43, 0.28]]) caseG.add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.04).translate(x, 0.37, z), frameMat));
+  caseG.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 8).translate(0, 0.19, 0), new THREE.MeshLambertMaterial({ color: lin(0.62, 0.32, 0.2) })));  // pot
+  caseG.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.2, 4).translate(0, 0.35, 0), frameMat));
+  const leaf = new THREE.MeshLambertMaterial({ color: lin(0.16, 0.38, 0.16), side: THREE.DoubleSide });
+  for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.05, 5).scale(0.6, 1.3, 1), leaf); l.position.set(Math.cos(i * 1.3) * 0.06, 0.36 + i * 0.03, Math.sin(i * 1.3) * 0.06); l.rotation.set(-0.8, i * 1.3, 0); caseG.add(l); }
+  const bloom = new THREE.MeshLambertMaterial({ color: lin(0.85, 0.18, 0.3), flatShading: true });
+  for (let i = 0; i < 7; i++) { const pt = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 3).scale(1, 0.5, 1), bloom); pt.position.set(Math.cos(i * 0.9) * 0.035, 0.47 + (i % 3) * 0.012, Math.sin(i * 0.9) * 0.035); caseG.add(pt); }
+  caseG.position.set(cx, Math.round(ground) - 1.45, cz);   // the lid sits about half a metre under the sand
+  caseG.rotation.y = -ang;
+  scene.add(caseG);
+  const wardian = {
+    pos: caseG.position.clone(),
+    // dug out: the two cells of sand just above the lid are gone
+    uncovered(terrain) {
+      const y = Math.round(caseG.position.y + 0.9);
+      for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0]]) if (terrain.solid(Math.round(cx + dx), y, Math.round(cz + dz))) return false;
+      return true;
+    },
+  };
+
   // ---- volcano: glowing lava pool in the crater, and smoke ----
   const c = gen.crater();
   const lava = new THREE.Mesh(new THREE.CircleGeometry(c.r * 0.9, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.1, 0.15) }));
@@ -60,7 +91,7 @@ export function createLandmarks(scene, gen) {
   }
 
   return {
-    colliders,
+    colliders, wardian,
     update(dt, time, night) {
       lava.material.color.setRGB(3.5 + Math.sin(time * 1.7) * 0.6, 0.9 + Math.sin(time * 2.3) * 0.15, 0.12);
       glow.material.opacity = 0.25 + night * 0.5;

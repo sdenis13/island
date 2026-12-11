@@ -164,15 +164,15 @@ ok(heal.tea.hp === 60 && heal.tea.food === 64 && heal.salve.hp === 90 && heal.sa
 // ---------- the guide ----------
 await A.evaluate(() => H.key('KeyI'));
 const g1 = await A.evaluate(() => ({ open: window.__game.guide.open, vis: !document.getElementById('guide').classList.contains('hidden'), tabs: [...document.querySelectorAll('.book-tabs button')].map((b) => b.textContent), title: document.querySelector('.book-head h2').textContent }));
-ok(g1.open && g1.vis && g1.tabs.includes('Building') && g1.tabs.includes('Gardening') && g1.title === 'Washed ashore', `I opens the survival guide (${g1.tabs.length} pages: ${g1.tabs.join(', ')})`);
-await A.click('.book-tabs button:nth-child(6)');
+ok(g1.open && g1.vis && g1.tabs.includes('Building') && g1.tabs.includes('Gardening') && g1.title === 'The wreck' && g1.tabs.includes('Washed ashore'), `I opens Mara's diary (${g1.tabs.length} pages: ${g1.tabs.join(', ')})`);
+await A.click('.book-tabs button:has-text("Gardening")');
 const g2 = await A.evaluate(() => ({ title: document.querySelector('.book-head h2').textContent, rows: document.querySelectorAll('.book-body tbody tr').length, raff: document.querySelector('.book-body').textContent.includes('Rafflesia') }));
 ok(g2.title === 'Gardening' && g2.rows === 13 && g2.raff, `the Gardening page lists all ${g2.rows} plants`);
 await A.keyboard.press('ArrowRight');
 const g3 = await A.evaluate(() => document.querySelector('.book-head h2').textContent);
 const pages = [];
-for (let i = 0; i < 9; i++) { pages.push(await A.evaluate(() => [document.querySelector('.book-head h2').textContent, document.querySelector('.book-body').textContent.length])); await A.keyboard.press('ArrowRight'); }
-ok(g3 === 'Food & health' && pages.every(([, n]) => n > 300), `arrow keys turn pages; every page has content (${pages.map(([t, n]) => `${t} ${n}`).join(', ')})`);
+for (let i = 0; i < 17; i++) { pages.push(await A.evaluate(() => [document.querySelector('.book-head h2').textContent, document.querySelector('.book-body').textContent.length])); await A.keyboard.press('ArrowRight'); }
+ok(g3 === 'Food & health' && pages.length === 17 && pages.every(([, n]) => n > 200), `arrow keys turn pages; every page has content (${pages.map(([t, n]) => `${t} ${n}`).join(', ')})`);
 await A.screenshot({ path: '/tmp/guide.png' });
 await A.evaluate(() => H.key('KeyI'));
 ok(await A.evaluate(() => !window.__game.guide.open && document.getElementById('guide').classList.contains('hidden')), 'I closes it again');

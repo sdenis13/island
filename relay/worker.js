@@ -20,7 +20,9 @@ const REGROW_MS = 45 * 60 * 1000;   // must match src/vegetation.js
 const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian',
   'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel', 'spear', 'spearObs', 'bandage',
   'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid',
-  'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve']; // must match src/crafting.js
+  'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
+  'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia']; // must match src/crafting.js
+const SPECIES_IDS = ['rafflesia', 'ghost', 'silver', 'brighamia', 'moon', 'camellia']; // must match src/story.js
 // Gardening: minutes to ripen, which plants fruit again after harvest, which can go straight into the ground. Must match src/garden.js.
 const CROP_GROW = { palm: 20, jungle: 30, mangrove: 25, banana: 12, bush: 8, rafflesia: 40, hibiscus: 6, frangipani: 6, fern: 5, mushroom: 6, wildflower: 4, morningglory: 5, orchid: 20 };
 const CROP_PERENNIAL = { banana: 1, bush: 1, hibiscus: 1, frangipani: 1, fern: 1, orchid: 1 };
@@ -130,7 +132,7 @@ export class World extends DurableObject {
     const here = new Set(existing.map((ws) => this.info(ws).id));
     for (const [vid, seats] of this.seats) this.seats.set(vid, seats.map((pid) => (pid && here.has(pid) ? pid : null)));
     server.send(JSON.stringify({
-      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats),
+      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'),
       peers: existing.map((ws) => { const a = this.info(ws); return { id: a.id, name: a.name }; }),
     }));
     // Send the saved terrain edits in batches, then a marker so the client knows the world is complete.
@@ -173,6 +175,14 @@ export class World extends DurableObject {
     if (msg.t === 'save') { this.savePlayer(ws, me, msg); return; }
     if (msg.t === 'gather') { this.gather(ws, me, msg); return; }
     if (msg.t === 'plant') { this.plant(ws, me, msg); return; }
+    if (msg.t === 'brew') { // the story's ending: decided once, for the whole world
+      if ((msg.ending !== 'accord' && msg.ending !== 'bane') || this.getMeta('ending')) return;
+      const ending = JSON.stringify({ e: msg.ending, by: me.name, at: Date.now() });
+      this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'ending', ending);
+      const out = JSON.stringify({ t: 'ending', ending: JSON.parse(ending), from: me.id });
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
     if (msg.t === 'veh') { this.vehicle(ws, me, msg); return; }
     if (msg.t === 'seat') { this.seat(ws, me, msg); return; }
     const to = msg.to;
@@ -335,6 +345,8 @@ export class World extends DurableObject {
     }
   }
 
+  getMeta(k) { for (const row of this.sql.exec('SELECT v FROM meta WHERE k = ?', k)) { try { return JSON.parse(row.v); } catch { return row.v; } } return null; }
+
   // Save a player's position and inventory (at most every 2 s per player).
   savePlayer(ws, me, msg) {
     const now = Date.now();
@@ -349,6 +361,14 @@ export class World extends DurableObject {
     const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 100);
     rec.hp = pct(msg.hp); rec.food = pct(msg.food);
     if (fin(msg.spawn, 3) && Math.abs(msg.spawn[0]) <= WORLD_HALF && Math.abs(msg.spawn[2]) <= WORLD_HALF) rec.spawn = msg.spawn.map((x) => +x.toFixed(2));
+    // the diary: which species you've found (in order), and plants you've hand-pollinated (item id -> when)
+    const st = msg.story;
+    if (st && typeof st === 'object') {
+      const found = Array.isArray(st.found) ? [...new Set(st.found.filter((x) => SPECIES_IDS.includes(x)))] : [];
+      const pol = {};
+      if (st.pol && typeof st.pol === 'object') for (const [k, v] of Object.entries(st.pol).slice(0, 20)) if (/^-?\d{1,3},-?\d{1,3},\d{1,4}$/.test(k) && Number.isFinite(v)) pol[k] = Math.round(v);
+      rec.story = { found, pol, read: !!st.read };
+    }
     this.sql.exec('INSERT INTO players (name, data) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data', me.name.toLowerCase(), JSON.stringify(rec));
   }
 

@@ -1,9 +1,23 @@
-// The survival guide (I): a little book with a page for each part of island life.
-// The tables are built from the game's own data, so the book can't drift out of date.
+// Mara's diary (I): her letter, a page for each of the six rare plants (a clue until you find it, then her notes),
+// the draught and the ending, and then her field notes on island life (the old survival guide). The tables are
+// built from the game's own data, so the book can't drift out of date.
 import { ITEMS, RECIPES, FOOD } from './crafting.js';
 import { CROPS, CROP_KEYS } from './garden.js';
 import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
-import { MOB } from './mobs.js';
+import { MOB, SHELL } from './mobs.js';
+import { SPECIES, INTRO, ENDINGS } from './story.js';
+
+const ISLAND_NAMES = { jungle: 'Jungle Island', mangrove: 'Mangrove Swamp', volcano: 'Volcano Island', rocky: 'Rocky Isle', atoll: 'Coral Atoll', wreck: 'Wreck Islets' };
+// Mara's ink sketches (simple line drawings)
+const SKETCH = {
+  rafflesia: '<circle cx="60" cy="60" r="12"/>' + [0, 72, 144, 216, 288].map((a) => `<ellipse cx="60" cy="33" rx="17" ry="22" transform="rotate(${a} 60 60)"/>`).join('') + [[40, 30], [78, 34], [86, 70], [50, 88], [30, 62], [62, 20], [90, 52]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.5" class="f"/>`).join(''),
+  ghost: '<path d="M60 18 C58 40 62 52 60 60"/><path d="M60 60 C40 55 30 62 26 70 M60 60 C80 55 90 62 94 70"/><ellipse cx="60" cy="64" rx="14" ry="6"/><path d="M52 68 C46 86 40 98 34 110 M68 68 C74 86 80 98 86 110"/><path d="M20 30 C30 36 34 46 38 54 M100 26 C92 34 86 44 82 54"/>',
+  silver: [...Array(16)].map((_, i) => { const a = (i / 16) * Math.PI * 2; return `<line x1="60" y1="90" x2="${60 + Math.cos(a) * 34}" y2="${90 + Math.sin(a) * 18 - 8}"/>`; }).join('') + '<line x1="60" y1="84" x2="60" y2="14"/>' + [20, 30, 40, 50, 60, 70].map((y) => `<circle cx="${y % 20 ? 55 : 65}" cy="${y}" r="3.5"/>`).join(''),
+  brighamia: '<path d="M54 112 C50 90 52 70 56 46 L64 46 C68 70 70 90 66 112 Z"/>' + [-50, -25, 0, 25, 50].map((a) => `<ellipse cx="60" cy="32" rx="8" ry="20" transform="rotate(${a} 60 46)"/>`).join('') + '<path d="M60 40 L52 18 M60 40 L70 16"/><path d="M8 112 L40 70 L30 40 L48 8"/>',
+  moon: '<circle cx="60" cy="56" r="30"/><polygon points="60,30 66,50 86,50 70,62 76,82 60,70 44,82 50,62 34,50 54,50" class="t"/><path d="M60 86 C58 98 50 104 40 108 M20 110 C40 100 80 100 100 110"/><path d="M84 92 C92 88 100 92 104 98 C98 102 90 100 84 92"/>',
+  camellia: '<rect x="22" y="30" width="76" height="70" rx="2"/><path d="M22 30 L60 10 L98 30"/>' + [0, 60, 120, 180, 240, 300].map((a) => `<ellipse cx="60" cy="52" rx="9" ry="14" transform="rotate(${a} 60 64)"/>`).join('') + '<circle cx="60" cy="64" r="6"/><path d="M60 78 L60 96 M48 96 L72 96"/>',
+};
+const sketch = (id, faded) => `<svg class="sketch${faded ? ' faded' : ''}" viewBox="0 0 120 120">${SKETCH[id]}</svg>`;
 
 const item = (k) => (ITEMS[k] || k).toLowerCase();
 const list = (o) => Object.entries(o).map(([k, n]) => `${n} ${item(k)}`).join(', ');
@@ -26,6 +40,9 @@ export class Guide {
     this.el = el; this.game = game; this.data = data;
     this.open = false; this.page = 0;
     this.pages = [
+      ['The wreck', () => this.diaryIntro(), 'diary'],
+      ...SPECIES.map((sp) => [sp.name, () => this.speciesPage(sp), 'diary', sp]),
+      ['The draught', () => this.draughtPage(), 'diary'],
       ['Washed ashore', () => this.start()],
       ['Gathering', () => this.gathering()],
       ['Crafting', () => this.crafting()],
@@ -53,23 +70,51 @@ export class Guide {
   render() {
     const [title, fn] = this.pages[this.page];
     this.el.innerHTML = `<div class="book">
-      <div class="book-tabs">${this.pages.map(([t], i) => `<button data-page="${i}" class="${i === this.page ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="book-tabs"><div class="tab-group">Mara's diary</div>${this.pages.map(([t, , grp, sp], i) => `${i === 8 ? '<div class="tab-group">Field notes</div>' : ''}<button data-page="${i}" class="${i === this.page ? 'on' : ''}${grp ? ' diary' : ''}">${t}${sp && this.found(sp) ? ' <span class="tick">✓</span>' : ''}</button>`).join('')}</div>
       <div class="book-page"><div class="book-head"><h2>${title}</h2><span class="book-num">${this.page + 1} / ${this.pages.length}</span><button class="book-x" data-close title="Close (I)">×</button></div>
       <div class="book-body">${fn()}</div>
       <div class="book-foot">${key('←')} ${key('→')} turn pages · ${key('I')} or ${key('Esc')} close</div></div></div>`;
   }
 
+  found(sp) { return this.game.story?.found?.includes(sp.id); }
+  diaryIntro() {
+    const g = this.game, rows = SPECIES.map((sp) => {
+      const has = g.inv[sp.item] > 0, f = this.found(sp);
+      return [f ? '✓' : '', `<b>${sp.name}</b>`, ISLAND_NAMES[sp.island], has ? 'In your pack' : f ? '<i>Taken back by the sea-folk: find another</i>' : 'Not found yet'];
+    });
+    const n = SPECIES.filter((sp) => g.inv[sp.item] > 0).length;
+    return `<div class="letter">${INTRO.map((p) => `<p>${p}</p>`).join('')}<p class="sig">M. E.</p></div>
+      <h3>The six</h3>${table(['', 'Plant', 'Where', ''], rows)}
+      <p class="note">${g.ending ? `The draught was brewed: <b>${ENDINGS[g.ending.e].name}</b>. See the last page.` : n === 6 ? 'You carry all six. Brew the draught at a campfire (Tab).' : `You carry ${n} of the 6. Each one draws more of the sea-folk at night, and they come for whoever carries the most.`}</p>`;
+  }
+  speciesPage(sp) {
+    const g = this.game, f = this.found(sp), has = g.inv[sp.item] > 0;
+    return `<div class="species">${sketch(sp.id, !f)}<div><p class="latin">${sp.latin}</p><p class="where">${ISLAND_NAMES[sp.island]}</p>
+      ${f ? `<p>${sp.page}</p>` : '<p class="faded-text">Mara\'s notes on this one are smudged. Find the plant, and the page will make sense.</p>'}
+      <h3>Where to look</h3><p>${sp.clue}</p>
+      <p class="note">${has ? 'In your pack. Carry it carefully.' : f ? 'The sea-folk took it back. It grows where you found it: go back for another.' : 'Not found yet.'}</p></div></div>`;
+  }
+  draughtPage() {
+    const g = this.game;
+    if (g.ending) {
+      const e = ENDINGS[g.ending.e];
+      return `<div class="letter"><h3>${e.name}</h3><p>${e.page}</p><p class="sig">Brewed by ${g.ending.by || 'someone'}.</p></div>`;
+    }
+    return `<p>With all six rare plants, brew the draught over a campfire (${key('Tab')}: <b>The draught</b>). Then you choose what to do with it, and it decides for everyone in this world:</p>
+      ${Object.values(ENDINGS).map((e) => `<h3>${e.name}</h3><p>${e.choose}</p>`).join('')}
+      <p class="note">Until then the sea-folk keep coming. A few each night with none of the plants on you; more for every one you carry, and a raid on even a small camp. If they kill you, they take one back.</p>`;
+  }
   start() {
     return `<p>You've washed up on an archipelago with nothing but a shovel and an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
     <h3>Your first day</h3><ol>
       <li><b>Gather.</b> Hold the axe (${key('2')}) and chop palms for palm wood and coconuts, cut bushes for fibre, pick up driftwood on the beach.</li>
-      <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks rafts and iron tools; a <b>campfire</b> cooks food and keeps crawlers away.</li>
+      <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks rafts and iron tools; a <b>campfire</b> cooks food and keeps the sea-folk away.</li>
       <li><b>Build.</b> Pick a piece (${key('4')}–${key('0')}) and click to place it. Pieces snap together at many points and angles.</li>
-      <li><b>Before night.</b> Crawlers come out after dark. Have a fire, walls, a spear (${key('3')}) and a bed (wake up there if you die).</li>
+      <li><b>Before night.</b> The conch maidens come out of the sea after dark. Have a fire, walls, a spear (${key('3')}) and a bed (wake up there if you die).</li>
       <li><b>Plant a garden.</b> Craft a garden bed and plant what you gather; it keeps growing while you're away.</li>
     </ol>
     <h3>Staying alive</h3>
-    <p><b>Health</b> drops when crawlers hit you, when you fall from high up, starve or run out of air. It comes back slowly while you're well fed.
+    <p><b>Health</b> drops when the sea-folk hit you, when you fall from high up, starve or run out of air. It comes back slowly while you're well fed.
     <b>Food</b> empties over about 45 minutes: eat with ${key('F')}. <b>Air</b> shows when you dive.</p>
     <p>If you die you lose half your resources (not tools or crafted gear) and wake at your bed, or on the beach.</p>
     <p class="note">Everything you build, dig and plant is saved in the world. Your position and backpack are saved under your name.</p>`;
@@ -108,13 +153,16 @@ export class Guide {
   }
 
   defence() {
-    return `<p>After dark, <b>crawlers</b> come out of the sea (${MOB.crawler.hp} health, ${MOB.crawler.dmg} damage a bite). They keep away from campfires.</p>
-    <h3>Raids</h3><p>Some nights a pack of crawlers led by a <b>brute</b> (${MOB.brute.hp} health) comes for a base of 12 or more pieces. A horn warns you. They go for the <b>weakest</b> wall or door, smash through it and anything in the way, then come for you.</p>
+    return `<p>After dark, the <b>conch maidens</b> come up out of the sea: a woman's body in a great spiral shell, walking on long crab legs (${MOB.crawler.hp} health, ${MOB.crawler.dmg} damage a strike). They keep away from campfires.</p>
+    <ul><li>Hit one and she pulls into her shell for a couple of seconds: only ${Math.round(SHELL.closed * 100)}% of a blow gets through then. Wait for her to open.</li>
+      <li>Before she strikes she opens up and <b>sings</b>. That's your moment: hits land at ${Math.round(SHELL.singing * 100)}%. Then step back.</li>
+      <li>They want the rare plants back. The more of Mara's six you carry, the more come, from further away, and they go for whoever carries the most.</li></ul>
+    <h3>Raids</h3><p>Some nights a pack of them led by the <b>Matriarch</b> (${MOB.brute.hp} health) comes for a camp of 12 or more pieces (6 or more if you carry a rare plant). A horn warns you. They go for the <b>weakest</b> wall or door, smash through it and anything in the way, then come for you.</p>
     <ul><li>Build outer walls from stone or metal; driftwood and palm wood break fast.</li>
       <li><b>Doors</b> (${key('0')}): ${key('E')} opens and closes them. Make one longer for a gate.</li>
       <li><b>Spike traps</b> and <b>fire traps</b> (${key('Tab')}) hurt anything that walks over them and wear out.</li>
       <li>Damaged pieces get darker. Hold a building piece and ${key('Shift')}+click a damaged one to repair it.</li>
-      <li>The spear (${key('3')}) is your weapon; the obsidian spear hits nearly twice as hard.</li></ul>`;
+      <li>The spear (${key('3')}) is your weapon; the obsidian spear hits nearly twice as hard. Traps burn them shell or no shell.</li></ul>`;
   }
 
   gardening() {
@@ -158,7 +206,7 @@ export class Guide {
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],
       ['Crafting', key('Tab')],
-      ['Survival guide', key('I')],
+      ['Mara\'s diary and field notes', key('I')],
       ['Map', key('M')],
       ['Eat / heal', `${key('F')} · ${key('H')}`],
       ['Torch', key('L')],

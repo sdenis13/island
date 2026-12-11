@@ -134,3 +134,36 @@ summary { cursor: pointer; }
 #seeds .sp-why { display: block; margin-left: 20px; color: #ffb59a; font-size: 12px; }
 #seeds .sp-foot { margin-top: 6px; color: #a9c79a; font-size: 12px; }
 .book-body .nw { white-space: nowrap; }
+
+/* The draught: choosing the ending */
+#ending .end-card { width: min(720px, 94vw); background: radial-gradient(ellipse at 30% 20%, #f7ecd0 0%, #efe0bd 60%, #e2cc9e 100%); color: #3b2a18; border-radius: 12px; padding: 26px 30px; box-shadow: 0 24px 60px rgba(0,0,0,0.55); border-left: 6px solid #5a3c22; }
+#ending h2 { font-family: Georgia, serif; color: #4a2e14; margin: 0 0 8px; font-size: 28px; }
+#ending p { line-height: 1.5; }
+#ending .end-choices { display: flex; gap: 14px; margin: 16px 0 10px; }
+#ending .end-choices button { flex: 1; text-align: left; background: #fbf3df; border: 2px solid #8a6a44; border-radius: 10px; padding: 14px; cursor: pointer; color: #3b2a18; font: 14px/1.45 'Trebuchet MS', system-ui, sans-serif; }
+#ending .end-choices button:hover { background: #fff8e6; border-color: #5a3416; }
+#ending .end-choices b { display: block; font: 700 19px Georgia, serif; color: #4a2e14; margin-bottom: 4px; }
+#ending .end-later { background: none; border: none; color: #8a6a44; cursor: pointer; font-size: 13px; text-decoration: underline; }
+
+/* Mara's diary */
+.book-tabs .tab-group { font: italic 12px Georgia, serif; color: #f6e6c6; opacity: 0.75; text-align: right; padding: 6px 12px 0 0; }
+.book-tabs button { padding: 6px 12px 6px 10px; font-size: 12.5px; }
+.book-tabs button.diary { background: #5a3c22; }
+.book-tabs button.diary.on { background: #efe0bd; }
+.book-tabs .tick { color: #9ee07a; }
+.book-tabs button.on .tick { color: #4a8a2a; }
+.book-body .letter { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 15px; color: #3a2614; background: rgba(255,255,255,0.18); padding: 4px 16px; border-radius: 4px; }
+.book-body .letter .sig { text-align: right; }
+.book-body .letter h3 { font-style: normal; }
+.book-body .species { display: flex; gap: 18px; align-items: flex-start; }
+.book-body .sketch { width: 170px; flex: none; fill: none; stroke: #4a2e14; stroke-width: 1.4; stroke-linecap: round; background: rgba(255,255,255,0.25); border: 1px solid rgba(90,60,30,0.25); border-radius: 4px; }
+.book-body .sketch .f { fill: #4a2e14; }
+.book-body .sketch .t { fill: rgba(74,46,20,0.08); }
+.book-body .sketch.faded { opacity: 0.28; }
+.book-body .latin { font: italic 16px Georgia, serif; margin: 0; color: #5a3416; }
+.book-body .where { margin: 0 0 8px; color: #8a6a44; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+.book-body .faded-text { color: #9a7a54; font-style: italic; }
+.book-tabs { gap: 2px; padding-top: 22px; overflow-y: auto; scrollbar-width: none; }
+.book-tabs button { padding: 4px 12px 4px 10px; font-size: 12px; flex: none; }
+#ending .end-choices button { white-space: normal; min-width: 0; }
+#toast { white-space: normal; width: max-content; max-width: 86vw; text-align: center; line-height: 1.3; }

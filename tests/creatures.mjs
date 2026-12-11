@@ -43,16 +43,16 @@ ok(spawned > 0, `crawlers appear at night (${spawned})`);
 const bitten = await A.evaluate(() => { const g = window.__game; g.hp = 100; H.sim(30); return { hp: g.hp, dead: g.dead }; });
 ok(bitten.hp < 100 || bitten.dead, `they reach you and bite (health ${bitten.hp.toFixed(0)})`);
 
-// 2) a spear kills a crawler (3 hits), and you get its fibre
+// 2) a spear kills a maiden (hits while she sings), and you get its fibre
 await A.evaluate(() => { const g = window.__game; g.dead = false; g.hp = 100; g.hud.showDeath(null); g.mobs.clear(); H.flat(); });
 const kill = await A.evaluate(() => {
   const g = window.__game; g.inv.spear = 1; g.inv.fiber = 0;
   g.input.pressedSet.add('Digit3'); window.__step(1);
   const c = H.crawlerAt(0, -2.2);
-  for (let i = 0; i < 4 && g.mobs.list.has(c.id); i++) { H.look(c.pos.x, c.pos.y + 0.5, c.pos.z); g.attackCool = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; }
+  for (let i = 0; i < 4 && g.mobs.list.has(c.id); i++) { c.closed = 0; c.wind = 1; c.cool = 999; H.look(c.pos.x, c.pos.y + 0.5, c.pos.z); g.attackCool = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; }
   return { alive: g.mobs.list.has(c.id), fiber: g.inv.fiber };
 });
-ok(!kill.alive && kill.fiber === 1, `three spear hits kill a crawler (+1 fibre: ${kill.fiber})`);
+ok(!kill.alive && kill.fiber === 1, `spear hits while she sings kill a conch maiden (+1 fibre: ${kill.fiber})`);
 
 // 3) a campfire keeps them away
 await A.evaluate(() => { const g = window.__game, p = g.player.pos; H.put('campfire', 1, p.x + 1.2, p.y, p.z); });
@@ -129,6 +129,7 @@ await pump(6);
 const seen = await fr.evaluate(() => window.__game.mobs.list.has('test-c1'));
 ok(seen, 'the friend sees the host\'s crawler');
 for (let k = 0; k < 4; k++) {
+  await host.evaluate(() => { const m = window.__game.mobs.list.get('test-c1'); if (m) { m.closed = 0; m.wind = 5; } });
   await fr.evaluate(() => { const g = window.__game, m = g.mobs.list.get('test-c1'); if (!m) return; const c = g.camera.position; g.player.yaw = Math.atan2(-(m.pos.x - c.x), -(m.pos.z - c.z)); g.player.pitch = Math.atan2(m.pos.y + 0.5 - c.y, Math.hypot(m.pos.x - c.x, m.pos.z - c.z)); g.attackCool = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; });
   await pump(3);
 }

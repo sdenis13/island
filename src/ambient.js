@@ -198,8 +198,10 @@ export class Ambient {
       const flap = Math.sin(t * 6) * 0.7;
       h.obj.userData.wings[0].rotation.z = flap; h.obj.userData.wings[1].rotation.z = -flap;
     }
-    // rays: glide in slow loops over sandy shallows
-    for (const r of this.rays) {
+    // rays: glide in slow loops over sandy shallows (after the Bane, the sea-folk took the rays, turtles,
+    // dolphins and whales with them)
+    if (this.bane) { for (const o of [...this.rays, ...this.turtles, ...this.dolphins]) o.obj.visible = false; this.school.visible = false; this.whale.obj.visible = false; this.whale.t = -1; this.pod.t = -1; this.pod.next = 1e9; this.whale.next = 1e9; }
+    for (const r of this.bane ? [] : this.rays) {
       if (reanchor && (!r.c || r.c.distanceTo(p) > 110)) r.c = this.find(p, 10, 90, (h) => h < -2.5 && h > -12, 24);
       r.obj.visible = !!r.c;
       if (!r.c) continue;
@@ -211,7 +213,7 @@ export class Ambient {
       r.obj.userData.wings[0].rotation.z = flap; r.obj.userData.wings[1].rotation.z = -flap;
     }
     // sea turtles: paddle along the coast, coming up for air now and then
-    for (const s of this.turtles) {
+    for (const s of this.bane ? [] : this.turtles) {
       if (reanchor && (!s.c || s.c.distanceTo(p) > 100)) s.c = this.find(p, 8, 80, (h) => h < -1.5 && h > -8, 24);
       s.obj.visible = !!s.c;
       if (!s.c) continue;
@@ -222,9 +224,9 @@ export class Ambient {
       s.obj.userData.flippers.forEach((f, i) => { f.rotation.z = Math.sin(t * 2 + i * Math.PI) * 0.4; });
     }
     // reef fish school: swirl around a coral spot
-    if (reanchor && (!this.schoolCenter || this.schoolCenter.distanceTo(p) > 90)) this.schoolCenter = this.find(p, 5, 70, (h) => h < -1.5 && h > -7, 24);
-    this.school.visible = !!this.schoolCenter;
-    if (this.schoolCenter) {
+    if (reanchor && !this.bane && (!this.schoolCenter || this.schoolCenter.distanceTo(p) > 90)) this.schoolCenter = this.find(p, 5, 70, (h) => h < -1.5 && h > -7, 24);
+    this.school.visible = !!this.schoolCenter && !this.bane;
+    if (this.schoolCenter && !this.bane) {
       const c = this.schoolCenter, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       for (let i = 0; i < 40; i++) {
         const a = t * 0.6 + i * 0.4, r = 1.2 + Math.sin(i * 1.7 + t * 0.3) * 0.6, y = Math.max(c.y + 0.4, SEA - 1.2 - (i % 5) * 0.25);

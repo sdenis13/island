@@ -95,37 +95,42 @@ Inspiration: Valheim (snap points + structural support), Sons of the Forest (log
 - Island pressure: storms that damage exposed builds, tides that flood low ground, a rumbling volcano.
 - Later: seasons by day count (dry season, monsoon), proximity voice chat (WebRTC), walkie-talkies built from parts.
 
-## Story: the Rafflesia draught (agreed Dec 2026, not built yet)
+## Story: the Rafflesia draught (built Dec 2026)
 
-**Premise.** You wash up from the wreck of a botanist's expedition ship (Wreck Islets). Her field diary becomes the
-I book: it starts nearly empty and fills with a page, sketch and clue for each rare species as you find them. The
-sea-folk turned hostile after a Rafflesia was taken from the jungle; a draught brewed from every rare species of the
-archipelago can settle it.
+**Premise.** You wash up from the wreck of Dr Mara Ellison's plant-collecting ship, the *Wardian*. Her diary is the
+I book: a letter, a page per rare plant (a clue and a faded sketch until you find it, then her notes), the draught,
+and after it the field notes (the old survival guide). The sea-folk turned hostile after a Rafflesia was taken from
+the jungle; a draught of all six rare plants can settle it (src/story.js has the species, the text and the spots).
 
-**Loop per island.** Read the diary clue, raft over, build a small outpost (bed, campfire, a few walls) to last 2-3
-nights, scout for the species (each has a catch: blooms only at night, grows on a cliff, needs a tool), harvest it,
-and its diary page fills in. **Difficulty: steady** (Denis's pick) - the danger stays the same; the challenge is
-finding the flowers.
+**The six and their catches** (one per island; plants regrow 45 minutes after picking, like everything else):
+- Jungle Island: wild *Rafflesia arnoldii*. Each one is a closed bud most days and opens one day in three (a hash of
+  its id and the in-game day). Picking a bloom gives the specimen (once; you need one).
+- Mangrove Swamp: ghost orchid on the mangrove trunks. Nearly invisible by day, glows at night.
+- Volcano Island: silversword, 4 on the cinder slopes high up (50-86% of the peak).
+- Rocky Isle: Brighamia, 3 on steep sea cliffs. Click to hand-pollinate (kept per player in the save); half a game day
+  (10 min) later the seed pod is ripe.
+- Coral Atoll: moonflower, 6 on the dunes. Shut by day, open at night.
+- Wreck Islets: Middlemist's Red in Mara's Wardian case, buried under the sand a little way inland from the wreck. Dig
+  the sand above it away, then E.
 
-**Rare species (one per island, the six islands we have; no new biome islands for now):**
-- Jungle Island: *Rafflesia arnoldii* - the heart of the draught; blooms only a few days, so you must catch it.
-- Mangrove Swamp: ghost orchid - leafless, almost invisible on trunks; glows faintly at night.
-- Volcano Island: silversword - only on the cinder slopes near the summit.
-- Rocky Isle: Brighamia ("cabbage on a stick") on sea cliffs - build down to it; hand-pollinate it (its moth is extinct).
-- Coral Atoll: moonflower - opens only at night on the dunes.
-- Wreck Islets: Middlemist's Red - a cutting survives in the ship's greenhouse inside the wreck; dig in to salvage it.
+**Night creatures: conch maidens** (replaced the spider crawlers; internally still type `crawler`, the Matriarch is
+`brute`). A woman's body in a spiral conch on six spider-crab legs. Blows land at 60% while she walks; a hit makes her
+shut her shell for a moment (15%); before she strikes she opens and sings (160%). Traps ignore the shell. Fire keeps
+them off. The Matriarch leads raids. Health 45 / 160.
 
-**Night creatures: Conch maidens** (replace the spider crawlers). A siren's upper body in a giant spiral conch shell,
-carried on long spider-crab legs; they come out of the sea at night. Armoured: when hit they pull back into the shell
-(little damage gets through); they open up to sing (and to attack), and that is when to strike. Fire scares them. The
-raid brute becomes the **Matriarch**: a huge conch maiden.
+**Tougher nights with plants** (Denis's addition). Each player's specimen count is sent with their position. They
+come for whoever carries the most (counted as up to 15 m nearer per specimen, seen from 8 m further per specimen),
+more spawn (3 + 1 per specimen near you), raids come for a camp of 6 pieces instead of 12 and more often, with one
+more raider per specimen. If they kill you, they take back the specimen you found last (it grows again where it was).
+Dying any other way doesn't cost specimens.
 
-**Ending: your choice.** With every ingredient you brew at the end and choose: the *Accord* draught (the conch maidens
-become friendly) or a *Bane* (they leave the islands for good). Details to decide when we build it.
-
-**Build order (proposal):** (S1) conch maidens replace crawlers, Matriarch replaces the brute; (S2) the diary: the I book
-becomes the botanist's diary with locked pages, the wreck and its greenhouse; (S3) the six rare species with their
-catches and diary pages; (S4) the brewing, the ending choice and what changes afterwards.
+**Ending: your choice.** All six at a campfire (Tab: The draught), then choose. The server keeps the first choice for
+the world (meta table) and tells everyone; joining later gets it in the welcome message.
+- *The Accord*: the maidens can't be hurt and don't attack, wander the beaches at night, sing (a softer chord) and
+  go back to sea at dawn. No raids.
+- *The Bane*: the sea-folk sink away and no more come, and the rays, turtles, dolphins, whales and the fish school go
+  with them. No raids. The sea is empty.
+Either way the draught page of the diary shows the epilogue and who brewed it.
 
 ## Architecture
 - **Client:** Three.js + Vite. Terrain chunks 16×16×64 meshed in a Web Worker (surface nets). Pieces as instanced meshes. Bigfoot post-processing and quality presets.
