@@ -275,15 +275,48 @@ export class Game {
     net.on('disconnect', () => this.onDisconnect?.());
   }
 
+  // Materials for the tools in our hands: wood with a little grain, metal with a highlight (Phong: no env map needed).
+  toolMats() {
+    if (this._toolMats) return this._toolMats;
+    const grain = (c) => {
+      const cv = document.createElement('canvas'); cv.width = 16; cv.height = 128;
+      const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 16, 128);
+      for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,20,5' : '255,230,190'},${0.05 + Math.random() * 0.1})`; x.fillRect(Math.random() * 16, Math.random() * 128, 1 + Math.random() * 2, 6 + Math.random() * 40); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    this._toolMats = {
+      wood: new THREE.MeshPhongMaterial({ color: 0xffffff, map: grain('#8f5e34'), shininess: 12, specular: 0x221a10 }),
+      darkWood: new THREE.MeshPhongMaterial({ color: 0xffffff, map: grain('#6a4426'), shininess: 10, specular: 0x1a120a }),
+      metal: new THREE.MeshPhongMaterial({ color: 0x9ea6ad, shininess: 70, specular: 0x9a9a9a }),
+      edge: new THREE.MeshPhongMaterial({ color: 0xd8dde2, shininess: 110, specular: 0xffffff }),
+      wrap: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
+    };
+    return this._toolMats;
+  }
+  // A thin plate from a 2-D outline, optionally dished (bent towards -z away from the middle).
+  plate(pts, thick, dish = 0) {
+    const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: thick * 0.4, bevelSize: thick * 0.6, bevelSegments: 1, curveSegments: 6 });
+    geo.translate(0, 0, -thick / 2);
+    if (dish) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - p.getX(i) * p.getX(i) * dish); geo.computeVertexNormals(); }
+    return geo;
+  }
+
   buildShovel() {
     const g = new THREE.Group();
-    const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a32 }), metal = new THREE.MeshLambertMaterial({ color: 0x9aa0a6 });
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.8, 6), wood);
+    const M = this.toolMats();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.8, 8), M.wood);
     handle.position.y = 0.25; g.add(handle);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), wood); grip.position.y = 0.65; g.add(grip);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.22, 0.015), metal); blade.position.y = -0.24; g.add(blade);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.07, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.18).rotateX(Math.PI), metal);
-    tip.position.y = -0.38; g.add(tip);
+    // a D-grip at the top
+    const d = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 14, Math.PI), M.darkWood); d.position.y = 0.66; g.add(d);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 6).rotateZ(Math.PI / 2), M.darkWood); bar.position.y = 0.66; g.add(bar);
+    // the socket the handle sits in, then a dished, pointed blade
+    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.12, 8), M.metal); socket.position.y = -0.1; g.add(socket);
+    const blade = new THREE.Mesh(this.plate([[-0.09, 0.02], [0.09, 0.02], [0.095, -0.16], [0.06, -0.24], [0, -0.29], [-0.06, -0.24], [-0.095, -0.16]], 0.008, 1.2), M.metal);
+    blade.position.y = -0.14; g.add(blade);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.018, 0.02), M.metal); lip.position.y = -0.12; g.add(lip); // the step you push with your foot
+    const shine = new THREE.Mesh(this.plate([[0.0, -0.27], [0.055, -0.23], [0.08, -0.16], [0.06, -0.165], [0.04, -0.22], [0.0, -0.255], [-0.04, -0.22], [-0.06, -0.165], [-0.08, -0.16], [-0.055, -0.23]], 0.003, 1.2), M.edge);
+    shine.position.set(0, -0.14, 0.006); g.add(shine); // a worn, bright cutting edge
     // Held diagonally: blade ahead and low, handle running down to the bottom right of the screen.
     const dir = new THREE.Vector3(0.32, -0.38, 0.55).normalize();
     this.shovelBase = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
@@ -309,10 +342,17 @@ export class Game {
   }
   buildAxe() {
     const g = new THREE.Group();
-    const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a32 }), metal = new THREE.MeshLambertMaterial({ color: 0x8d949a });
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.6, 6), wood); g.add(handle);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.03), metal); head.position.set(0.06, 0.25, 0); g.add(head);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.17, 0.012), metal); edge.position.set(0.1, 0.25, 0); g.add(edge);
+    const M = this.toolMats();
+    // a slightly curved haft, thicker at the end
+    const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.027, 0.62, 8, 6), M.wood);
+    { const p = haft.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) - (y * y) * 0.12); } haft.geometry.computeVertexNormals(); }
+    g.add(haft);
+    const wrapM = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.12, 8), M.wrap); wrapM.position.y = -0.22; g.add(wrapM); // leather grip
+    // the head: a flared blade profile with a poll at the back
+    const head = new THREE.Mesh(this.plate([[-0.05, 0.03], [0.02, 0.035], [0.1, 0.09], [0.125, 0.04], [0.13, -0.04], [0.11, -0.09], [0.02, -0.035], [-0.05, -0.03]], 0.026), M.metal);
+    head.position.set(0, 0.25, 0); g.add(head);
+    const edge = new THREE.Mesh(this.plate([[0.105, 0.085], [0.125, 0.04], [0.13, -0.04], [0.11, -0.085], [0.118, -0.04], [0.113, 0.04]], 0.028), M.edge);
+    edge.position.set(0, 0.25, 0); g.add(edge);
     g.position.set(0.36, -0.38, -0.68); g.rotation.set(-0.3, 0.3, -0.2); g.scale.setScalar(0.9);
     for (const m of g.children) m.renderOrder = 5;
     g.visible = false;
@@ -332,9 +372,11 @@ export class Game {
   }
   buildSpear() {
     const g = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.5, 6), new THREE.MeshLambertMaterial({ color: 0x8a6a3a }));
+    const M = this.toolMats();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.5, 8), M.wood);
     shaft.rotation.x = Math.PI / 2; g.add(shaft);
-    this.spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8a8d90, flatShading: true }));
+    for (const z of [-0.7, -0.66, -0.62]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 4, 10), M.wrap); w.position.z = z; g.add(w); } // lashing
+    this.spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 4).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: 0x8a8d90, flatShading: true, shininess: 60, specular: 0x777777 }));
     this.spearTip.position.z = -0.82; g.add(this.spearTip);
     g.position.set(0.28, -0.3, -0.55); g.rotation.set(0.05, 0.08, 0);
     for (const m of g.children) m.renderOrder = 5;
@@ -883,6 +925,7 @@ export class Game {
     else this.tool.show(null);
     if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
     if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
+    if (this.hand3 === 'rod' && !(this.inv.rod > 0)) { this.hand3 = 'spear'; this.hud.setSlotLabel(2, 'Spear'); } // the rod went in a chest
     const rodInHand = SLOTS[this.slot] === 'spear' && this.hand3 === 'rod' && playing && !this.placing;
     this.fishing.update(dt, dir, rodInHand);
     if (SLOTS[this.slot] === 'spear' && !rodInHand && playing && !this.dead) this.updateSpear(dt, dir);

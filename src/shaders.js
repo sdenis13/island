@@ -51,17 +51,21 @@ export function patchWind(material, { amp = 0.02, start = 1.5, freq = 1.2 } = {}
 export function patchDetail(material) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldD;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldD = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldD;\nvarying vec3 vWorldN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorldD = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldN = mat3(modelMatrix) * objectNormal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWorldD;
+        varying vec3 vWorldN;
         float dHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float dNoise(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(dHash(i), dHash(i + vec3(1,0,0)), f.x), mix(dHash(i + vec3(0,1,0)), dHash(i + vec3(1,1,0)), f.x), f.y),
                      mix(mix(dHash(i + vec3(0,0,1)), dHash(i + vec3(1,0,1)), f.x), mix(dHash(i + vec3(0,1,1)), dHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        bool onGridTest(vec3 an, vec3 w) {
+          return (an.y > 0.999 && abs(fract(w.y) - 0.5) < 0.015) || (an.x > 0.999 && abs(fract(w.x) - 0.5) < 0.015) || (an.z > 0.999 && abs(fract(w.z) - 0.5) < 0.015);
         }
         // a short stroke in a grid cell, at a random spot and angle: 0..1
         float stroke(vec2 p, float len, float wid, out float rnd) {
@@ -85,14 +89,19 @@ export function patchDetail(material) {
         float dugLift = 0.0; // dug faces get extra sky light, so the inside of a hole isn't black
         {
           vec3 w = vWorldD;
-          vec3 fn = normalize(cross(dFdx(w), dFdy(w)));
+          vec3 fn = normalize(cross(dFdx(w), dFdy(w)));   // the triangle's own normal (exact: finds dug faces)
           vec3 an = abs(fn);
-          float up = an.y;
+          // the smooth surface normal decides how steep the ground is: using the triangle's normal for that gave
+          // every 1 m triangle its own shade (a checkerboard on slopes)
+          vec3 sn = normalize(vWorldN);
+          if (length(vWorldN) < 0.01) sn = fn;
+          vec3 asn = abs(sn);
+          float up = onGridTest(an, w) ? an.y : asn.y;
           float dist = length(w - cameraPosition);
           float fine = 1.0 - smoothstep(7.0, 20.0, dist);
           float mid = 1.0 - smoothstep(18.0, 55.0, dist);
           // surface coordinates: top faces use x/z, walls use the wall's own plane
-          vec2 uv = up > 0.6 ? w.xz : (an.x > an.z ? w.zy : w.xy);
+          vec2 uv = up > 0.6 ? w.xz : (asn.x > asn.z ? w.zy : w.xy);
 
           // faces of dug or filled cubes lie exactly on the half-metre grid (natural ground never does)
           vec2 fuv = vec2(0.0); float onGrid = 0.0;
@@ -127,6 +136,10 @@ export function patchDetail(material) {
             vec3 tint = mix(vec3(0.8, 0.97, 0.84), vec3(1.2, 1.08, 0.68), smoothstep(0.42, 0.72, patchN));
             tint = mix(tint, vec3(0.7, 0.84, 0.74), smoothstep(0.5, 0.8, dNoise(w * 1.1 + 9.0)) * 0.7); // darker clumps
             tint *= mix(0.9, 1.06, dNoise(w * 2.6 + 3.0));
+            // big, slow drifts between yellower and bluer greens (tens of metres), so a hillside isn't one flat colour
+            float big = dNoise(w * 0.022 + 17.0) * 0.65 + dNoise(w * 0.06 + 5.0) * 0.35;
+            tint *= mix(vec3(0.9, 0.99, 1.05), vec3(1.1, 1.0, 0.82), smoothstep(0.3, 0.7, big));
+            tint *= mix(vec3(0.84, 0.88, 0.8), vec3(1.0), smoothstep(0.55, 0.85, up)); // steep grass: darker, drier
             float b1 = stroke(uv * 9.0, 0.36, 0.07, rnd);
             float s1 = rnd < 0.5 ? 0.72 : 1.22;
             float b2 = stroke(uv * 14.0 + 0.37, 0.34, 0.08, rnd);
@@ -178,9 +191,11 @@ export function patchDetail(material) {
             float crack = 1.0 - smoothstep(0.0, 0.03, abs(n - 0.5));
             float n2 = dNoise(w * 3.1 + 8.0);
             crack = max(crack, (1.0 - smoothstep(0.0, 0.025, abs(n2 - 0.5))) * 0.6);
-            float spk = h21(floor(uv * 16.0));
+            // speckles: small round flecks (square cells read as a pixel checkerboard up close)
+            float spk1 = dots(uv * 9.0, 0.3, 0.12, 0.26, rnd);
+            float spkS = rnd < 0.15 ? 1.16 : 0.87;
             vec3 ro = vec3(1.0 - crack * 0.32 * mid);
-            ro *= mix(1.0, spk > 0.85 ? 1.15 : (spk < 0.12 ? 0.86 : 1.0), fine);
+            ro *= mix(1.0, spkS, spk1 * fine);
             ro *= 1.0 + sin(w.y * 5.5 + dNoise(w * 0.4) * 3.0) * 0.06 * (1.0 - up) * mid;
             float moss = smoothstep(0.6, 0.85, up) * smoothstep(0.55, 0.75, dNoise(w * 0.6));
             ro *= mix(vec3(1.0), vec3(0.85, 1.12, 0.8), moss * 0.7);
@@ -210,7 +225,7 @@ export function patchDetail(material) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= 1.0 + dugLift * 1.1;`);
   };
-  material.customProgramCacheKey = () => 'detail8';
+  material.customProgramCacheKey = () => 'detail10';
   return material;
 }
 

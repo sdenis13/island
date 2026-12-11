@@ -276,6 +276,7 @@ export class Mobs {
         if (m.flee > 0) { m.flee -= dt; goal = m.pos.clone().add(m.pos.clone().sub(m.fleeFrom).setY(0).normalize().multiplyScalar(3)); }
         else { goal = this.wanderGoal(m, 5); speed *= 0.4; }
       } else if (MOB[m.type].bird) {
+        if (night > 0.6 && nd > 30 && !m.fly) { this.remove(m.id); continue; } // gone to roost (out of sight)
         if (this.birdStep(m, def, dt, nearest, nd)) continue;
         goal = m.goal; speed = m.run > 0 ? def.run || def.speed : def.speed;
       } else if (m.type === 'fish') {

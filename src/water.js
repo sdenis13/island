@@ -52,15 +52,25 @@ export function createWater(scene, heightTex, half) {
         base = mix(base, deep, smoothstep(5.0, 18.0, depth));
         vec3 light = uAmbient * 0.75 + uSunCol * uSunI * max(dot(n, uSunDir), 0.0) * 0.35;
         vec3 col = base * light;
-        col = mix(col, uSky, fres * 0.7);
+        // less sky mirrored in the shallows (it made the water by the beach look milky), more out at sea
+        col = mix(col, uSky, fres * mix(0.28, 0.7, smoothstep(0.4, 4.0, depth)));
+        // caustics: bright wavy light patterns on the shallows
+        vec2 cq = p * 0.85;
+        float ca = abs(noise(cq + vec2(t * 0.35, t * 0.2)) - noise(cq * 1.37 + vec2(-t * 0.27, t * 0.31)));
+        float caus = pow(1.0 - min(ca * 3.0, 1.0), 6.0);
+        float camb = (1.0 - smoothstep(0.6, 4.5, depth)) * step(0.05, depth) * (1.0 - smoothstep(60.0, 110.0, length(cameraPosition - vW)));
+        col += uSunCol * uSunI * caus * 0.2 * camb;
         vec3 R = reflect(-V, n);
         col += uSunCol * uSunI * pow(max(dot(R, uSunDir), 0.0), 180.0) * 1.6;
         // shore foam: a band that pulses with the waves
         float wave = sin(t * 1.3 - depth * 3.0 + noise(p * 0.2) * 4.0) * 0.5 + 0.5;
         float foamN = noise(p * 1.7 + t * 0.5);
-        float foam = smoothstep(0.9, 0.0, depth + wave * 0.35 - foamN * 0.45) * step(-0.25, depth);
-        col = mix(col, vec3(0.95) * (uAmbient * 0.6 + uSunCol * uSunI * 0.3), clamp(foam, 0.0, 1.0) * 0.85);
-        float alpha = mix(0.55, 0.94, smoothstep(0.2, 5.0, depth));
+        // a narrow, lacy band right at the water's edge (a wide one turned whole shallow flats milky white)
+        float foam = smoothstep(0.38, 0.0, depth + wave * 0.22 - foamN * 0.3) * step(-0.25, depth);
+        float lace = smoothstep(0.3, 0.62, noise(p * 3.1 - t * 0.6) * 0.6 + foamN * 0.4);
+        foam *= mix(0.55, 1.0, lace);
+        col = mix(col, vec3(0.95) * (uAmbient * 0.6 + uSunCol * uSunI * 0.3), clamp(foam, 0.0, 1.0) * 0.8);
+        float alpha = mix(0.5, 0.94, smoothstep(0.2, 5.0, depth));
         alpha = max(alpha, foam * 0.9);
         if (below) { col = deep * uAmbient * 1.4 + vec3(0.02, 0.06, 0.08); alpha = 0.85; }
         gl_FragColor = vec4(col, alpha);

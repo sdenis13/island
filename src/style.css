@@ -195,3 +195,6 @@ summary { cursor: pointer; }
 #reel .bar { flex: 1; height: 10px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; }
 #reel .bar i { display: block; height: 100%; background: #7ed46a; }
 #reel .bar.tension i { background: linear-gradient(90deg, #f0d060, #e8502a); }
+#craft .r-group { grid-column: 1 / -1; margin: 10px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: #9fd0c8; border-bottom: 1px solid rgba(159,208,200,0.25); padding-bottom: 4px; }
+#craft .r-group:first-child { margin-top: 0; }
+.recipe.can { border-color: rgba(126, 212, 106, 0.45); }

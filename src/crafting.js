@@ -24,7 +24,7 @@ export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) 
 
 export const RECIPES = [
   { id: 'rope', name: 'Rope', needs: { fiber: 3 }, gives: { rope: 1 }, desc: 'Fibre comes from bushes and jungle vines.' },
-  { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Press L to light it. Friends see it too.' },
+  { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Light it at a burning campfire (L); it burns about 10 minutes while it\'s on. Friends see it too.' },
   { id: 'bench', name: 'Workbench', needs: { palm: 6, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
   { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights conch maidens (hit them while they sing), catches fish and crabs.' },
   { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'E to light it (fibre for tinder, then the bow drill), E with wood to keep it going. Lit, it cooks, gives light and keeps the sea-folk away.' },
@@ -51,6 +51,17 @@ export const RECIPES = [
   { id: 'spearObs', name: 'Obsidian spear', needs: { spear: 1, obsidian: 2, hard: 1 }, gives: { spearObs: 1 }, bench: true, max: 1, desc: 'Nearly twice the damage. Obsidian is on Volcano Island.' },
 ];
 
+// The crafting menu's sections.
+const GROUPS = [
+  ['Tools and basics', ['rope', 'torch', 'spear', 'rod', 'bandage', 'salve']],
+  ['Camp', ['campfire', 'bench', 'bed', 'chest', 'garden']],
+  ['Cooking (at a fire)', ['fishCooked', 'birdCooked', 'crabCooked', 'tea']],
+  ['Traps', ['fishtrap', 'birdtrap', 'spikes', 'firetrap']],
+  ['At the workbench', ['raft', 'sailraft', 'ironAxe', 'ironShovel', 'spearObs']],
+  ["Mara's draught", ['draught']],
+];
+const GROUP_OF = {};
+GROUPS.forEach(([, ids], i) => ids.forEach((id) => { GROUP_OF[id] = i; }));
 export function canCraft(r, inv, nearBench, nearFire) {
   if (r.bench && !nearBench) return 'Needs a workbench nearby';
   if (r.fire && !nearFire) return 'Needs a lit campfire nearby';
@@ -79,9 +90,14 @@ export class CraftMenu {
   render() {
     const g = this.game, inv = g.inv, bench = g.nearBench(), fire = g.nearFire();
     const chip = (k, n) => `<span class="need ${(inv[k] || 0) >= n ? 'ok' : 'no'}">${n} ${ITEMS[k].toLowerCase()}</span>`;
-    this.list.innerHTML = RECIPES.filter((r) => !(r.story && g.ending)).map((r) => {
-      const why = canCraft(r, inv, bench, fire);
-      return `<div class="recipe"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>
+    // grouped, and within a group what you can make right now comes first
+    const order = RECIPES.filter((r) => !(r.story && g.ending)).map((r, i) => ({ r, i, why: canCraft(r, inv, bench, fire), grp: GROUP_OF[r.id] ?? GROUPS.length - 1 }));
+    order.sort((a, b) => a.grp - b.grp || (!a.why - !b.why) * -1 || a.i - b.i);
+    let last = -1;
+    this.list.innerHTML = order.map(({ r, why, grp }) => {
+      const head = grp !== last ? `<h3 class="r-group">${GROUPS[grp][0]}</h3>` : '';
+      last = grp;
+      return `${head}<div class="recipe${why ? '' : ' can'}"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>
         <div class="r-needs">${Object.entries(r.needs).map(([k, n]) => chip(k, n)).join('')}</div>
         <div class="r-desc">${r.desc}</div>
         <button data-recipe="${r.id}" ${why ? 'disabled' : ''} title="${why}">${r.place ? 'Craft &amp; place' : 'Craft'}</button>${why ? `<span class="why">${why}</span>` : ''}</div>`;

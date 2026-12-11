@@ -44,6 +44,7 @@ export class Camp {
   aimed() {
     const g = this.game, hit = g.build.raycast(g.camera.position, g.player.lookDir(), REACH);
     if (hit && (hit.piece.t === 'campfire' || hit.piece.t === 'chest' || TRAPS[hit.piece.t])) return hit.piece;
+    if (hit) return null; // looking at some other piece (a garden bed, a door): that's what E is for
     // a campfire is low: standing right next to one counts too
     let best = null, bd = 1.8;
     for (const [id, f] of g.fires) { const d = f.pos.distanceTo(g.player.pos); if (d < bd) { bd = d; best = g.build.pieces.get(id); } }
@@ -331,7 +332,9 @@ export class Camp {
   update(dt) {
     this.updateFireGame(dt);
     this.updateTorch(dt);
-    this.updateCatches();
+    if (this.chestId && !this.game.build.pieces.has(this.chestId)) this.closeChest(); // someone took it down
+    this.catchT = (this.catchT || 0) - dt;
+    if (this.catchT <= 0) { this.catchT = 0.5; this.updateCatches(); } // (walks every piece: not every frame)
     // flames: only on lit fires, smaller as the fuel runs low
     const g = this.game, now = this.now;
     for (const [id, f] of g.fires) {

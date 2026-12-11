@@ -141,11 +141,13 @@ export function createWorldGen(seedStr) {
     } else if (ny < 0.5 || (type === 'rocky' && ny < 0.8) || y > 30) {
       r = 0.5 + v * 0.06; g = 0.48 + v * 0.05; b = 0.45 + v * 0.04; // rock
     } else if (type === 'jungle') {
-      r = 0.2 + v * 0.06; g = 0.42 + v * 0.08; b = 0.13;
+      r = 0.22 + v * 0.06; g = 0.41 + v * 0.07; b = 0.16;
     } else if (type === 'rocky') {
       r = 0.42 + v * 0.06; g = 0.5 + v * 0.06; b = 0.27;
+    } else if (type === 'volcano') {
+      r = 0.4 + v * 0.06; g = 0.46 + v * 0.06; b = 0.24;   // olive scrub at the volcano's foot
     } else {
-      r = 0.34 + v * 0.08; g = 0.56 + v * 0.08; b = 0.2;
+      r = 0.37 + v * 0.07; g = 0.55 + v * 0.07; b = 0.23;
     }
     out[0] = lin(r); out[1] = lin(g); out[2] = lin(b);
     return out;

@@ -159,7 +159,7 @@ const tr = await A.evaluate(() => {
   const g = window.__game, ft = g.build.pieces.get(FT), bt = g.build.pieces.get(BT), now = g.net.now();
   const fresh = g.camp.catchCount(ft);
   ft.rec.c = now - 9 * 60000; bt.rec.c = now - 25 * 60000;
-  window.__step(2);
+  g.camp.catchT = 0; window.__step(2); // (the catch meshes refresh twice a second)
   const n = { fish: g.camp.catchCount(ft), bird: g.camp.catchCount(bt), meshes: g.camp.catchMeshes.size };
   g.net.sendBuild({ op: 'collect', id: FT }); g.net.sendBuild({ op: 'collect', id: BT });
   return { fresh, ...n };
