@@ -102,8 +102,8 @@ export function createWorldGen(seedStr) {
   }
 
   // The island whose coast is nearest (for names, tints and spawn), or null far out at sea.
-  function islandAt(x, z) {
-    let best = null, bs = -0.12;
+  function islandAt(x, z, minS = -0.12) {
+    let best = null, bs = minS;
     for (const isl of islands) { const s = islandS(isl, x, z); if (s > bs) { bs = s; best = isl; } }
     return best;
   }

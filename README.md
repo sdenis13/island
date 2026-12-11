@@ -63,6 +63,14 @@ and structural support with collapses from milestone 5.
   (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
   Removing a support, or digging the ground away under a building, makes whatever loses support fall down.
+- **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
+  Damaged pieces get darker; **Shift+click** repairs one. **0** places a door (cut it wider for a gate; E opens and closes it).
+  Spike traps and fire traps (Tab) hurt crawlers that walk over them and wear out.
+- **Raids:** on some nights, crawlers led by a big brute come for a base of 12 or more pieces. They go for its weakest wall
+  or door, smash through it (and anything in their way), then come for you. A horn warns you.
+- **Nature:** flowers, ferns, banana plants (food), glowing mushrooms, orchids high on jungle trees and, if you're lucky,
+  a huge rare Rafflesia in the jungle. Reefs have coral and seagrass; watch for manta and eagle rays, turtles, dolphins,
+  hornbills, fireflies, and the odd whale.
 - **Saving:** your position and inventory are saved in each world under your name, so you come back where you left off.
 - A full day lasts 20 minutes (about 14 min of daylight, 6 min of night) and is the same for everyone in a world.
 
@@ -122,12 +130,13 @@ node tests/build.mjs     # snapping floors/walls/planks, standing on floors, wal
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # crawlers, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
+node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 
 Debug URL options: `?debug` (no pointer lock needed, ` to fly, N to skip time), `&creative` (unlimited resources), `&autostart=offline` or `&autostart=CODE`,
-`&time=0.0–1.0` (fixed time of day: 0 sunrise, 0.35 noon, 0.7 sunset), `&pos=x,z,yaw` (spawn point).
+`&time=0.0–1.0` (fixed time of day: 0 sunrise, 0.35 noon, 0.7 sunset), `&pos=x,z,yaw` (spawn point), `&raid` (a raid comes the first night for any base).
 
 ## Project layout
 
@@ -136,6 +145,7 @@ index.html            menus and HUD markup
 src/main.js           menus, creating/joining worlds, pause and settings screens
 src/game.js           the running game: frame loop, digging/filling, network wiring
 src/gen.js            archipelago generation: island shapes, heights, voxel density, terrain colours
+src/ambient.js        local wildlife: birds, rays, turtles, dolphins, fish, butterflies, fireflies
 src/mesher.js         surface-nets chunk mesher (smooth natural ground, crisp edited cubes)
 src/mesher.worker.js  runs the mesher in Web Workers
 src/terrain.js        chunk streaming, edits, ground/raycast queries, distant-island silhouettes

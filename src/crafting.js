@@ -5,9 +5,10 @@ export const ITEMS = {
   torch: 'Torch', raft: 'Raft', sailraft: 'Sail raft', ironAxe: 'Iron axe', ironShovel: 'Iron shovel',
   spear: 'Spear', spearObs: 'Obsidian spear', bandage: 'Bandage',
   coconut: 'Coconut', fishRaw: 'Raw fish', fishCooked: 'Cooked fish', crabRaw: 'Raw crab', crabCooked: 'Cooked crab',
+  banana: 'Banana', rafflesia: 'Rafflesia', orchid: 'Orchid',
 };
 // Food: how much hunger each fills (F eats the best you have).
-export const FOOD = { fishCooked: 35, crabCooked: 30, coconut: 15, fishRaw: 8, crabRaw: 6 };
+export const FOOD = { fishCooked: 35, crabCooked: 30, coconut: 15, banana: 12, fishRaw: 8, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
 export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone', 'soil'];
 export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -19,6 +20,8 @@ export const RECIPES = [
   { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights crawlers, catches fish and crabs.' },
   { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'Light, cooking, and crawlers keep away from it.' },
   { id: 'bed', name: 'Bed', needs: { palm: 4, fiber: 6 }, place: 'bed', desc: 'Press E on it to wake up there after you die.' },
+  { id: 'spikes', name: 'Spike trap', needs: { palm: 3, stone: 1 }, place: 'spikes', desc: 'Hurts crawlers that step on it. Wears out.' },
+  { id: 'firetrap', name: 'Fire trap', needs: { stone: 4, resin: 2 }, place: 'firetrap', desc: 'Burns crawlers badly. Lasts longer than spikes.' },
   { id: 'bandage', name: 'Bandage', needs: { fiber: 2, resin: 1 }, gives: { bandage: 1 }, desc: 'H heals 35 health. Resin is in the Mangrove Swamp.' },
   { id: 'fishCooked', name: 'Cook fish', needs: { fishRaw: 1 }, gives: { fishCooked: 1 }, fire: true, desc: 'Cooked fish fills 35 hunger (raw: 8).' },
   { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },

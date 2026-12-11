@@ -1,6 +1,6 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss } from './pieces.js';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp } from './pieces.js';
 import { patchDetail } from './shaders.js';
 import { hashString } from './noise.js';
 
@@ -9,6 +9,7 @@ const REACH = 6;                // how far you can build
 const SNAP_POINT = 0.35, SNAP_LINE = 0.28;
 const STEPS = [15, 5, 45, 90];  // rotation steps in degrees (T cycles)
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
+const _qOpen = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
 
 // ---------------------------------------------------------------------------------------------
 export class BuildWorld {
@@ -31,7 +32,11 @@ export class BuildWorld {
     const pc = {
       id: rec.id, t: rec.t, m: MATERIALS[rec.m] ? rec.m : 'wood', l: rec.l, a: rec.a || [],
       p: new THREE.Vector3().fromArray(rec.p), q: new THREE.Quaternion().fromArray(rec.q).normalize(),
+      rec, o: !!rec.o,
     };
+    pc.maxH = maxHp(pc.t, pc.m);
+    pc.h = typeof rec.h === 'number' ? Math.min(rec.h, pc.maxH) : pc.maxH;
+    if (pc.o) pc.q.multiply(_qOpen); // an open door is swung 90 degrees on its hinge
     pc.box = PIECES[pc.t].box(pc.l);
     pc.world = new THREE.Matrix4().compose(pc.p, pc.q, _one);
     pc.inv = pc.world.clone().invert();
@@ -214,10 +219,39 @@ export class BuildWorld {
     const slot = b.ids.length;
     b.ids.push(pc.id); pc.slot = slot;
     b.mesh.setMatrixAt(slot, pieceMatrix(pc.t, pc.l, pc.p, pc.q, _m));
-    const base = MATERIALS[pc.m].color, k = 0.9 + (hashString(pc.id) % 100) / 500;
-    b.mesh.setColorAt(slot, new THREE.Color().setRGB(base[0] * k, base[1] * k, base[2] * k, THREE.SRGBColorSpace));
+    this.tint(pc, b, slot);
     b.mesh.count = b.ids.length;
     b.mesh.instanceMatrix.needsUpdate = true; b.mesh.instanceColor.needsUpdate = true;
+  }
+  // Colour: the material, a little variation, darker when damaged.
+  tint(pc, b = this.batches.get(`${pc.t}|${pc.m}`), slot = pc.slot) {
+    const base = MATERIALS[pc.m].color, k = (0.9 + (hashString(pc.id) % 100) / 500) * (0.45 + 0.55 * Math.max(0, pc.h / pc.maxH));
+    b.mesh.setColorAt(slot, new THREE.Color().setRGB(base[0] * k, base[1] * k, base[2] * k, THREE.SRGBColorSpace));
+    b.mesh.instanceColor.needsUpdate = true;
+  }
+  setHp(id, h) {
+    const pc = this.pieces.get(id);
+    if (!pc) return null;
+    pc.h = Math.max(0, Math.min(pc.maxH, h)); pc.rec.h = pc.h;
+    this.tint(pc);
+    return pc;
+  }
+  // Open or close a door: rebuilt in place (same id, same health).
+  setOpen(id, open) {
+    const pc = this.pieces.get(id);
+    if (!pc || pc.o === !!open) return pc;
+    const rec = { ...pc.rec, o: open ? 1 : 0, h: pc.h };
+    this.remove(id);
+    return this.add(rec);
+  }
+  // The piece whose solid shape contains a point (doors that stand open don't count as blocking).
+  pieceAt(x, y, z) {
+    for (const id of this.near(x, z, x, z)) {
+      const pc = this.pieces.get(id);
+      if (x < pc.min.x || x > pc.max.x || y < pc.min.y || y > pc.max.y || z < pc.min.z || z > pc.max.z) continue;
+      if (insideLocal(pc.t, pc.l, _v2.set(x, y, z).applyMatrix4(pc.inv))) return pc;
+    }
+    return null;
   }
   batchRemove(pc) {
     const b = this.batches.get(`${pc.t}|${pc.m}`);

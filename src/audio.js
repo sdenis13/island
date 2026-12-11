@@ -71,11 +71,17 @@ export class Audio3D {
     const windF = mk('bandpass', 380, 0.6), windG = c.createGain(); windG.gain.value = 0;
     src2.connect(windF); windF.connect(windG); windG.connect(this.master);
     src.start(); src2.start();
-    this.amb = { surfG, windG, surfF };
+    const src3 = c.createBufferSource(); src3.buffer = this.noiseBuf; src3.loop = true;
+    const crF = mk('bandpass', 4600, 8), crMod = c.createGain(), crG = c.createGain(); crMod.gain.value = 0; crG.gain.value = 0;
+    const crL = c.createOscillator(); crL.frequency.value = 28; const crLG = c.createGain(); crLG.gain.value = 1; crL.connect(crLG); crLG.connect(crMod.gain); crL.start();
+    src3.connect(crF); crF.connect(crMod); crMod.connect(crG); crG.connect(this.master); src3.start();
+    this.amb = { surfG, windG, surfF, crG };
   }
-  setAmbient(shore, height, underwater) {
+  setAmbient(shore, height, underwater, night = 0, land = false) {
     if (!this.amb) return;
     const t = this.ctx.currentTime;
+    this.amb.crG.gain.setTargetAtTime(!underwater && land ? night * 0.35 : 0, t, 1.5); // crickets at night
+    if (!underwater && land && night < 0.4 && Math.random() < 0.012) this.play('chirp', null);   // birdsong by day
     this.amb.surfG.gain.setTargetAtTime(underwater ? 0.05 : 0.05 + shore * 0.35, t, 0.5);
     this.amb.surfF.frequency.setTargetAtTime(underwater ? 250 : 700, t, 0.3);
     this.amb.windG.gain.setTargetAtTime(underwater ? 0 : 0.03 + Math.min(1, Math.max(0, height) / 30) * 0.1, t, 1);
@@ -151,6 +157,9 @@ export class Audio3D {
       case 'swish': { const o = this.out(null, 1, 0.25); this.noise(o, t, 0.2, { type: 'bandpass', f0: 2500, f1: 600, q: 1.2, peak: 0.6, a: 0.04 }); break; }
       case 'hit': { const o = this.out(pos, 4, 0.8); this.noise(o, t, 0.1, { f0: 1800, f1: 300, peak: 0.9, a: 0.002 }); this.tone(o, t, 0.12, { type: 'square', f0: 220, f1: 110, peak: 0.15 }); break; }
       case 'crawlerdie': { const o = this.out(pos, 6, 0.8); this.tone(o, t, 0.6, { type: 'sawtooth', f0: 420, f1: 60, peak: 0.3, a: 0.01 }); this.noise(o, t, 0.5, { type: 'bandpass', f0: 1200, f1: 200, q: 3, peak: 0.4 }); break; }
+      case 'horn': { const o = this.out(null, 1, 0.5); this.tone(o, t, 1.6, { type: 'sawtooth', f0: 110, f1: 98, peak: 0.25, a: 0.3 }); this.tone(o, t, 1.6, { type: 'sine', f0: 220, f1: 196, peak: 0.2, a: 0.3 }); break; }
+      case 'door': { const o = this.out(pos, 4, 0.6); this.noise(o, t, 0.35, { type: 'bandpass', f0: 600, f1: 300, q: 4, peak: 0.5, a: 0.05 }); this.tone(o, t + 0.3, 0.1, { type: 'triangle', f0: 300, f1: 150, peak: 0.4 }); break; }
+      case 'chirp': { const o = this.out(pos, 10, 0.12); const f = 2500 + Math.random() * 1500; for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) this.tone(o, t + i * 0.11, 0.08, { f0: f, f1: f * (1.2 + Math.random() * 0.4), peak: 0.5, a: 0.005 }); break; }
       case 'land': { const o = this.out(null, 1, 0.3); this.noise(o, t, 0.2, { f0: 400, f1: 60, peak: 0.9 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }

@@ -9,14 +9,17 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed']; // must match src/pieces.js
-const PIECE_MATS = ['wood', 'drift', 'dark'];
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap']; // must match src/pieces.js
+const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
+const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
+const TYPE_HP = { spikes: 150, firetrap: 250 };
+const pieceMax = (pc) => TYPE_HP[pc.t] ?? MAT_HP[pc.m] ?? 100;
 const MAX_PIECES = 30000;
 const PIECE_BATCH = 400;
 const REGROW_MS = 45 * 60 * 1000;   // must match src/vegetation.js
 const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian',
   'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel', 'spear', 'spearObs', 'bandage',
-  'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked']; // must match src/crafting.js
+  'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid']; // must match src/crafting.js
 const MAX_VEHICLES = 40;
 
 export default {
@@ -197,13 +200,43 @@ export class World extends DurableObject {
 
   // Add or remove a building piece: validate, store, broadcast to everyone in order.
   build(ws, me, msg) {
-    if (!this.rateOk(ws)) return;
     this.load();
+    // Damage from creatures: only the host runs them, so only the host may report it. At 0 the piece is destroyed.
+    if (msg.op === 'dmg' || msg.op === 'repair') {
+      const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
+      if (!pc || typeof msg.h !== 'number' || !Number.isFinite(msg.h)) return;
+      if (msg.op === 'dmg' && me.id !== this.hostId()) return;
+      const max = pieceMax(pc), cur = pc.h ?? max;
+      const h = Math.max(0, Math.min(max, Math.round(msg.h)));
+      if (msg.op === 'dmg' ? h >= cur : h <= cur) return; // damage only lowers, repairs only raise
+      if (h <= 0) {
+        this.pieces.delete(pc.id);
+        this.sql.exec('DELETE FROM pieces WHERE id = ?', pc.id);
+        const out = JSON.stringify({ t: 'build', op: 'del', id: pc.id, c: 1, from: me.id });
+        for (const p of this.peers()) p.send(out);
+        return;
+      }
+      pc.h = h;
+      this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+      const out = JSON.stringify({ t: 'build', op: 'hp', id: pc.id, h, from: me.id });
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
+    if (!this.rateOk(ws)) return;
+    if (msg.op === 'toggle') { // open / close a door
+      const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
+      if (!pc || pc.t !== 'door') return;
+      pc.o = pc.o ? 0 : 1;
+      this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+      const out = JSON.stringify({ t: 'build', op: 'toggle', id: pc.id, o: pc.o, from: me.id });
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
       this.pieces.delete(msg.id);
       this.sql.exec('DELETE FROM pieces WHERE id = ?', msg.id);
-      const out = JSON.stringify({ t: 'build', op: 'del', id: msg.id, from: me.id });
+      const out = JSON.stringify({ t: 'build', op: 'del', id: msg.id, c: msg.c ? 1 : 0, from: me.id });
       for (const p of this.peers()) p.send(out);
       return;
     }

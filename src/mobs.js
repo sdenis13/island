@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { SEA } from './gen.js';
 import { mulberry32 } from './noise.js';
+import { PIECES } from './pieces.js';
 
 export const MOB = {
-  crawler: { hp: 40, speed: 3.1, radius: 0.55, height: 0.9, dmg: 12 },
+  crawler: { hp: 40, speed: 3.1, radius: 0.55, height: 0.9, dmg: 12, breaks: 8 },
+  brute: { hp: 150, speed: 2.4, radius: 0.9, height: 1.5, dmg: 25, breaks: 30 },   // leads raids, smashes walls
   crab: { hp: 5, speed: 2.6, radius: 0.3, height: 0.3 },
   fish: { hp: 5, speed: 1.8, radius: 0.3, height: 0.25 },
 };
@@ -29,6 +31,14 @@ function crawlerMesh() {
     g.add(leg); g.userData.legs.push(leg);
   }
   g.userData.body = body; g.userData.skin = skin;
+  return g;
+}
+function bruteMesh() {
+  const g = crawlerMesh();
+  g.scale.setScalar(1.7);
+  g.userData.skin.color.copy(lin(0.32, 0.12, 0.12));
+  const spikeMat = new THREE.MeshLambertMaterial({ color: lin(0.75, 0.7, 0.6), flatShading: true });
+  for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 4), spikeMat); s.position.set(0, 0.85, -0.4 + i * 0.2); s.rotation.x = -0.3; g.add(s); }
   return g;
 }
 function crabMesh() {
@@ -60,7 +70,7 @@ export class Mobs {
   }
   make(id, type, x, y, z) {
     const m = { id, type, pos: new THREE.Vector3(x, y, z), yaw: this.rand() * 6.28, hp: MOB[type].hp, anim: 0, buf: [], phase: this.rand() * 6, cool: 0, wind: 0, flash: 0, target: null, wander: null, flee: 0 };
-    m.mesh = type === 'crawler' ? crawlerMesh() : type === 'crab' ? crabMesh() : fishMesh(this.rand);
+    m.mesh = type === 'crawler' ? crawlerMesh() : type === 'brute' ? bruteMesh() : type === 'crab' ? crabMesh() : fishMesh(this.rand);
     this.scene.add(m.mesh);
     this.list.set(id, m);
     return m;
@@ -106,10 +116,32 @@ export class Mobs {
       // despawn when no player is near, fish that ended up ashore, crawlers that made it back to sea at dawn
       let nearest = null, nd = Infinity;
       for (const p of players) { if (!p.alive) continue; const d = m.pos.distanceTo(p.pos); if (d < nd) { nd = d; nearest = p; } }
-      if (nd > 95 || (m.type === 'crawler' && night < 0.25 && m.pos.y < SEA - 1.2)) { this.remove(m.id); continue; }
+      if (nd > 95 || ((m.type === 'crawler' || m.type === 'brute') && night < 0.25 && m.pos.y < SEA - 1.2)) { this.remove(m.id); continue; }
       m.cool -= dt; m.flash = Math.max(0, m.flash - dt * 3);
       let goal = null, speed = def.speed;
-      if (m.type === 'crawler') {
+      if (m.type === 'crawler' || m.type === 'brute') this.traps(m, dt, events);
+      if (!this.list.has(m.id)) continue;
+      if (m.raid && night >= 0.25) {
+        // Raiders go for the chosen weak point of the base, then for the player; whatever blocks them gets smashed.
+        const pc = this.build.pieces.get(m.raid.piece);
+        const target = players.find((p) => p.id === m.raid.player && p.alive) || nearest;
+        goal = pc ? pc.center : target ? target.pos : null;
+        if (pc && this.distToPiece(m, pc) < def.radius + 0.6) { speed = 0; this.smash(m, pc, dt); }
+        if (target && m.pos.distanceTo(target.pos) < 1.6 && m.cool <= 0 && m.wind <= 0) m.wind = 0.45;
+        if (m.wind > 0) {
+          m.wind -= dt; speed = 0;
+          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (target && m.pos.distanceTo(target.pos) < 2.2) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z] }); }
+        }
+        const moved = this.step(m, goal, speed, dt);
+        if (!moved && speed > 0) { // blocked: break through
+          const f = this.build.pieceAt(m.pos.x - Math.sin(m.yaw) * (def.radius + 0.4), m.pos.y + def.height * 0.6, m.pos.z - Math.cos(m.yaw) * (def.radius + 0.4));
+          if (f) this.smash(m, f, dt);
+          else m.yaw += (this.rand() < 0.5 ? 1 : -1) * 0.9; // blocked by the ground: try another way
+        }
+        if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) this.remove(m.id);
+        continue;
+      }
+      if (m.type === 'crawler' || m.type === 'brute') {
         if (night < 0.25) { goal = this.seaward(m); speed *= 1.2; } // dawn: back into the sea
         else if (nearest && nd < 45 && !nearest.ride) {
           goal = nearest.pos;
@@ -151,8 +183,29 @@ export class Mobs {
     const d = new THREE.Vector3(m.pos.x - isl.x, 0, m.pos.z - isl.z).normalize();
     return m.pos.clone().addScaledVector(d, 10);
   }
+  // Raider damage to a building piece (the game sends it to the server).
+  smash(m, pc, dt) {
+    m.smashing = true;
+    this.onPieceDamage?.(pc, MOB[m.type].breaks * dt, m);
+  }
+  distToPiece(m, pc) {
+    const x = Math.max(pc.min.x, Math.min(m.pos.x, pc.max.x)), z = Math.max(pc.min.z, Math.min(m.pos.z, pc.max.z));
+    return Math.hypot(x - m.pos.x, z - m.pos.z);
+  }
+  // Spike and fire traps hurt creatures standing on them, and wear out.
+  traps(m, dt, events) {
+    if (!this.build.pieces.size) return;
+    for (const id of this.build.near(m.pos.x - 1, m.pos.z - 1, m.pos.x + 1, m.pos.z + 1)) {
+      const pc = this.build.pieces.get(id), dps = PIECES[pc.t].trap;
+      if (!dps || Math.abs(m.pos.y - pc.p.y) > 1 || m.pos.x < pc.min.x - 0.3 || m.pos.x > pc.max.x + 0.3 || m.pos.z < pc.min.z - 0.3 || m.pos.z > pc.max.z + 0.3) continue;
+      m.flash = 1;
+      this.onPieceDamage?.(pc, 4 * dt, null);
+      const type = m.type;
+      if (this.damage(m.id, dps * dt)) { events.push({ kill: m.id, type }); return; }
+    }
+  }
   step(m, goal, speed, dt) {
-    if (!goal) return;
+    if (!goal) return false;
     const dx = goal.x - m.pos.x, dz = goal.z - m.pos.z, d = Math.hypot(dx, dz);
     if (d > 0.05 && speed > 0) {
       const want = Math.atan2(-dx, -dz);
@@ -174,9 +227,13 @@ export class Mobs {
         m.pos.x = nx; m.pos.z = nz; m.pos.y = gy;
         return true;
       };
-      if (!tryMove(m.yaw) && !tryMove(m.yaw + 0.9) && !tryMove(m.yaw - 0.9)) m.wander = null;
-      m.moving = true;
-    } else m.moving = false;
+      const ok = tryMove(m.yaw) || (!m.raid && (tryMove(m.yaw + 0.9) || tryMove(m.yaw - 0.9)));
+      if (!ok) m.wander = null;
+      m.moving = ok;
+      return ok;
+    }
+    m.moving = false;
+    return true;
   }
   spawnAround(players, night, hostId) {
     const count = (type, p, r) => { let n = 0; for (const m of this.list.values()) if (m.type === type && m.pos.distanceTo(p.pos) < r) n++; return n; };
@@ -201,12 +258,32 @@ export class Mobs {
       }
     }
   }
+  // A raid: crawlers and a brute gather out at sea (or the edge of the jungle) beyond the base's weakest point.
+  startRaid(player, piece, count, hostId) {
+    const dir = new THREE.Vector3(piece.center.x - player.pos.x, 0, piece.center.z - player.pos.z);
+    if (dir.lengthSq() < 0.01) dir.set(Math.cos(this.rand() * 6.28), 0, Math.sin(this.rand() * 6.28));
+    dir.normalize();
+    let spot = null;
+    for (let k = 0; k < 20 && !spot; k++) {
+      const a = Math.atan2(dir.z, dir.x) + (this.rand() - 0.5) * 0.8, r = 32 + this.rand() * 12;
+      const x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r, h = this.gen.height(x, z);
+      if (h > -14) spot = { x, z };
+    }
+    if (!spot) return 0;
+    const raid = { piece: piece.id, player: player.id };
+    for (let i = 0; i < count; i++) {
+      const x = spot.x + (this.rand() - 0.5) * 6, z = spot.z + (this.rand() - 0.5) * 6;
+      const m = this.make(`${hostId}-${++this.seq}`, i === 0 ? 'brute' : 'crawler', x, this.gen.height(x, z), z);
+      m.raid = { ...raid };
+    }
+    return count;
+  }
   // Apply damage (host). Returns true if it died.
   damage(id, dmg) {
     const m = this.list.get(id);
     if (!m) return false;
     m.hp -= dmg; m.flash = 1;
-    if (m.type !== 'crawler') { m.flee = 2; }
+    if (m.type !== 'crawler' && m.type !== 'brute') { m.flee = 2; }
     if (m.hp <= 0) { this.remove(id); return true; }
     return false;
   }
@@ -255,7 +332,7 @@ export class Mobs {
       m.phase += dt * (m.moving ? 14 : 2);
       if (g.userData.legs) g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(m.phase + i * 1.7) * (m.moving ? 0.6 : 0.1); });
       if (g.userData.tail) { g.userData.tail.rotation.y = Math.sin(m.phase * 0.8) * 0.5; g.position.y += Math.sin(time * 2 + m.phase) * 0.03; }
-      if (m.type === 'crawler') {
+      if (m.type === 'crawler' || m.type === 'brute') {
         const lunge = m.wind > 0 ? 0.25 : 0;
         g.userData.body.position.y = 0.55 + Math.sin(m.phase * 0.5) * 0.04;
         g.rotation.x = -lunge;

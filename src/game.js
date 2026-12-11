@@ -16,10 +16,12 @@ import { BuildWorld, BuildTool } from './building.js';
 import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
 import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu } from './crafting.js';
 import { Mobs, MOB } from './mobs.js';
+import { Ambient } from './ambient.js';
 import { Vehicles } from './vehicles.js';
 import { createLandmarks } from './landmarks.js';
 
-export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle'];
+export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
+const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
 // Resources you lose half of when you die (tools and crafted gear are kept).
 const LOSE_ON_DEATH = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked'];
 const HUNGER_MINUTES = 45; // full to empty
@@ -30,7 +32,15 @@ const GATHER = {
   bush: { hits: 1, give: { fiber: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
   obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2 }, name: 'mangrove' },
   crate: { hits: 2, give: { cloth: 2, iron: 1 }, name: 'salvage crate', verb: 'break open' },
+  banana: { hits: 2, give: { banana: 3, fiber: 1 }, name: 'banana plant' },
+  rafflesia: { hits: 1, give: { rafflesia: 1 }, name: 'Rafflesia', verb: 'pick the' },
+  orchid: { hits: 1, give: { orchid: 1 }, name: 'orchid', verb: 'pick the' },
 };
+const RARE = {
+  rafflesia: 'A Rafflesia! The biggest flower in the world, and it smells of rotting meat.',
+  orchid: 'An orchid, growing high on a jungle tree.',
+};
+const VERTICAL = { wall: true, door: true, triangle: true, pole: true };
 const TREES = { palm: true, jungle: true, mangrove: true };
 
 const REACH = 5.5;
@@ -92,6 +102,10 @@ export class Game {
     this.landmarks = createLandmarks(scene, this.gen);
     this.mobs = new Mobs(scene, this.gen, this.terrain, this.build);
     this.fires = new Map(); // campfire piece id -> { pos, flame }
+    this.ambient = new Ambient(scene, this.gen, this.terrain, q);
+    this.spotted = new Set(); this.spotT = 0;
+    this.pieceDmg = new Map(); this.pieceDmgT = 0; this.raidNight = false;
+    this.mobs.onPieceDamage = (pc, dmg) => this.damagePiece(pc, dmg);
     this.craftMenu = new CraftMenu(this);
     this.placing = null;
     // torch lights: [0] is ours, the rest follow friends carrying lit torches
@@ -148,6 +162,16 @@ export class Game {
     });
     net.on('build', (op, initial, from) => {
       let pc = null;
+      if (op.op === 'hp') { this.build.setHp(op.id, op.h); return; }
+      if (op.op === 'toggle') { // server sends the new state; offline we flip it here
+        const cur = this.build.pieces.get(op.id);
+        if (cur) { this.build.setOpen(op.id, op.o !== undefined ? !!op.o : !cur.o); this.audio.play('door', cur.p.clone()); }
+        return;
+      }
+      if ((op.op === 'dmg' || op.op === 'repair') && net.offline) { // offline there's no server to apply these
+        if (op.h <= 0) op = { op: 'del', id: op.id, c: 1 };
+        else { this.build.setHp(op.id, op.h); return; }
+      }
       if (op.op === 'add' && op.pc) { pc = this.build.add(op.pc, initial); if (pc && pc.t === 'campfire') this.addFire(pc); }
       else if (op.op === 'del') {
         pc = this.build.remove(op.id);
@@ -176,8 +200,10 @@ export class Game {
       if (Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z) < 120) this.spawnGatherDebris(it);
       if (from === net.id) {
         const g = GATHER[it.kind];
+        const first = RARE[it.kind] && !this.inv[it.kind];
         for (const [k, n] of Object.entries(g.give)) this.inv[k] += n;
         this.invChanged = true;
+        if (first) { this.hud.toast(`Rare find: ${RARE[it.kind]}`, 5); this.audio.play('join'); return; }
         this.hud.toast(Object.entries(g.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.6);
       }
     });
@@ -188,6 +214,7 @@ export class Game {
       else if (msg.t === 'hurt' && from === net.hostId && typeof msg.dmg === 'number') this.hurt(Math.min(50, msg.dmg), msg.from);
       else if (msg.t === 'hit' && net.isHost && typeof msg.id === 'string' && typeof msg.dmg === 'number') this.hostHit(msg.id, Math.min(40, msg.dmg), from);
       else if (msg.t === 'kill' && from === net.hostId) this.onKill(msg.id, msg.type, msg.by);
+      else if (msg.t === 'raid' && from === net.hostId) this.announceRaid(msg.name);
     });
     net.on('becameHost', () => this.mobs.adopt());
     net.on('join', (id, name) => { this.hud.toast(`${name} joined the island`); this.audio.play('join'); this.sendState(); });
@@ -339,12 +366,12 @@ export class Game {
     const m = this.mobs.list.get(id);
     if (m) { if (this.mobs.list.has(id)) this.mobs.remove(id); }
     if (by === this.net.id) {
-      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : {};
+      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : {};
       for (const [k, n] of Object.entries(loot)) this.inv[k] += n;
       this.invChanged = true;
       if (Object.keys(loot).length) this.hud.toast(Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.4);
     }
-    this.audio.play(type === 'crawler' ? 'crawlerdie' : 'unbuild');
+    this.audio.play(type === 'crawler' || type === 'brute' ? 'crawlerdie' : 'unbuild');
   }
   updateMobs(dt) {
     const net = this.net;
@@ -352,8 +379,16 @@ export class Game {
       const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride }];
       for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit });
       const fires = [...this.fires.values()].map((f) => f.pos);
-      const events = this.mobs.simulate(dt, players, fires, this.sky.state.night, net.id);
-      for (const e of events) { if (e.to === net.id) this.hurt(e.dmg, e.from); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from }, e.to); }
+      const night = this.sky.state.night;
+      if (night > 0.6 && !this.raidNight) { this.raidNight = true; this.maybeRaid(players); }
+      else if (night < 0.3) this.raidNight = false;
+      const events = this.mobs.simulate(dt, players, fires, night, net.id);
+      for (const e of events) {
+        if (e.kill) { net.send({ t: 'kill', id: e.kill, type: e.type, by: null }); this.onKill(e.kill, e.type, null); continue; }
+        if (e.to === net.id) this.hurt(e.dmg, e.from); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from }, e.to);
+      }
+      this.pieceDmgT -= dt;
+      if (this.pieceDmgT <= 0) { this.pieceDmgT = 0.5; this.flushPieceDamage(); }
       this.mobSendT -= dt;
       if (this.mobSendT <= 0) { this.mobSendT = 0.1; net.send({ t: 'mobs', m: this.mobs.state() }); }
     }
@@ -370,6 +405,43 @@ export class Game {
     if (!m) return;
     if (this.net.isHost) this.hostHit(m.id, dmg, this.net.id);
     else { this.net.send({ t: 'hit', id: m.id, dmg }, 'host'); m.flash = 1; }
+  }
+  // ----- raids (host) -----
+  damagePiece(pc, dmg) {
+    if (!this.build.pieces.has(pc.id)) return;
+    const h = pc.h - dmg;
+    this.build.setHp(pc.id, h);
+    this.pieceDmg.set(pc.id, h);
+    if (h <= 0) this.flushPieceDamage();
+    if (pc.p.distanceTo(this.player.pos) < 30 && (this.thudT = (this.thudT || 0) - dmg) < 0) { this.thudT = 10; this.audio.play('hit', pc.p.clone()); }
+  }
+  flushPieceDamage() {
+    for (const [id, h] of this.pieceDmg) this.net.sendBuild({ op: 'dmg', id, h: Math.max(0, Math.round(h)) });
+    this.pieceDmg.clear();
+  }
+  // At nightfall the host may send a raid at someone's base (12+ pieces within 16 m).
+  maybeRaid(players) {
+    const force = this.debug && this.params.has('raid');
+    for (const p of players) {
+      if (!p.alive || p.ride) continue;
+      const ids = [...this.build.near(p.pos.x - 16, p.pos.z - 16, p.pos.x + 16, p.pos.z + 16)].map((id) => this.build.pieces.get(id)).filter((pc) => pc.p.distanceTo(p.pos) < 16);
+      if (ids.length < (force ? 1 : 12) || (!force && Math.random() > 0.5)) continue;
+      // the weakest point: the upright piece (wall, door, pole) with the least health, nearest the player
+      const walls = ids.filter((pc) => VERTICAL[pc.t]);
+      const pool = walls.length ? walls : ids;
+      pool.sort((a, b) => a.h - b.h || a.p.distanceTo(p.pos) - b.p.distanceTo(p.pos));
+      const count = Math.min(10, 3 + Math.floor(ids.length / 15));
+      if (this.mobs.startRaid(p, pool[0], count, this.net.id)) {
+        const name = this.net.peers.get(p.id) || 'someone';
+        this.net.send({ t: 'raid', name });
+        this.announceRaid(name);
+        return; // one raid a night
+      }
+    }
+  }
+  announceRaid(name) {
+    this.hud.toast(`A raid is coming! Crawlers are gathering near ${name === this.net.peers.get(this.net.id) ? 'your' : `${name}'s`} base`, 6);
+    this.audio.play('horn');
   }
   // ----- campfires -----
   addFire(pc) {
@@ -450,11 +522,17 @@ export class Game {
     this.player.pos.set(r.v.pos.x + side.x, r.v.pos.y + 0.4, r.v.pos.z + side.z);
     this.player.vel.set(0, 0, 0);
   }
+  aimedDoor() {
+    const hit = this.build.raycast(this.camera.position, this.player.lookDir(), 3.2);
+    return hit && hit.piece.t === 'door' ? hit.piece : null;
+  }
   updateRide(dt) {
     const inp = this.input, r = this.ride, p = this.player;
     if (r && !this.vehicles.list.has(r.v.id)) { this.ride = null; p.seated = false; }
     if (inp.pressed('KeyE')) {
       if (this.ride) { this.leaveRaft(true); return; }
+      const door = this.aimedDoor();
+      if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
       const v = this.vehicles.nearest(p.pos);
       const bed = !v && this.nearBed();
       if (bed) { this.spawnPos = bed.p.clone(); this.saveNow(true); this.hud.toast('You will wake up here after dying', 2.5); }
@@ -468,7 +546,9 @@ export class Game {
       }
     }
     if (!this.ride) {
-      if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
+      const door = this.aimedDoor();
+      if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
+      else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
       else if (this.nearBed()) this.raftHint = 'E: sleep here (wake up here after dying)';
       return;
     }
@@ -700,7 +780,7 @@ export class Game {
     this.renderer.setClearColor(fog.color);
 
     // hotbar
-    for (let i = 0; i < SLOTS.length; i++) if (inp.pressed(`Digit${i + 1}`)) this.selectSlot(i);
+    for (let i = 0; i < SLOTS.length; i++) if (inp.pressed(slotKey(i))) this.selectSlot(i);
     const dir = p.lookDir();
     const building = (!!PIECES[SLOTS[this.slot]] || !!this.placing) && playing && !this.ride;
     if (building) this.updateBuilding(dt, dir);
@@ -743,6 +823,16 @@ export class Game {
     this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
     this.spearTip.material.color.setHex(this.inv.spearObs ? 0x2a2035 : 0x8a8d90);
     this.updateTorches(dt);
+    this.ambient.update(dt, p.pos, this.sky.state.night, p.underwater);
+    this.veg.setNight(this.sky.state.night);
+    this.spotT -= dt;
+    if (this.spotT <= 0) { // notice rare plants nearby
+      this.spotT = 0.5;
+      for (const it of this.veg.nearItems) {
+        if (!RARE[it.kind] || this.spotted.has(it.id)) continue;
+        if (Math.hypot(it.x - p.pos.x, it.z - p.pos.z) < 9) { this.spotted.add(it.id); this.hud.toast(it.kind === 'rafflesia' ? 'You spot a Rafflesia!' : 'You spot an orchid on that tree!', 3); break; }
+      }
+    }
     this.landmarks.update(dt, this.time, this.sky.state.night);
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
     this.axe.rotation.set(-0.3 - s * 1.3, 0.3, -0.2 - s * 0.3);
@@ -778,7 +868,7 @@ export class Game {
     // audio
     this.audio.setListener(cam);
     const gh = this.terrain.gridHeight(p.pos.x, p.pos.z);
-    this.audio.setAmbient(Math.max(0, 1 - Math.abs(gh) / 10), p.pos.y, under);
+    this.audio.setAmbient(Math.max(0, 1 - Math.abs(gh) / 10), p.pos.y, under, this.sky.state.night, gh > 2.5);
 
     if (this.post) this.post.render(dt, { time: this.time, water: under ? 1 : 0 });
     else this.renderer.render(this.scene, cam);
@@ -792,7 +882,17 @@ export class Game {
     const target = plan.hitPiece && plan.hitPiece.p.distanceTo(cam.position) < 8 ? plan.hitPiece : null;
     tool.show(target);
     tool.cooldown -= dt;
-    if (inp.mousePressed[0] && tool.cooldown <= 0) {
+    const shift = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
+    const damaged = target && target.h < target.maxH;
+    const repairCost = damaged ? pieceCosts(target.t, target.l, target.m).map((c) => ({ res: c.res, n: Math.max(1, Math.ceil(c.n * (1 - target.h / target.maxH))) })) : null;
+    if (inp.mousePressed[0] && shift && damaged) {
+      const missing = !this.creative && repairCost.find((c) => this.inv[c.res] < c.n);
+      if (missing) this.hud.toast(`Repair needs ${missing.n} ${ITEMS[missing.res].toLowerCase()}`, 1.5);
+      else {
+        if (!this.creative) { for (const c of repairCost) this.inv[c.res] -= c.n; this.invChanged = true; }
+        this.net.sendBuild({ op: 'repair', id: target.id, h: target.maxH }); this.swing = 1; this.audio.play('build', target.p.clone());
+      }
+    } else if (inp.mousePressed[0] && tool.cooldown <= 0) {
       if (plan.valid) {
         this.net.sendBuild({ op: 'add', pc: tool.newRecord() });
         if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
@@ -806,7 +906,8 @@ export class Game {
     }
     if (inp.mousePressed[1] && target) tool.copyFrom(target);
     this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why);
-    this.hud.setTargetHint(target ? `Left click: build  ·  Right click: remove ${PIECES[target.t].name.toLowerCase()}  ·  Middle click: copy it` : 'Left click: build');
+    const hp = target ? ` (${Math.ceil(target.h)}/${target.maxH})` : '';
+    this.hud.setTargetHint(target ? `${PIECES[target.t].name}${hp}  ·  Left click: build  ·  Right click: remove${damaged ? `  ·  Shift+click: repair (${repairCost.map((c) => `${c.n} ${ITEMS[c.res].toLowerCase()}`).join(', ')})` : ''}  ·  Middle click: copy` : 'Left click: build');
   }
 
   updateSpear(dt, dir) {

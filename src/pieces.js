@@ -10,12 +10,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const LEN_MIN = 0.5, LEN_MAX = 4, LEN_STEP = 0.25;
-// Each wood comes from a different resource (res) and holds a different amount of weight (lower loss = stronger).
+// Each material comes from a different resource (res), holds a different amount of weight (lower loss = stronger)
+// and takes a different beating from raids (hp).
 export const MATERIALS = {
-  wood: { name: 'Palm wood', color: [0.66, 0.46, 0.28], res: 'palm', loss: 1 },
-  drift: { name: 'Driftwood', color: [0.7, 0.66, 0.58], res: 'drift', loss: 1.15 },
-  dark: { name: 'Hardwood', color: [0.38, 0.25, 0.16], res: 'hard', loss: 0.75 },
+  wood: { name: 'Palm wood', color: [0.66, 0.46, 0.28], res: 'palm', loss: 1, hp: 120 },
+  drift: { name: 'Driftwood', color: [0.7, 0.66, 0.58], res: 'drift', loss: 1.15, hp: 80 },
+  dark: { name: 'Hardwood', color: [0.38, 0.25, 0.16], res: 'hard', loss: 0.75, hp: 180 },
+  stone: { name: 'Stone', color: [0.6, 0.59, 0.56], res: 'stone', loss: 1.1, hp: 300 },
+  metal: { name: 'Metal', color: [0.42, 0.45, 0.5], res: 'iron', loss: 0.55, hp: 500 },
 };
+export const maxHp = (t, m) => (PIECES[t]?.hp ?? MATERIALS[m]?.hp ?? 100);
 export const MATERIAL_KEYS = Object.keys(MATERIALS);
 
 const quarters = (l) => [0, l / 4, l / 2, (3 * l) / 4, l];
@@ -104,6 +108,28 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0,
   },
+  // Door: hinged on its left edge, opened and closed with E. Made wider (Shift+wheel) it becomes a gate.
+  door: {
+    name: 'Door', key: 'Digit0', len: 1,
+    box: (l) => ({ min: v(0, 0, -0.04), max: v(l, 2.2, 0.04) }),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 2.2, 0), v(0, 2.2, 0)]),
+    anchors: (l) => [{ name: 'hinge corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }],
+    rest: 0,
+  },
+  spikes: {
+    name: 'Spike trap', len: 1, fixed: true, trap: 25, hp: 150, craft: { palm: 3, stone: 1 },
+    box: () => ({ min: v(-0.5, 0, -0.5), max: v(0.5, 0.12, 0.5) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0, walkable: true,
+  },
+  firetrap: {
+    name: 'Fire trap', len: 1, fixed: true, trap: 45, hp: 250, craft: { stone: 4, resin: 2 },
+    box: () => ({ min: v(-0.55, 0, -0.55), max: v(0.55, 0.12, 0.55) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0, walkable: true,
+  },
   bed: {
     name: 'Bed', len: 1, fixed: true, craft: { palm: 4, fiber: 6 },
     box: () => ({ min: v(-0.5, 0, -1.05), max: v(0.5, 0.45, 1.05) }),
@@ -115,7 +141,7 @@ export const PIECES = {
 export const PIECE_KEYS = Object.keys(PIECES);
 
 // Wood needed per metre of length.
-const COST_PER_M = { plank: 0.5, beam: 1, pole: 0.5, floor: 2, wall: 2, triangle: 1 };
+const COST_PER_M = { plank: 0.5, beam: 1, pole: 0.5, floor: 2, wall: 2, triangle: 1, door: 2 };
 export const pieceCost = (t, l) => Math.max(1, Math.ceil(l * COST_PER_M[t] - 1e-6));
 // Everything a piece costs, as [{ res, n }] (wood pieces cost their wood; furniture has its own recipe).
 export function pieceCosts(t, l, m) {
@@ -190,6 +216,28 @@ export function pieceGeometry(type) {
         lg.translate(0, 0.3, 0); lg.rotateZ(0.6); lg.rotateY(a);
         parts.push(colorize(strip(lg), 0.7));
       }
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'door': {
+      g = boards(4, 1, 1, 0.08, 'y');           // planks standing on end...
+      g.rotateZ(Math.PI / 2); g.translate(1, 0, 0); g.scale(1, 2.2, 1);
+      const parts = [g];
+      for (const y of [0.35, 1.85]) parts.push(colorize(strip(new THREE.BoxGeometry(1, 0.12, 0.12).translate(0.5, y, 0)), 0.6)); // ...held by two cross battens
+      parts.push(colorize(strip(new THREE.BoxGeometry(0.06, 0.06, 0.16).translate(0.85, 1.05, 0)), 0.3)); // handle
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'spikes': {
+      const parts = [colorize(strip(new THREE.BoxGeometry(1, 0.06, 1).translate(0, 0.03, 0)), 0.7)];
+      for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) parts.push(colorize(strip(new THREE.ConeGeometry(0.05, 0.38, 4).translate(-0.375 + i * 0.25, 0.25, -0.375 + k * 0.25)), 1.1));
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'firetrap': {
+      const parts = [];
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, st = new THREE.DodecahedronGeometry(0.13, 0); st.scale(1.3, 0.7, 1); st.translate(Math.cos(a) * 0.48, 0.07, Math.sin(a) * 0.48); parts.push(colorize(strip(st), 0.42)); }
+      parts.push(colorize(strip(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 10).translate(0, 0.03, 0)), 0.12)); // coals
       g = mergeGeometries(parts);
       break;
     }
