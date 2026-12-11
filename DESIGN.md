@@ -95,6 +95,38 @@ Inspiration: Valheim (snap points + structural support), Sons of the Forest (log
 - Island pressure: storms that damage exposed builds, tides that flood low ground, a rumbling volcano.
 - Later: seasons by day count (dry season, monsoon), proximity voice chat (WebRTC), walkie-talkies built from parts.
 
+## Story: the Rafflesia draught (agreed Dec 2026, not built yet)
+
+**Premise.** You wash up from the wreck of a botanist's expedition ship (Wreck Islets). Her field diary becomes the
+I book: it starts nearly empty and fills with a page, sketch and clue for each rare species as you find them. The
+sea-folk turned hostile after a Rafflesia was taken from the jungle; a draught brewed from every rare species of the
+archipelago can settle it.
+
+**Loop per island.** Read the diary clue, raft over, build a small outpost (bed, campfire, a few walls) to last 2-3
+nights, scout for the species (each has a catch: blooms only at night, grows on a cliff, needs a tool), harvest it,
+and its diary page fills in. **Difficulty: steady** (Denis's pick) - the danger stays the same; the challenge is
+finding the flowers.
+
+**Rare species (one per island, the six islands we have; no new biome islands for now):**
+- Jungle Island: *Rafflesia arnoldii* - the heart of the draught; blooms only a few days, so you must catch it.
+- Mangrove Swamp: ghost orchid - leafless, almost invisible on trunks; glows faintly at night.
+- Volcano Island: silversword - only on the cinder slopes near the summit.
+- Rocky Isle: Brighamia ("cabbage on a stick") on sea cliffs - build down to it; hand-pollinate it (its moth is extinct).
+- Coral Atoll: moonflower - opens only at night on the dunes.
+- Wreck Islets: Middlemist's Red - a cutting survives in the ship's greenhouse inside the wreck; dig in to salvage it.
+
+**Night creatures: Conch maidens** (replace the spider crawlers). A siren's upper body in a giant spiral conch shell,
+carried on long spider-crab legs; they come out of the sea at night. Armoured: when hit they pull back into the shell
+(little damage gets through); they open up to sing (and to attack), and that is when to strike. Fire scares them. The
+raid brute becomes the **Matriarch**: a huge conch maiden.
+
+**Ending: your choice.** With every ingredient you brew at the end and choose: the *Accord* draught (the conch maidens
+become friendly) or a *Bane* (they leave the islands for good). Details to decide when we build it.
+
+**Build order (proposal):** (S1) conch maidens replace crawlers, Matriarch replaces the brute; (S2) the diary: the I book
+becomes the botanist's diary with locked pages, the wreck and its greenhouse; (S3) the six rare species with their
+catches and diary pages; (S4) the brewing, the ending choice and what changes afterwards.
+
 ## Architecture
 - **Client:** Three.js + Vite. Terrain chunks 16×16×64 meshed in a Web Worker (surface nets). Pieces as instanced meshes. Bigfoot post-processing and quality presets.
 - **Server:** one Durable Object per world:
