@@ -167,3 +167,4 @@ summary { cursor: pointer; }
 .book-tabs button { padding: 4px 12px 4px 10px; font-size: 12px; flex: none; }
 #ending .end-choices button { white-space: normal; min-width: 0; }
 #toast { white-space: normal; width: max-content; max-width: 86vw; text-align: center; line-height: 1.3; }
+#toast { font-size: 21px; letter-spacing: 1px; max-width: min(760px, calc(100vw - 400px)); }

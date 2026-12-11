@@ -101,7 +101,7 @@ export function patchDetail(material) {
           if (onGrid > 0.5) { // dug earth shows soil, not grass
             vec3 c0 = diffuseColor.rgb;
             float gw = smoothstep(0.015, 0.07, c0.g - max(c0.r, c0.b));
-            diffuseColor.rgb = mix(c0, vec3(0.18, 0.09, 0.036), gw);
+            diffuseColor.rgb = mix(c0, vec3(0.22, 0.115, 0.05), gw);
           }
 
           // what kind of ground is this? (colours are linear)
@@ -185,21 +185,28 @@ export function patchDetail(material) {
             mul *= mix(vec3(1.0), ro, rockW);
           }
 
-          // --- outline the dug / filled cubes ---
+          // --- dug / filled cubes: each block a little different, sides darker than tops, outlined edges ---
           if (onGrid > 0.5) {
+            vec3 cube = floor(w - fn * 0.5 + 0.5);              // the block this face belongs to
+            float cr = dHash(cube + 0.37);
+            mul *= mix(0.84, 1.14, cr);                          // block-to-block brightness
+            mul *= mix(vec3(1.0), vec3(1.05, 0.97, 0.92), step(0.7, dHash(cube + 5.1)) * 0.8); // some warmer, some cooler
+            mul *= an.y > 0.5 ? 1.0 : (an.x > 0.5 ? 0.86 : 0.76); // like a block game: tops light, sides shaded
             vec2 e = abs(fract(fuv) - 0.5);
             float edge = min(e.x, e.y);
             float px = max(fwidth(edge), 0.004);
-            float line = 1.0 - smoothstep(0.012, 0.012 + px * 1.5, edge);
-            float bevel = 1.0 - smoothstep(0.03, 0.1, edge);
-            float k = 1.0 - smoothstep(25.0, 60.0, dist);
-            mul *= mix(1.0, 1.07, (bevel - line) * k);
-            mul *= mix(1.0, 0.6, line * k);
+            float line = 1.0 - smoothstep(0.018, 0.018 + px * 1.5, edge);
+            float rim = 1.0 - smoothstep(0.03, 0.09, edge);      // a light bevel just inside the line
+            float inner = smoothstep(0.08, 0.32, edge);          // and a soft darkening towards the edges
+            float k = 1.0 - smoothstep(40.0, 90.0, dist);
+            mul *= mix(1.0, mix(0.9, 1.0, inner), k);
+            mul *= mix(1.0, 1.12, (rim - line) * k);
+            mul *= mix(1.0, 0.45, line * k);
           }
           diffuseColor.rgb *= mul;
         }`);
   };
-  material.customProgramCacheKey = () => 'detail6';
+  material.customProgramCacheKey = () => 'detail7';
   return material;
 }
 

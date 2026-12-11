@@ -40,7 +40,7 @@ function palmGeometry(rand) {
   const trunk = new THREE.CylinderGeometry(0.16, 0.26, H, 6, 8, true).translate(0, H / 2, 0);
   const p = trunk.attributes.position;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = y / H; p.setX(i, p.getX(i) + bend * t * t); }
-  const tr = trunk.toNonIndexed();
+  const tr = trunk.index ? trunk.toNonIndexed() : trunk;
   vcol(tr, (c, x, y) => lin(c, 0.45 + 0.08 * Math.sin(y * 9), 0.34 + 0.05 * Math.sin(y * 9), 0.22));
   tr.computeVertexNormals();
   parts.push(tr);
@@ -57,7 +57,7 @@ function palmGeometry(rand) {
     }
     let g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(idx);
-    g = g.toNonIndexed();
+    g = g.index ? g.toNonIndexed() : g;
     g.rotateY(ang); g.translate(top.x, top.y, top.z);
     vcol(g, (c, x, y, z) => { const d = Math.hypot(x - top.x, z - top.z) / L; lin(c, 0.2 + d * 0.12, 0.5 - d * 0.08, 0.14); });
     g.computeVertexNormals();
@@ -343,7 +343,7 @@ function driftwoodGeometry(rand) {
   const g = merge(parts); g.computeVertexNormals();
   return g;
 }
-function strip2(g) { for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return g.toNonIndexed(); }
+function strip2(g) { for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g; }
 
 // ---- small ground details (decoration only: nothing to gather) ----
 function pebbleGeometry(rand) {
@@ -757,7 +757,10 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         const tc = _o.dot(dir), d2 = _o.lengthSq() - tc * tc;
         if (tc > 0 && d2 < r * r) t = tc - Math.sqrt(r * r - d2);
       }
-      if (t !== null && t < far && (!best || t < best.distance)) best = { item: it, distance: t };
+      // small things growing on a trunk (orchids) win over the trunk when they're about as near: otherwise the
+      // (slightly fattened) trunk is hit first from most angles
+      const eff = t === null ? null : t - (it.parentRef ? 0.45 : 0);
+      if (t !== null && t < far && (!best || eff < best.eff)) best = { item: it, distance: t, eff };
     }
     return best;
   }

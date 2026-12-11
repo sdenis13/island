@@ -122,7 +122,8 @@ export class Guide {
 
   gathering() {
     const G = this.data.gather;
-    const rows = Object.entries(G).map(([k, g]) => [g.name[0].toUpperCase() + g.name.slice(1), g.hits > 1 ? `${g.hits} hits` : '1 hit', list(g.give)]);
+    // Mara's six rare plants have their own pages in the diary, so they're left out here
+    const rows = Object.entries(G).filter(([, g]) => !Object.keys(g.give).some((k) => k.startsWith('spec'))).map(([k, g]) => [g.name[0].toUpperCase() + g.name.slice(1), g.hits > 1 ? `${g.hits} hits` : '1 hit', list(g.give)]);
     return `<p>Hold the <b>axe</b> (${key('2')}) and left-click. The iron axe needs half the hits. Things you gather grow back after about 45 minutes.</p>
     ${table(['What', 'Axe', 'You get'], rows)}
     <h3>Digging</h3><p>The <b>shovel</b> (${key('1')}) digs soil (and stone deep down) with a left click, and puts soil back with a right click. Dig into hills, make terraces, or fill in the sea.</p>

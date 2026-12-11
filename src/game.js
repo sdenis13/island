@@ -127,6 +127,10 @@ export class Game {
     this.guide = new Guide(document.getElementById('guide'), this, { gather: GATHER });
     this.story = { found: [], pol: {}, read: false }; // the diary: species found (in order), hand-pollinated plants
     this.ending = null;                                 // the world's ending once someone brews the draught
+    document.addEventListener('keydown', (e) => { // Esc closes the brewing choice ("not yet")
+      if (e.code !== 'Escape' || !this.endingOpen) return;
+      document.getElementById('ending').classList.add('hidden'); this.endingOpen = false;
+    });
     this.veg.setDayIndex(() => Math.floor(this.net.now() / 1000 / DAY_LENGTH + 0.05));
     this.mobs.onSing = (m, friend) => { if (m.pos.distanceTo(this.player.pos) < 45) this.audio.play('sing', m.pos.clone(), { friend }); };
     this.placing = null;
@@ -143,6 +147,9 @@ export class Game {
     const box = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02));
     this.highlight = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     this.highlight.visible = false; scene.add(this.highlight);
+    // and a fainter one for where right click would put soil
+    this.fillHighlight = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: 0xbfffa0, transparent: true, opacity: 0.22, depthWrite: false }));
+    this.fillHighlight.visible = false; scene.add(this.fillHighlight);
     this.buildShovel();
     this.buildHammer();
     this.buildAxe();
@@ -860,6 +867,8 @@ export class Game {
     const cells = hit ? this.pickCells(hit) : null;
     if (cells?.dig) { this.highlight.visible = true; this.highlight.position.set(cells.dig[0], cells.dig[1], cells.dig[2]); }
     else this.highlight.visible = false;
+    this.fillHighlight.visible = !!(cells?.fill && this.inv.soil > 0);
+    if (this.fillHighlight.visible) this.fillHighlight.position.set(cells.fill[0], cells.fill[1], cells.fill[2]);
     this.digCooldown -= dt;
     if (cells && this.digCooldown <= 0) {
       if (inp.mouseDown[0] && cells.dig) {
@@ -1072,7 +1081,7 @@ export class Game {
       <div class="end-choices">${Object.entries(ENDINGS).map(([k, e]) => `<button data-end="${k}"><b>${e.name}</b><span>${e.choose}</span></button>`).join('')}</div>
       <button class="end-later" data-end="">Not yet</button></div>`;
     el.classList.remove('hidden');
-    this.toggleCraft(false);
+    if (this.craftMenu.open) { this.craftMenu.show(false); this.onCraftToggle?.(false); } // closed without grabbing the mouse: the choice needs it
     document.exitPointerLock?.();
     this.endingOpen = true;
     el.onclick = (ev) => {

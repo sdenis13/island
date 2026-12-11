@@ -1,7 +1,7 @@
 // Builds the terrain mesh for one chunk with "surface nets" (one vertex per surface cell, one quad per crossed edge).
 // Natural ground: the vertex is the average of the edge crossings -> smooth, organic hills.
-// Edited ground (every corner is HARD): the vertex is solved per axis -> crisp 1 m cubes where you dig or fill,
-// and cells that mix edited and natural samples give the half-cube slopes in between.
+// Edited ground (any corner HARD): the vertex is solved per axis -> crisp 1 m cubes where you dig or fill, and a
+// clean rim where the cubes meet the natural ground.
 import { CHUNK, Y_MIN, Y_MAX, HARD } from './gen.js';
 
 const EDGES = [];
@@ -46,12 +46,12 @@ export function meshChunk(gen, cx, cz, editsFlat) {
   const cell = (i, j, k) => (k * NCY + j) * NC + i;
   const pos = [], col = [], c = new Float32Array(3), d = new Float32Array(8);
   for (let k = 0; k < NC; k++) for (let j = 0; j < NCY; j++) for (let i = 0; i < NC; i++) {
-    let mask = 0, hard = true;
+    let mask = 0, hard = false;
     for (let n = 0; n < 8; n++) {
       const v = D[at(i + (n & 1), j + ((n >> 1) & 1), k + ((n >> 2) & 1))];
       d[n] = v;
       if (v > 0) mask |= 1 << n;
-      if (v !== HARD && v !== -HARD) hard = false;
+      if (v === HARD || v === -HARD) hard = true;
     }
     if (mask === 0 || mask === 255) continue;
     let sx = 0, sy = 0, sz = 0, cnt = 0;
@@ -67,7 +67,9 @@ export function meshChunk(gen, cx, cz, editsFlat) {
       as[axis] += axis === 0 ? px : axis === 1 ? py : pz; an[axis]++;
     }
     let vx = sx / cnt, vy = sy / cnt, vz = sz / cnt;
-    if (hard) { // sharp corners: each coordinate comes only from the edges running along that axis
+    // Any edited corner: sharp corners, each coordinate comes only from the edges running along that axis. Cells
+    // that mix edited and natural samples (the rim of a hole) then get a clean edge instead of a sloping wedge.
+    if (hard) {
       if (an[0]) vx = as[0] / an[0];
       if (an[1]) vy = as[1] / an[1];
       if (an[2]) vz = as[2] / an[2];
