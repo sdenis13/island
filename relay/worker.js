@@ -9,7 +9,7 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
 const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
 const TYPE_HP = { spikes: 150, firetrap: 250 };
@@ -19,7 +19,13 @@ const PIECE_BATCH = 400;
 const REGROW_MS = 45 * 60 * 1000;   // must match src/vegetation.js
 const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian',
   'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel', 'spear', 'spearObs', 'bandage',
-  'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid']; // must match src/crafting.js
+  'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid',
+  'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve']; // must match src/crafting.js
+// Gardening: minutes to ripen, which plants fruit again after harvest, which can go straight into the ground. Must match src/garden.js.
+const CROP_GROW = { palm: 20, jungle: 30, mangrove: 25, banana: 12, bush: 8, rafflesia: 40, hibiscus: 6, frangipani: 6, fern: 5, mushroom: 6, wildflower: 4, morningglory: 5, orchid: 20 };
+const CROP_PERENNIAL = { banana: 1, bush: 1, hibiscus: 1, frangipani: 1, fern: 1, orchid: 1 };
+const CROP_GROUND = { palm: 1, jungle: 1, mangrove: 1, banana: 1, bush: 1, rafflesia: 1 };
+const MAX_PLANTS = 5000;
 const MAX_VEHICLES = 40;
 
 export default {
@@ -47,6 +53,8 @@ export class World extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS players (name TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS cut (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS vehicles (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS plants (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    this.plants = null; // id -> plant record, loaded on first use
     this.lastSave = new Map(); // ws -> time of last player save
     this.seats = new Map();    // vehicle id -> [player id or null] x4 (not stored; everyone stands up when the world empties)
     this.vehSaved = new Map(); // vehicle id -> time its position was last written
@@ -56,6 +64,10 @@ export class World extends DurableObject {
   }
 
   load() {
+    if (!this.plants) {
+      this.plants = new Map();
+      for (const row of this.sql.exec('SELECT id, data FROM plants')) this.plants.set(row.id, JSON.parse(row.data));
+    }
     if (!this.pieces) {
       this.pieces = new Map();
       for (const row of this.sql.exec('SELECT id, data FROM pieces')) this.pieces.set(row.id, JSON.parse(row.data));
@@ -138,6 +150,12 @@ export class World extends DurableObject {
       if (pcs.length >= PIECE_BATCH) { server.send(JSON.stringify({ t: 'pieces', list: pcs })); pcs = []; }
     }
     if (pcs.length) server.send(JSON.stringify({ t: 'pieces', list: pcs }));
+    let pls = [];
+    for (const pl of this.plants.values()) {
+      pls.push(pl);
+      if (pls.length >= PIECE_BATCH) { server.send(JSON.stringify({ t: 'plants', list: pls })); pls = []; }
+    }
+    if (pls.length) server.send(JSON.stringify({ t: 'plants', list: pls }));
     server.send(JSON.stringify({ t: 'synced' }));
     const joinMsg = JSON.stringify({ t: 'join', id, name });
     for (const ws of existing) ws.send(joinMsg);
@@ -154,6 +172,7 @@ export class World extends DurableObject {
     if (msg.t === 'build') { this.build(ws, me, msg); return; }
     if (msg.t === 'save') { this.savePlayer(ws, me, msg); return; }
     if (msg.t === 'gather') { this.gather(ws, me, msg); return; }
+    if (msg.t === 'plant') { this.plant(ws, me, msg); return; }
     if (msg.t === 'veh') { this.vehicle(ws, me, msg); return; }
     if (msg.t === 'seat') { this.seat(ws, me, msg); return; }
     const to = msg.to;
@@ -214,6 +233,7 @@ export class World extends DurableObject {
         this.sql.exec('DELETE FROM pieces WHERE id = ?', pc.id);
         const out = JSON.stringify({ t: 'build', op: 'del', id: pc.id, c: 1, from: me.id });
         for (const p of this.peers()) p.send(out);
+        if (pc.t === 'garden') this.clearBed(pc.id, me);
         return;
       }
       pc.h = h;
@@ -234,10 +254,12 @@ export class World extends DurableObject {
     }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
+      const gone = this.pieces.get(msg.id);
       this.pieces.delete(msg.id);
       this.sql.exec('DELETE FROM pieces WHERE id = ?', msg.id);
       const out = JSON.stringify({ t: 'build', op: 'del', id: msg.id, c: msg.c ? 1 : 0, from: me.id });
       for (const p of this.peers()) p.send(out);
+      if (gone.t === 'garden') this.clearBed(msg.id, me);
       return;
     }
     if (msg.op !== 'add') return;
@@ -257,6 +279,60 @@ export class World extends DurableObject {
     this.sql.exec('INSERT INTO pieces (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
     const out = JSON.stringify({ t: 'build', op: 'add', pc: rec, from: me.id });
     for (const p of this.peers()) p.send(out);
+  }
+
+  // Gardening. add: plant something (the server stamps the time); reap: harvest a ripe plant; del: dig it up.
+  plant(ws, me, msg) {
+    if (!this.rateOk(ws)) return;
+    this.load();
+    const now = Date.now(), send = (o) => { const out = JSON.stringify({ t: 'plant', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
+    if (msg.op === 'add') {
+      const pl = msg.pl, fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+      if (!pl || typeof pl.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(pl.id) || this.plants.has(pl.id) || !CROP_GROW[pl.k] || !fin(pl.p, 3)) return;
+      if (Math.abs(pl.p[0]) > WORLD_HALF || Math.abs(pl.p[2]) > WORLD_HALF || pl.p[1] < Y_MIN || pl.p[1] > Y_MAX + 40) return;
+      const rec = { id: pl.id, k: pl.k, p: pl.p.map((x) => +x.toFixed(3)), at: now };
+      if (pl.b !== undefined) { // on a garden bed: the bed must exist, the spot must be free
+        const bed = typeof pl.b === 'string' && this.pieces.get(pl.b);
+        if (!bed || bed.t !== 'garden' || !Number.isInteger(pl.s) || pl.s < 0 || pl.s > 3 || pl.k === 'mangrove') return;
+        if (Math.hypot(bed.p[0] - rec.p[0], bed.p[2] - rec.p[2]) > 1.2) return;
+        for (const o of this.plants.values()) if (o.b === pl.b && o.s === pl.s) return;
+        rec.b = pl.b; rec.s = pl.s;
+      } else if (!CROP_GROUND[pl.k]) return;
+      if (this.plants.size >= MAX_PLANTS) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has too many plants.' })); return; }
+      this.plants.set(rec.id, rec);
+      this.sql.exec('INSERT INTO plants (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
+      send({ op: 'add', pl: rec });
+      return;
+    }
+    const pl = typeof msg.id === 'string' && this.plants.get(msg.id);
+    if (!pl) return;
+    const grow = CROP_GROW[pl.k] * 60000;
+    if (msg.op === 'reap') {
+      if (now - pl.at < grow - 3000) return; // not ripe yet (a little slack for clocks)
+      if (CROP_PERENNIAL[pl.k]) {
+        pl.at = now - grow * 0.5; // fruits again in half the time
+        this.sql.exec('UPDATE plants SET data = ? WHERE id = ?', JSON.stringify(pl), pl.id);
+        send({ op: 'reap', id: pl.id, at: pl.at });
+      } else {
+        this.plants.delete(pl.id);
+        this.sql.exec('DELETE FROM plants WHERE id = ?', pl.id);
+        send({ op: 'reap', id: pl.id, del: 1 });
+      }
+    } else if (msg.op === 'del') {
+      this.plants.delete(pl.id);
+      this.sql.exec('DELETE FROM plants WHERE id = ?', pl.id);
+      send({ op: 'del', id: pl.id, r: msg.r ? 1 : 0 });
+    }
+  }
+  // A garden bed was removed: whatever grew on it goes too.
+  clearBed(bedId, me) {
+    for (const pl of [...this.plants.values()]) {
+      if (pl.b !== bedId) continue;
+      this.plants.delete(pl.id);
+      this.sql.exec('DELETE FROM plants WHERE id = ?', pl.id);
+      const out = JSON.stringify({ t: 'plant', op: 'del', id: pl.id, r: 0, from: me.id });
+      for (const p of this.peers()) p.send(out);
+    }
   }
 
   // Save a player's position and inventory (at most every 2 s per player).

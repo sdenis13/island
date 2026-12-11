@@ -68,6 +68,11 @@ and structural support with collapses from milestone 5.
   Spike traps and fire traps (Tab) hurt crawlers that walk over them and wear out.
 - **Raids:** on some nights, crawlers led by a big brute come for a base of 12 or more pieces. They go for its weakest wall
   or door, smash through it (and anything in their way), then come for you. A horn warns you.
+- **Gardening:** craft a garden bed (Tab), look at a free spot and press **E** to plant. Seeds come from gathering: a coconut
+  grows a palm, hardwood trees drop tree seeds, bushes give cuttings, banana plants give suckers, and flowers, ferns, mushrooms,
+  orchids and even the Rafflesia can be replanted. Trees, bananas, berry bushes and the Rafflesia also grow in the ground (**P**).
+  Plants grow in real time, even while nobody plays; **E** harvests, **Shift+E** digs up.
+- **Survival guide:** press **I** for a book covering gathering, crafting, building, defence, gardening, food, the islands and controls.
 - **Nature:** flowers, ferns, banana plants (food), glowing mushrooms, orchids high on jungle trees and, if you're lucky,
   a huge rare Rafflesia in the jungle. Reefs have coral and seagrass; watch for manta and eagle rays, turtles, dolphins,
   hornbills, fireflies, and the odd whale.
@@ -130,6 +135,7 @@ node tests/build.mjs     # snapping floors/walls/planks, standing on floors, wal
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # crawlers, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
+node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
@@ -145,6 +151,8 @@ index.html            menus and HUD markup
 src/main.js           menus, creating/joining worlds, pause and settings screens
 src/game.js           the running game: frame loop, digging/filling, network wiring
 src/gen.js            archipelago generation: island shapes, heights, voxel density, terrain colours
+src/garden.js         gardening: crops, garden beds, growth, the seed picker
+src/guide.js          the survival guide book (I)
 src/ambient.js        local wildlife: birds, rays, turtles, dolphins, fish, butterflies, fireflies
 src/mesher.js         surface-nets chunk mesher (smooth natural ground, crisp edited cubes)
 src/mesher.worker.js  runs the mesher in Web Workers

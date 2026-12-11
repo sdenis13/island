@@ -458,7 +458,8 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const cut = new Map();           // item id -> time it was cut (ms, world clock)
   let cutVersion = 0, lastCutVer = -1, lastRegrowCheck = 0;
   const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
-  const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true, rafflesia: true, orchid: true, banana: true };
+  const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true, rafflesia: true, orchid: true, banana: true,
+    hibiscus: true, frangipani: true, wildflower: true, morningglory: true, fern: true, mushroom: true };
   function rebuild(px, pz) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.count = 0; if (k.near) k.near.count = 0; }
     colliders.length = 0; nearItems.length = 0;
@@ -488,6 +489,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
 
   // Ray against nearby gatherable things: trunks as upright cylinders, rocks and logs as spheres.
   const _o = new THREE.Vector3();
+  const SMALL = { wildflower: 0.45, morningglory: 0.45, frangipani: 0.45, fern: 0.55, mushroom: 0.35, hibiscus: 0.6 };
   function pick(origin, dir, far) {
     let best = null;
     for (const it of nearItems) {
@@ -502,7 +504,8 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         }
       } else {
         const big = it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian';
-        const r = big ? 0.9 * it.s : it.kind === 'bush' ? 1.0 * it.s : it.kind === 'crate' ? 0.6 : it.kind === 'rafflesia' ? 0.7 * it.s : it.kind === 'orchid' ? 0.35 : 0.85 * it.s;
+        const small = SMALL[it.kind];
+        const r = big ? 0.9 * it.s : it.kind === 'bush' ? 1.0 * it.s : it.kind === 'crate' ? 0.6 : it.kind === 'rafflesia' ? 0.7 * it.s : it.kind === 'orchid' ? 0.35 : small ? small * it.s : 0.85 * it.s;
         _o.set(it.x, it.y + (big ? 0.35 * it.s : it.kind === 'bush' ? 0.5 * it.s : it.kind === 'crate' ? 0.35 : it.kind === 'orchid' ? 0.0 : 0.15), it.z).sub(origin);
         const tc = _o.dot(dir), d2 = _o.lengthSq() - tc * tc;
         if (tc > 0 && d2 < r * r) t = tc - Math.sqrt(r * r - d2);

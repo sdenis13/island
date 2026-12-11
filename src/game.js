@@ -19,20 +19,28 @@ import { Mobs, MOB } from './mobs.js';
 import { Ambient } from './ambient.js';
 import { Vehicles } from './vehicles.js';
 import { createLandmarks } from './landmarks.js';
+import { Garden, SeedPicker, CROPS, CROP_KEYS, growMs } from './garden.js';
+import { Guide } from './guide.js';
 
 export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
 // Resources you lose half of when you die (tools and crafted gear are kept).
-const LOSE_ON_DEATH = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked'];
+const LOSE_ON_DEATH = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'berries', 'mushroom'];
 const HUNGER_MINUTES = 45; // full to empty
 // What gathering gives: hits needed (halved with the iron axe) and the reward.
-const GATHER = {
-  palm: { hits: 4, give: { palm: 4, coconut: 2 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5 }, name: 'tree' },
+export const GATHER = {
+  palm: { hits: 4, give: { palm: 4, coconut: 2 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5, seedTree: 1 }, name: 'tree' },
   rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
-  bush: { hits: 1, give: { fiber: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
-  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2 }, name: 'mangrove' },
+  bush: { hits: 1, give: { fiber: 2, cutting: 1 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
+  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2, propagule: 1 }, name: 'mangrove' },
   crate: { hits: 2, give: { cloth: 2, iron: 1 }, name: 'salvage crate', verb: 'break open' },
-  banana: { hits: 2, give: { banana: 3, fiber: 1 }, name: 'banana plant' },
+  banana: { hits: 2, give: { banana: 3, fiber: 1, sucker: 1 }, name: 'banana plant' },
+  hibiscus: { hits: 1, give: { hibiscus: 2 }, name: 'hibiscus', verb: 'pick the' },
+  frangipani: { hits: 1, give: { frangipani: 2 }, name: 'frangipani', verb: 'pick the' },
+  wildflower: { hits: 1, give: { wildflower: 2 }, name: 'wildflowers', verb: 'pick the' },
+  morningglory: { hits: 1, give: { morningglory: 2 }, name: 'morning glory', verb: 'pick the' },
+  fern: { hits: 1, give: { fern: 2 }, name: 'fern', verb: 'cut the' },
+  mushroom: { hits: 1, give: { mushroom: 2 }, name: 'glowing mushrooms', verb: 'pick the' },
   rafflesia: { hits: 1, give: { rafflesia: 1 }, name: 'Rafflesia', verb: 'pick the' },
   orchid: { hits: 1, give: { orchid: 1 }, name: 'orchid', verb: 'pick the' },
 };
@@ -107,6 +115,9 @@ export class Game {
     this.pieceDmg = new Map(); this.pieceDmgT = 0; this.raidNight = false;
     this.mobs.onPieceDamage = (pc, dmg) => this.damagePiece(pc, dmg);
     this.craftMenu = new CraftMenu(this);
+    this.garden = new Garden(scene, this.veg, this.build, () => this.net.now());
+    this.seedPicker = new SeedPicker(document.getElementById('seeds'));
+    this.guide = new Guide(document.getElementById('guide'), this, { gather: GATHER });
     this.placing = null;
     // torch lights: [0] is ours, the rest follow friends carrying lit torches
     this.torchOn = false;
@@ -177,6 +188,7 @@ export class Game {
         pc = this.build.remove(op.id);
         this.collapsing.delete(op.id);
         if (pc && pc.t === 'campfire') this.removeFire(pc.id);
+        if (pc && pc.t === 'garden') for (const pl of this.garden.onBed(pc.id)) this.garden.remove(pl.id); // the server forgets them too
         if (pc && op.c) this.spawnPieceDebris(pc);
         if (pc && from === net.id) this.collapse(pc.affected);
       }
@@ -207,6 +219,7 @@ export class Game {
         this.hud.toast(Object.entries(g.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.6);
       }
     });
+    net.on('plant', (m, initial, from) => this.onPlant(m, initial, from));
     net.on('notice', (text) => this.hud.toast(text, 4));
     net.on('msg', (msg, from) => {
       if (msg.t === 'p' && Array.isArray(msg.p) && msg.p.length === 3) this.avatars.push(from, net.peers.get(from), msg);
@@ -328,10 +341,12 @@ export class Game {
     if (!best) { this.hud.toast('No food: coconuts from palms, fish and crabs with a spear', 2.5); return; }
     this.inv[best]--; this.invChanged = true;
     this.food = Math.min(100, this.food + FOOD[best]);
+    if (best === 'tea') this.hp = Math.min(100, this.hp + 10);
     this.audio.play('eat');
     this.hud.toast(`Ate ${ITEMS[best].toLowerCase()}`, 1.2);
   }
   bandage() {
+    if (this.inv.salve > 0 && this.hp < 100) { this.inv.salve--; this.invChanged = true; this.hp = Math.min(100, this.hp + 60); this.hud.toast('Herbal salve: +60 health', 1.2); return; }
     if (this.inv.bandage < 1) { this.hud.toast('Craft bandages (Tab): fibre + resin', 2); return; }
     if (this.hp >= 100) return;
     this.inv.bandage--; this.invChanged = true; this.hp = Math.min(100, this.hp + 35);
@@ -462,6 +477,7 @@ export class Game {
   // ----- crafting -----
   toggleCraft(v = !this.craftMenu.open) {
     if (v === this.craftMenu.open) return;
+    if (v && this.guide.open) this.guide.show(false);
     this.craftMenu.show(v);
     if (v) document.exitPointerLock?.(); else this.input.requestLock();
     this.onCraftToggle?.(v);
@@ -531,6 +547,8 @@ export class Game {
     if (r && !this.vehicles.list.has(r.v.id)) { this.ride = null; p.seated = false; }
     if (inp.pressed('KeyE')) {
       if (this.ride) { this.leaveRaft(true); return; }
+      if (this.seedPicker.open) { this.seedPicker.hide(); return; }
+      if (!PIECES[SLOTS[this.slot]] && !this.placing && this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
       const door = this.aimedDoor();
       if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
       const v = this.vehicles.nearest(p.pos);
@@ -550,6 +568,7 @@ export class Game {
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
       else if (this.nearBed()) this.raftHint = 'E: sleep here (wake up here after dying)';
+      if (!this.raftHint && !PIECES[SLOTS[this.slot]] && !this.placing) this.raftHint = this.gardenHint();
       return;
     }
     const v = this.ride.v;
@@ -737,6 +756,9 @@ export class Game {
     const playing = inp.locked || this.debug;
 
     if (inp.pressed('KeyM')) this.hud.toggleMap(!this.hud.mapOpen);
+    if (inp.pressed('KeyI')) this.toggleGuide();
+    if (this.seedPicker.open) this.updateSeedPicker();
+    else if (inp.pressed('KeyP') && playing && !this.ride && !this.dead) this.openSeedPicker(this.gardenTarget(true), true);
     if (inp.pressed('Tab')) this.toggleCraft();
     if (inp.pressed('KeyF') && !this.dead) this.eat();
     if (inp.pressed('KeyH') && !this.dead) this.bandage();
@@ -760,7 +782,8 @@ export class Game {
 
     this.terrain.update(p.pos.x, p.pos.z);
     this.veg.update(p.pos.x, p.pos.z);
-    p.colliders = this.landmarks.colliders.length ? this.veg.colliders.concat(this.landmarks.colliders) : this.veg.colliders;
+    this.garden.update(dt, p.pos.x, p.pos.z);
+    p.colliders = this.landmarks.colliders.length || this.garden.colliders.length ? this.veg.colliders.concat(this.landmarks.colliders, this.garden.colliders) : this.veg.colliders;
 
     // sky, light, water, fog
     const phase = this.dayPhase();
@@ -780,7 +803,7 @@ export class Game {
     this.renderer.setClearColor(fog.color);
 
     // hotbar
-    for (let i = 0; i < SLOTS.length; i++) if (inp.pressed(slotKey(i))) this.selectSlot(i);
+    if (!this.seedPicker.open) for (let i = 0; i < SLOTS.length; i++) if (inp.pressed(slotKey(i))) this.selectSlot(i);
     const dir = p.lookDir();
     const building = (!!PIECES[SLOTS[this.slot]] || !!this.placing) && playing && !this.ride;
     if (building) this.updateBuilding(dt, dir);
@@ -936,7 +959,118 @@ export class Game {
         if (n >= need) { this.hits.delete(target.id); this.net.sendGather(target.id); }
         else this.hits.set(target.id, n);
       }
-    } else this.hud.setTargetHint('Axe: chop trees, cut bushes, break rocks and ore, pick up driftwood, open crates');
+    } else this.hud.setTargetHint('Axe: chop trees, cut bushes, pick flowers, break rocks and ore, pick up driftwood, open crates');
+  }
+
+  // ----- gardening -----
+  // What the player is looking at for gardening: a plant, a free spot on a garden bed, or (forGround) open ground.
+  gardenTarget(forGround = false) {
+    const cam = this.camera.position, dir = this.player.lookDir(), far = 3.6;
+    const ph = this.garden.pick(cam, dir, far), bh = this.build.raycast(cam, dir, far);
+    const th = forGround ? this.terrain.raycast(cam, dir, far) : null;
+    const best = [ph && { d: ph.distance, plant: ph.plant }, bh && { d: bh.distance, bh }, th && { d: th.distance, th }].filter(Boolean).sort((a, b) => a.d - b.d)[0];
+    if (!best) return null;
+    if (best.plant) return { plant: best.plant };
+    if (best.bh) {
+      const pc = best.bh.piece;
+      if (pc.t !== 'garden') return null;
+      const s = this.garden.nearestSlot(pc, best.bh.point), taken = this.garden.slotTaken(pc.id, s);
+      return taken ? { plant: taken } : { bed: pc, s, pos: this.garden.slotPos(pc, s) };
+    }
+    return { ground: true, pos: best.th.point.clone(), normalY: best.th.normal.y };
+  }
+  hostTrees() { return this.veg.nearItems.filter((it) => it.kind === 'jungle').map((it) => ({ x: it.x, z: it.z })).concat(this.garden.grownTrees('jungle')); }
+  gardenHint() {
+    const t = this.gardenTarget();
+    if (!t) return '';
+    if (t.bed) return 'Garden bed  ·  E: plant something here';
+    const pl = t.plant, c = CROPS[pl.k];
+    if (this.garden.ripe(pl)) return `E: ${c.tree ? 'fell' : 'harvest'} the ${c.name.toLowerCase()} (${Object.entries(c.give).map(([k, n]) => `${n} ${ITEMS[k].toLowerCase()}`).join(', ')})`;
+    return `${c.name}: ${Math.floor(this.garden.frac(pl) * 100)}% grown, ${this.garden.minutesLeft(pl)} min to go  ·  Shift+E: dig it up`;
+  }
+  // E (Shift+E) on garden things. Returns true if it did something.
+  gardenUse(shift) {
+    const t = this.gardenTarget();
+    if (!t) return false;
+    if (t.bed) { this.openSeedPicker(t); return true; }
+    const pl = t.plant;
+    if (shift) { this.net.sendPlant({ op: 'del', id: pl.id, r: 1 }); return true; }
+    if (!this.garden.ripe(pl)) { this.hud.toast(`Not ready yet: ${this.garden.minutesLeft(pl)} min to go`, 1.5); return true; }
+    this.net.sendPlant({ op: 'reap', id: pl.id }); this.swing = 1;
+    return true;
+  }
+  openSeedPicker(spot, viaP = false) {
+    if (!spot || spot.plant) { if (viaP) this.hud.toast(spot?.plant ? 'Something is already growing there' : 'Look at the ground or a garden bed to plant', 1.8); return; }
+    const trees = CROPS.rafflesia && this.inv.rafflesia ? this.hostTrees() : [];
+    const opts = CROP_KEYS.filter((k) => this.inv[CROPS[k].seed] > 0 || this.creative).map((k) => {
+      const c = CROPS[k];
+      return { k, why: this.garden.canPlant(k, spot, trees), label: `${ITEMS[c.seed]}${this.creative ? '' : ` ×${this.inv[c.seed]}`} → ${c.name} <span class="sp-dim">${c.grow} min${c.perennial ? ', fruits again' : ''}</span>` };
+    }).sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0)).slice(0, 9);
+    this.pickSpot = spot; this.pickFrom = this.player.pos.clone();
+    this.seedPicker.show(opts, spot.bed ? 'Plant in the garden bed' : 'Plant in the ground');
+  }
+  updateSeedPicker() {
+    const inp = this.input;
+    if (this.player.pos.distanceTo(this.pickFrom) > 3 || this.dead || (!inp.locked && !this.debug)) { this.seedPicker.hide(); return; }
+    if (inp.pressed('Escape') || inp.pressed('KeyP')) { this.seedPicker.hide(); return; }
+    for (let i = 0; i < 9; i++) {
+      if (!inp.pressed(`Digit${i + 1}`)) continue;
+      const o = this.seedPicker.options[i];
+      if (!o) return;
+      if (o.why) { this.hud.toast(o.why, 2.2); return; }
+      this.plant(o.k, this.pickSpot);
+      this.seedPicker.hide();
+      return;
+    }
+  }
+  plant(k, spot) {
+    const c = CROPS[k];
+    if (!this.creative) { if (this.inv[c.seed] < 1) return; this.inv[c.seed]--; this.invChanged = true; }
+    const id = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+    const pl = { id, k, p: [+spot.pos.x.toFixed(3), +spot.pos.y.toFixed(3), +spot.pos.z.toFixed(3)] };
+    if (spot.bed) { pl.b = spot.bed.id; pl.s = spot.s; }
+    this.net.sendPlant({ op: 'add', pl });
+    this.swing = 1;
+    this.hud.toast(`Planted: ${c.name.toLowerCase()} (ready in ${c.grow} min)`, 2);
+  }
+  onPlant(m, initial, from) {
+    const g = this.garden, net = this.net;
+    if (net.offline) { // no server: apply its rules here
+      if (m.op === 'add') m.pl = { ...m.pl, at: net.now() };
+      if (m.op === 'reap') {
+        const pl = g.plants.get(m.id);
+        if (!pl || !g.ripe(pl)) return;
+        if (CROPS[pl.k].perennial) m.at = net.now() - growMs(pl.k) * 0.5; else m.del = 1;
+      }
+    }
+    if (m.op === 'add' && m.pl) {
+      const pl = g.add(m.pl);
+      if (pl && !initial && pl.p.distanceTo(this.camera.position) < 30) this.audio.play('place', pl.p.clone());
+    } else if (m.op === 'reap') {
+      const pl = g.plants.get(m.id);
+      if (!pl) return;
+      const c = CROPS[pl.k];
+      if (m.del) {
+        g.remove(m.id);
+        if (pl.p.distanceTo(this.camera.position) < 120) this.spawnGatherDebris({ kind: pl.k, x: pl.p.x, y: pl.p.y + (pl.b ? 0.11 : 0.03), z: pl.p.z, s: 1, rot: pl.rot });
+      } else g.setAt(m.id, m.at);
+      if (pl.p.distanceTo(this.camera.position) < 30) this.audio.play(c.tree ? 'chop' : 'unbuild', pl.p.clone());
+      if (from === net.id) {
+        for (const [k, n] of Object.entries(c.give)) this.inv[k] += n;
+        this.invChanged = true;
+        this.hud.toast(Object.entries(c.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.8);
+      }
+    } else if (m.op === 'del') {
+      const pl = g.remove(m.id);
+      if (pl && from === net.id && m.r) { this.inv[CROPS[pl.k].seed]++; this.invChanged = true; this.hud.toast(`Dug up: ${ITEMS[CROPS[pl.k].seed].toLowerCase()} back`, 1.5); }
+    }
+  }
+  toggleGuide(v = !this.guide.open) {
+    if (v === this.guide.open) return;
+    if (v && this.craftMenu.open) this.toggleCraft(false);
+    this.guide.show(v);
+    if (v) document.exitPointerLock?.(); else if (!this.debug) this.input.requestLock();
+    this.onCraftToggle?.(v);
   }
 
   sendState() {

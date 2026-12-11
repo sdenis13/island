@@ -44,6 +44,8 @@ export class Net {
           case 'edit': this.emit('edits', msg.e, false, msg.from); return;
           case 'pieces': for (const pc of msg.list) this.emit('build', { op: 'add', pc }, true); return;
           case 'build': this.emit('build', msg, false, msg.from); return;
+          case 'plants': for (const pl of msg.list) this.emit('plant', { op: 'add', pl }, true); return;
+          case 'plant': this.emit('plant', msg, false, msg.from); return;
           case 'notice': this.emit('notice', msg.text); return;
           case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
           case 'veh': this.emit('veh', msg, msg.from); return;
@@ -94,6 +96,11 @@ export class Net {
       return;
     }
     this.ws.send(JSON.stringify({ t: 'build', ...op }));
+  }
+  // Gardening: { op: 'add', pl } / { op: 'reap', id } / { op: 'del', id }. Echoed to everyone, us included.
+  sendPlant(op) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('plant', { t: 'plant', ...op }, false, this.id)); return; }
+    this.ws.send(JSON.stringify({ t: 'plant', ...op }));
   }
   // A tree / rock / log was gathered. Offline it happens straight away.
   sendGather(id) {

@@ -70,7 +70,7 @@
       </div>
       <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · M map<br>
         1 Shovel (left dig, right soil) · 2 Axe (chop, break, pick up) · 3 Spear · 4–9 build pieces (left build, right remove, middle copy)<br>
-        Tab crafting · F eat · H bandage · E raft / bed (Shift+E pick up raft) · L torch<br>
+        Tab crafting · I survival guide · F eat · H heal · E use / harvest / plant in a garden bed · P plant in the ground · L torch<br>
         Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</p>
       <div class="row">
         <button class="btn-settings">Settings</button>
@@ -104,6 +104,9 @@
     </div>
   </div>
 
+  <!-- Survival guide (I) -->
+  <div id="guide" class="screen hidden"></div>
+
   <!-- Disconnected -->
   <div id="disconnected" class="screen hidden">
     <div class="panel">
@@ -119,6 +122,7 @@
     <div id="top-right"><div id="clock">--:--</div><div id="place"></div></div>
     <div id="toast"></div>
     <div id="target-hint"></div>
+    <div id="seeds" class="hidden"></div>
     <div id="build-why" class="hidden"></div>
     <div id="build-info" class="hidden"></div>
     <div id="build-keys" class="hidden">Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R reset · V wood</div>

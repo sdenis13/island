@@ -130,6 +130,14 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0, walkable: true,
   },
+  // Garden bed: a raised 2 m x 2 m box of soil with four planting spots (see src/garden.js).
+  garden: {
+    name: 'Garden bed', len: 1, fixed: true, craft: { palm: 4, soil: 4 },
+    box: () => ({ min: v(-1, 0, -1), max: v(1, 0.32, 1) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
   bed: {
     name: 'Bed', len: 1, fixed: true, craft: { palm: 4, fiber: 6 },
     box: () => ({ min: v(-0.5, 0, -1.05), max: v(0.5, 0.45, 1.05) }),
@@ -238,6 +246,14 @@ export function pieceGeometry(type) {
       const parts = [];
       for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, st = new THREE.DodecahedronGeometry(0.13, 0); st.scale(1.3, 0.7, 1); st.translate(Math.cos(a) * 0.48, 0.07, Math.sin(a) * 0.48); parts.push(colorize(strip(st), 0.42)); }
       parts.push(colorize(strip(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 10).translate(0, 0.03, 0)), 0.12)); // coals
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'garden': {
+      const parts = [];
+      for (const [w, d, x, z] of [[2, 0.1, 0, -0.95], [2, 0.1, 0, 0.95], [0.1, 1.8, -0.95, 0], [0.1, 1.8, 0.95, 0]]) parts.push(colorize(strip(new THREE.BoxGeometry(w, 0.32, d).translate(x, 0.16, z)), 0.85));
+      parts.push(colorize(strip(new THREE.BoxGeometry(1.8, 0.26, 1.8).translate(0, 0.13, 0)), 0.28)); // soil
+      for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) parts.push(colorize(strip(new THREE.CylinderGeometry(0.2, 0.24, 0.04, 8).translate(x, 0.27, z)), 0.2)); // dug planting spots
       g = mergeGeometries(parts);
       break;
     }
