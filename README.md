@@ -52,7 +52,17 @@ and structural support with collapses from milestone 5.
   sail raft (a raft + 3 cloth + 2 rope + 2 hardwood, nearly twice as fast), iron axe (half the hits), iron shovel (digs twice as fast).
 - **Rafts:** launch one from the crafting menu while facing open water near the shore. Up to 4 players can ride; the first seat
   steers. Rafts stop when they reach shallow water, and they stay where you leave them (saved in the world).
-- **Torch:** craft one and press L; friends see your light too. Nights are dark.
+- **Fire:** campfires start cold. Look at one and press **E** with fibre for tinder: spin the bow drill (A and D in
+  turn, long steady strokes) until there's an ember, then blow on it (hold Space, let go to rest) to keep the glow in
+  the band until it catches. Your fire-starting skill grows with every fire. A fire burns about 5 minutes; E with wood
+  feeds it (up to 16). Only a burning fire cooks, gives light and keeps the sea-folk away.
+- **Torch:** craft one and light it at a burning fire (L). It burns about 10 minutes while it's on; friends see your light too. Nights are dark.
+- **Fishing:** craft a rod and press 3 twice to swap the spear for it. Cast onto open water, wait out the nibbles, click
+  the moment the float goes under, then reel: hold to wind in, let go when the line gets tight. Fishing skill grows with
+  every catch; feathers (a lure) bring bites sooner. Fish traps in shallow water catch fish while you're away.
+- **Birds:** junglefowl, pigeons and sandpipers peck about by day and run or fly off when you come near. Spear one, or
+  set a bird trap (baited with berries) on land. Roast the meat at a fire; birds also give feathers.
+- **Chest:** shared storage for everyone in the world (E; click moves one, Shift+click moves all).
 - **Survival:** health, food (empties in about 45 minutes) and air when diving. Long falls hurt. Food: coconuts from palms,
   and crabs (beaches) and fish (shallow water) caught with the spear; cook them at a campfire to fill up much more.
   Bandages (fibre + resin) heal. If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
@@ -142,6 +152,7 @@ node tests/survival.mjs  # support and collapses, gathering, costs, saving posit
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, soil in pieces, refunds, support, terrain holes
+node tests/camp.mjs     # fire (bow drill, skill, fuel, torches), the shared chest, fish and bird traps, the rod, birds, online sharing
 node tests/story.mjs    # the six plants and their catches, the Wardian case, the diary, shells and songs, tougher nights, theft, brewing, the ending online
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
@@ -174,6 +185,8 @@ src/crafting.js       items, recipes and the crafting menu
 src/vehicles.js       rafts: paddling, smoothing for other players, seats
 src/landmarks.js      the shipwreck and the volcano's lava and smoke
 src/mobs.js           conch maidens, the Matriarch, crabs and fish: host simulation, smoothing for others, attacks
+src/camp.js           campfires (lighting mini-game, fuel), torches, the shared chest, fish and bird traps
+src/fishing.js        the fishing rod: cast, bite, reel
 src/story.js          the story: the six species, Mara's letter, the endings, where the plants grow
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags

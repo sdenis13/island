@@ -113,7 +113,7 @@ const diary = await A.evaluate(() => {
   return { title: document.querySelector('.book-head h2').textContent, ticks, latin: body.querySelector('.latin')?.textContent, faded: !!body.querySelector('.sketch.faded'), read: g.story.read, n: tabs.length };
 });
 await A.screenshot({ path: '/tmp/diary.png' });
-ok(diary.ticks === 6 && diary.latin && !diary.faded && diary.read && diary.n === 17, `the diary ticks all six; a found plant's page has Mara's notes (${JSON.stringify(diary)})`);
+ok(diary.ticks === 6 && diary.latin && !diary.faded && diary.read && diary.n === 18, `the diary ticks all six; a found plant's page has Mara's notes (${JSON.stringify(diary)})`);
 await A.evaluate(() => window.__game.toggleGuide(false));
 
 // ---------- the maidens: shells and songs ----------

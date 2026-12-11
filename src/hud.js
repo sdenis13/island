@@ -25,6 +25,7 @@ export class Hud {
   setClock(text) { if (this.clockEl.textContent !== text) this.clockEl.textContent = text; }
   setPlace(text) { if (this.placeEl.textContent !== text) this.placeEl.textContent = text; }
   setTargetHint(text) { if (this.targetEl.textContent !== text) this.targetEl.textContent = text; }
+  setSlotLabel(i, text) { const el = this.slots[i]; if (el) el.innerHTML = `<b>${el.querySelector('b').textContent}</b>${text}`; }
   setSlot(i, building = i > 1) {
     this.slots.forEach((el, k) => el.classList.toggle('active', k === i));
     const b = building;

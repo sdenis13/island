@@ -108,7 +108,7 @@ await key(A2, 'KeyE'); await settle(A2);
 const off = await A2.evaluate(() => ({ ride: !!window.__game.ride, seated: window.__game.player.seated }));
 ok(!off.ride && !off.seated, 'got off the raft');
 // torch
-const torch = await A2.evaluate(() => { const g = window.__game; g.input.pressedSet.add('KeyL'); window.__step(2); return { on: g.torchOn, light: g.lights[0].intensity }; });
+const torch = await A2.evaluate(() => { const g = window.__game; g.camp.torchLeft = 60000; /* lit at a fire earlier */ g.input.pressedSet.add('KeyL'); window.__step(2); return { on: g.torchOn, light: g.lights[0].intensity }; });
 ok(torch.on && torch.light > 0, `torch lights up (${torch.light.toFixed(1)})`);
 // pick the raft back up
 await A2.evaluate(() => { const g = window.__game, v = [...g.vehicles.list.values()][0]; g.player.pos.set(v.pos.x + 1.5, g.player.pos.y, v.pos.z); window.__step(1); });

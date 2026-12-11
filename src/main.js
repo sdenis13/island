@@ -93,7 +93,7 @@ $('btn-offline').onclick = () => enter('OFFLINE' + Math.floor(Math.random() * 9)
 // Pause screen: shown whenever the mouse is released during play.
 function updatePause() {
   const inGame = !!(game && game.running);
-  show('pause', inGame && !input.locked && !game.craftMenu.open && !game.guide.open && !game.endingOpen && $('settings').classList.contains('hidden') && $('disconnected').classList.contains('hidden') && !debug);
+  show('pause', inGame && !input.locked && !game.craftMenu.open && !game.guide.open && !game.endingOpen && !game.camp?.chestId && $('settings').classList.contains('hidden') && $('disconnected').classList.contains('hidden') && !debug);
 }
 input.onLockChange = (locked) => { if (!locked && game) $('pause-title').textContent = 'Paused'; updatePause(); };
 $('pause').addEventListener('click', (e) => { if (e.target.closest('button')) return; audio.init(); input.requestLock(); });

@@ -170,6 +170,16 @@ export class Audio3D {
       }
       case 'brew': { const o = this.out(null, 1, 0.4); for (let i = 0; i < 6; i++) this.noise(o, t + i * 0.18, 0.15, { type: 'bandpass', f0: 500 + i * 120, f1: 300, q: 6, peak: 0.5, a: 0.01 }); [523, 659, 784, 1047].forEach((f, i) => this.tone(o, t + 1.1 + i * 0.22, 0.9, { f0: f, peak: 0.25, a: 0.02 })); break; }
       case 'page': { const o = this.out(null, 1, 0.25); this.noise(o, t, 0.35, { type: 'bandpass', f0: 3000, f1: 1500, q: 0.8, peak: 0.6, a: 0.05 }); this.tone(o, t + 0.25, 0.4, { f0: 784, peak: 0.2 }); this.tone(o, t + 0.45, 0.6, { f0: 1175, peak: 0.18 }); break; }
+      case 'ignite': { const o = this.out(pos, 8, 0.5); this.noise(o, t, 1.2, { type: 'lowpass', f0: 900, f1: 300, peak: 0.8, a: 0.15 }); this.noise(o, t + 0.1, 0.5, { type: 'bandpass', f0: 2500, f1: 1200, q: 2, peak: 0.3, a: 0.02 }); break; }
+      case 'ember': { const o = this.out(null, 1, 0.2); this.noise(o, t, 0.25, { type: 'bandpass', f0: 3000, f1: 2000, q: 3, peak: 0.5, a: 0.01 }); this.tone(o, t, 0.4, { f0: 880, f1: 990, peak: 0.15 }); break; }
+      case 'pickup': { const o = this.out(pos, 4, 0.4); this.noise(o, t, 0.12, { type: 'bandpass', f0: 1500, f1: 900, q: 1.5, peak: 0.6, a: 0.005 }); this.tone(o, t + 0.05, 0.15, { f0: 520, f1: 700, peak: 0.25 }); break; }
+      case 'cast': { const o = this.out(null, 1, 0.25); this.noise(o, t, 0.35, { type: 'bandpass', f0: 2500, f1: 600, q: 0.7, peak: 0.6, a: 0.02 }); break; }
+      case 'plop': { const o = this.out(pos, 6, 0.35); this.tone(o, t, 0.12, { type: 'sine', f0: 700, f1: 220, peak: 0.6, a: 0.003 }); this.noise(o, t, 0.2, { f0: 2000, f1: 500, peak: 0.3 }); break; }
+      case 'nibble': { const o = this.out(pos, 6, 0.3); this.tone(o, t, 0.06, { type: 'sine', f0: 900, f1: 500, peak: 0.4, a: 0.002 }); break; }
+      case 'bite': { const o = this.out(pos, 8, 0.6); this.noise(o, t, 0.4, { f0: 3000, f1: 500, peak: 0.9, a: 0.005 }); this.tone(o, t, 0.15, { type: 'sine', f0: 500, f1: 180, peak: 0.6, a: 0.002 }); break; }
+      case 'reel': { const o = this.out(null, 1, 0.08); this.noise(o, t, 0.05, { type: 'bandpass', f0: 4000, f1: 3500, q: 4, peak: 0.7, a: 0.002 }); break; }
+      case 'snap': { const o = this.out(null, 1, 0.3); this.tone(o, t, 0.08, { type: 'square', f0: 1800, f1: 300, peak: 0.4, a: 0.001 }); break; }
+      case 'flush': { const o = this.out(pos, 7, 0.35); for (let i = 0; i < 5; i++) this.noise(o, t + i * 0.06, 0.07, { type: 'bandpass', f0: 1100, f1: 700, q: 1.2, peak: 0.7, a: 0.004 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }
   }

@@ -13,9 +13,11 @@ export const ITEMS = {
   // the story's six specimens (src/story.js)
   specRafflesia: 'Rafflesia bloom', specGhost: 'Ghost orchid', specSilver: 'Silversword rosette', specBrighamia: 'Brighamia seed pod',
   specMoon: 'Moonflower', specCamellia: "Middlemist's Red cutting",
+  // fishing, birds and fire
+  rod: 'Fishing rod', birdRaw: 'Raw bird', birdCooked: 'Roast bird', feather: 'Feathers',
 };
 // Food: how much hunger each fills (F eats the best you have).
-export const FOOD = { fishCooked: 35, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, mushroom: 6, crabRaw: 6 };
+export const FOOD = { fishCooked: 35, birdCooked: 32, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
 export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone', 'soil'];
 export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -25,7 +27,11 @@ export const RECIPES = [
   { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Press L to light it. Friends see it too.' },
   { id: 'bench', name: 'Workbench', needs: { palm: 6, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
   { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights conch maidens (hit them while they sing), catches fish and crabs.' },
-  { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'Light, cooking, and the sea-folk keep away from it.' },
+  { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'E to light it (fibre for tinder, then the bow drill), E with wood to keep it going. Lit, it cooks, gives light and keeps the sea-folk away.' },
+  { id: 'rod', name: 'Fishing rod', needs: { palm: 2, fiber: 3 }, gives: { rod: 1 }, max: 1, desc: 'Press 3 again to swap spear and rod. Cast into the sea, strike when the float goes under, then reel in.' },
+  { id: 'fishtrap', name: 'Fish trap', needs: { palm: 3, fiber: 4, rope: 1 }, place: 'fishtrap', desc: 'Set it on the sea floor in shallow water. Catches a fish every few minutes (holds 3); E empties it.' },
+  { id: 'birdtrap', name: 'Bird trap', needs: { palm: 2, fiber: 4, berries: 1 }, place: 'birdtrap', desc: 'Set it on land, baited with berries. Catches a bird now and then; E takes it out.' },
+  { id: 'chest', name: 'Chest', needs: { palm: 6, rope: 1 }, place: 'chest', desc: 'Shared storage: everyone in this world can use it (E).' },
   { id: 'bed', name: 'Bed', needs: { palm: 4, fiber: 6 }, place: 'bed', desc: 'Press E on it to wake up there after you die.' },
   { id: 'spikes', name: 'Spike trap', needs: { palm: 3, stone: 1 }, place: 'spikes', desc: 'Hurts sea-folk that step on it, shell or no shell. Wears out.' },
   { id: 'firetrap', name: 'Fire trap', needs: { stone: 4, resin: 2 }, place: 'firetrap', desc: 'Burns sea-folk badly. Lasts longer than spikes.' },
@@ -36,6 +42,7 @@ export const RECIPES = [
   { id: 'draught', name: 'The draught', needs: { specRafflesia: 1, specGhost: 1, specSilver: 1, specBrighamia: 1, specMoon: 1, specCamellia: 1 }, gives: {}, fire: true, story: true,
     desc: 'Brew all six rare plants over a fire, then choose: pour it into the sea (the Accord) or burn it (the Bane). It decides for the whole world.' },
   { id: 'tea', name: 'Hibiscus tea', needs: { hibiscus: 2 }, gives: { tea: 1 }, fire: true, desc: 'Fills 14 hunger and heals 10 health.' },
+  { id: 'birdCooked', name: 'Roast bird', needs: { birdRaw: 1 }, gives: { birdCooked: 1 }, fire: true, desc: 'Roast bird fills 32 hunger (raw: 6).' },
   { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },
   { id: 'raft', name: 'Raft', needs: { palm: 12, rope: 4 }, gives: { raft: 1 }, bench: true, desc: 'Paddle between islands. Launch it below, near water.' },
   { id: 'sailraft', name: 'Sail raft', needs: { raft: 1, cloth: 3, rope: 2, hard: 2 }, gives: { sailraft: 1 }, bench: true, desc: 'Nearly twice as fast. Cloth is salvaged at the Wreck Islets.' },
@@ -46,7 +53,7 @@ export const RECIPES = [
 
 export function canCraft(r, inv, nearBench, nearFire) {
   if (r.bench && !nearBench) return 'Needs a workbench nearby';
-  if (r.fire && !nearFire) return 'Needs a campfire nearby';
+  if (r.fire && !nearFire) return 'Needs a lit campfire nearby';
   if (r.max && Object.keys(r.gives || {}).some((k) => (inv[k] || 0) >= r.max)) return 'You already have one';
   for (const [k, n] of Object.entries(r.needs)) if ((inv[k] || 0) < n) return `Needs ${n} ${ITEMS[k].toLowerCase()}`;
   return '';

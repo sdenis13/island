@@ -9,7 +9,7 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
 const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
 const TYPE_HP = { spikes: 150, firetrap: 250 };
@@ -21,7 +21,12 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'torch', 'raft', 'sailraft', 'ironAxe', 'ironShovel', 'spear', 'spearObs', 'bandage',
   'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid',
   'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
-  'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia']; // must match src/crafting.js
+  'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia',
+  'rod', 'birdRaw', 'birdCooked', 'feather']; // must match src/crafting.js
+// Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
+const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
+const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.
+const CHEST_KINDS = 40, CHEST_MAX = 9999;
 const SPECIES_IDS = ['rafflesia', 'ghost', 'silver', 'brighamia', 'moon', 'camellia']; // must match src/story.js
 // Gardening: minutes to ripen, which plants fruit again after harvest, which can go straight into the ground. Must match src/garden.js.
 const CROP_GROW = { palm: 20, jungle: 30, mangrove: 25, banana: 12, bush: 8, rafflesia: 40, hibiscus: 6, frangipani: 6, fern: 5, mushroom: 6, wildflower: 4, morningglory: 5, orchid: 20 };
@@ -262,9 +267,11 @@ export class World extends DurableObject {
       for (const p of this.peers()) p.send(out);
       return;
     }
+    if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest') { this.camp(ws, me, msg); return; }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
       const gone = this.pieces.get(msg.id);
+      if (gone.t === 'chest' && gone.items && Object.keys(gone.items).length) { ws.send(JSON.stringify({ t: 'notice', text: 'Empty the chest before taking it down.' })); return; }
       this.pieces.delete(msg.id);
       this.sql.exec('DELETE FROM pieces WHERE id = ?', msg.id);
       const out = JSON.stringify({ t: 'build', op: 'del', id: msg.id, c: msg.c ? 1 : 0, from: me.id });
@@ -285,10 +292,46 @@ export class World extends DurableObject {
     const a = Array.isArray(pc.a) ? pc.a.filter((x) => typeof x === 'string' && x.length <= 12).slice(0, 4) : [];
     if (this.pieces.size >= MAX_PIECES) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has reached its building limit.' })); return; }
     const rec = { id: pc.id, t: pc.t, m: pc.m, l: pc.l, p: pc.p.map((x) => +x.toFixed(3)), q: pc.q.map((x) => +x.toFixed(5)), a };
+    if (TRAPS[rec.t]) rec.c = Date.now();   // traps start catching from when they're set
+    if (rec.t === 'chest') rec.items = {};
     this.pieces.set(rec.id, rec);
     this.sql.exec('INSERT INTO pieces (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
     const out = JSON.stringify({ t: 'build', op: 'add', pc: rec, from: me.id });
     for (const p of this.peers()) p.send(out);
+  }
+
+  // Campfires, traps and chests.
+  // fire: { id, f } sets when the fire burns out (0 = out). collect: empties a trap (the server counts the catch).
+  // chest: { id, k, n } puts n of item k in (n < 0 takes them out, only if they're there).
+  camp(ws, me, msg) {
+    if (!this.rateOk(ws)) return;
+    const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
+    if (!pc) return;
+    const now = Date.now(), save = () => this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+    const send = (o) => { const out = JSON.stringify({ t: 'build', ...o, id: pc.id, from: me.id }); for (const p of this.peers()) p.send(out); };
+    if (msg.op === 'fire') {
+      if (pc.t !== 'campfire' || typeof msg.f !== 'number' || !Number.isFinite(msg.f)) return;
+      const f = msg.f === 0 ? 0 : Math.round(msg.f);
+      if (f !== 0 && (f < now - 5000 || f > now + FIRE_MAX_MS + 5000)) return;
+      pc.f = f; save();
+      send({ op: 'fire', f });
+    } else if (msg.op === 'collect') {
+      const tr = TRAPS[pc.t];
+      if (!tr) return;
+      const n = Math.min(tr.cap, Math.floor((now - (pc.c ?? now)) / tr.every));
+      if (n < 1) return;
+      pc.c = now; save();
+      send({ op: 'collect', c: now, n, k: tr.item });
+    } else if (msg.op === 'chest') {
+      const k = msg.k, n = msg.n;
+      if (pc.t !== 'chest' || !RESOURCES.includes(k) || !Number.isInteger(n) || n === 0 || Math.abs(n) > CHEST_MAX) return;
+      const items = pc.items || (pc.items = {}), have = items[k] || 0;
+      if (n < 0 && have < -n) return;
+      if (n > 0 && (have + n > CHEST_MAX || (!have && Object.keys(items).length >= CHEST_KINDS))) return;
+      if (have + n) items[k] = have + n; else delete items[k];
+      save();
+      send({ op: 'chest', k, n, items });
+    }
   }
 
   // Gardening. add: plant something (the server stamps the time); reap: harvest a ripe plant; del: dig it up.
@@ -368,6 +411,11 @@ export class World extends DurableObject {
       const pol = {};
       if (st.pol && typeof st.pol === 'object') for (const [k, v] of Object.entries(st.pol).slice(0, 20)) if (/^-?\d{1,3},-?\d{1,3},\d{1,4}$/.test(k) && Number.isFinite(v)) pol[k] = Math.round(v);
       rec.story = { found, pol, read: !!st.read };
+    }
+    // skills that grow with practice (0..10)
+    if (msg.skills && typeof msg.skills === 'object') {
+      rec.skills = {};
+      for (const k of ['fire', 'fish']) { const v = msg.skills[k]; if (Number.isFinite(v)) rec.skills[k] = Math.max(0, Math.min(10, Math.round(v * 100) / 100)); }
     }
     this.sql.exec('INSERT INTO players (name, data) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET data = excluded.data', me.name.toLowerCase(), JSON.stringify(rec));
   }

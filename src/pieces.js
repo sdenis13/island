@@ -145,6 +145,30 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0,
   },
+  // A shared chest: everyone in the world can put things in and take them out (E).
+  chest: {
+    name: 'Chest', len: 1, fixed: true, craft: { palm: 6, rope: 1 },
+    box: () => ({ min: v(-0.5, 0, -0.32), max: v(0.5, 0.62, 0.32) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  // A woven fish trap: set it on the sea floor in shallow water; fish swim in and can't find the way out.
+  fishtrap: {
+    name: 'Fish trap', len: 1, fixed: true, craft: { palm: 3, fiber: 4, rope: 1 }, water: true,
+    box: () => ({ min: v(-0.45, 0, -0.3), max: v(0.45, 0.55, 0.3) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0, walkable: true,
+  },
+  // A bird trap: a stick cage propped up over a little bait; a bird walks in, the stick falls.
+  birdtrap: {
+    name: 'Bird trap', len: 1, fixed: true, craft: { palm: 2, fiber: 4, berries: 1 }, land: true,
+    box: () => ({ min: v(-0.35, 0, -0.35), max: v(0.35, 0.45, 0.35) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0, walkable: true,
+  },
 };
 export const PIECE_KEYS = Object.keys(PIECES);
 
@@ -267,6 +291,33 @@ function pieceGeometryInner(type) {
       const parts = [colorize(strip(new THREE.BoxGeometry(1, 0.22, 2.1).translate(0, 0.16, 0)), 0.85)];
       parts.push(colorize(strip(new THREE.BoxGeometry(0.92, 0.1, 1.95).translate(0, 0.32, 0.02)), 1.6)); // woven mat (lighter)
       parts.push(colorize(strip(new THREE.BoxGeometry(0.6, 0.1, 0.3).translate(0, 0.42, -0.8)), 1.8));   // pillow
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'chest': {
+      const parts = [colorize(strip(new THREE.BoxGeometry(1, 0.44, 0.64).translate(0, 0.22, 0)), 0.82)];
+      parts.push(colorize(strip(new THREE.CylinderGeometry(0.32, 0.32, 1, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 1).translate(0, 0.44, 0)), 0.95)); // domed lid
+      for (const x of [-0.36, 0.36]) parts.push(colorize(strip(new THREE.BoxGeometry(0.06, 0.62, 0.68).translate(x, 0.31, 0)), 0.32)); // dark bands
+      parts.push(colorize(strip(new THREE.BoxGeometry(0.12, 0.14, 0.04).translate(0, 0.4, 0.33)), 0.25)); // clasp
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'fishtrap': {
+      const parts = [];
+      for (let i = 0; i < 10; i++) { // woven ribs of a basket lying on its side
+        const a = (i / 10) * Math.PI * 2;
+        parts.push(colorize(strip(new THREE.CylinderGeometry(0.018, 0.018, 0.86, 3).rotateZ(Math.PI / 2).translate(0, 0.26 + Math.sin(a) * 0.24, Math.cos(a) * 0.24)), 0.9));
+      }
+      for (const x of [-0.42, -0.14, 0.14, 0.42]) parts.push(colorize(strip(new THREE.TorusGeometry(0.25, 0.02, 3, 12).rotateY(Math.PI / 2).translate(x, 0.26, 0)), 0.75));
+      parts.push(colorize(strip(new THREE.ConeGeometry(0.24, 0.35, 10, 1, true).rotateZ(Math.PI / 2).translate(-0.3, 0.26, 0)), 0.65)); // the funnel in
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'birdtrap': {
+      const parts = [];
+      for (let i = 0; i < 7; i++) for (const z of [-0.3, 0.3]) parts.push(colorize(strip(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 3).rotateZ(Math.PI / 2).translate(0, 0.04 + i * 0.06, z)), 0.85)); // log-cabin sides
+      for (let i = 0; i < 7; i++) for (const x of [-0.3, 0.3]) parts.push(colorize(strip(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 3).rotateX(Math.PI / 2).translate(x, 0.07 + i * 0.06, 0)), 0.8));
+      for (let i = 0; i < 6; i++) parts.push(colorize(strip(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 3).rotateX(Math.PI / 2).translate(-0.25 + i * 0.1, 0.44, 0)), 0.9)); // roof sticks
       g = mergeGeometries(parts);
       break;
     }

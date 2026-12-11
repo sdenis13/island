@@ -171,8 +171,8 @@ ok(g2.title === 'Gardening' && g2.rows === 13 && g2.raff, `the Gardening page li
 await A.keyboard.press('ArrowRight');
 const g3 = await A.evaluate(() => document.querySelector('.book-head h2').textContent);
 const pages = [];
-for (let i = 0; i < 17; i++) { pages.push(await A.evaluate(() => [document.querySelector('.book-head h2').textContent, document.querySelector('.book-body').textContent.length])); await A.keyboard.press('ArrowRight'); }
-ok(g3 === 'Food & health' && pages.length === 17 && pages.every(([, n]) => n > 200), `arrow keys turn pages; every page has content (${pages.map(([t, n]) => `${t} ${n}`).join(', ')})`);
+for (let i = 0; i < 18; i++) { pages.push(await A.evaluate(() => [document.querySelector('.book-head h2').textContent, document.querySelector('.book-body').textContent.length])); await A.keyboard.press('ArrowRight'); }
+ok(g3 === 'Food & health' && pages.length === 18 && pages.every(([, n]) => n > 200), `arrow keys turn pages; every page has content (${pages.map(([t, n]) => `${t} ${n}`).join(', ')})`);
 await A.screenshot({ path: '/tmp/guide.png' });
 await A.evaluate(() => H.key('KeyI'));
 ok(await A.evaluate(() => !window.__game.guide.open && document.getElementById('guide').classList.contains('hidden')), 'I closes it again');

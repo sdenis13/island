@@ -21,6 +21,8 @@ import { Vehicles } from './vehicles.js';
 import { createLandmarks } from './landmarks.js';
 import { Garden, SeedPicker, CROPS, CROP_KEYS, growMs } from './garden.js';
 import { Guide } from './guide.js';
+import { Camp, TRAPS } from './camp.js';
+import { Fishing } from './fishing.js';
 import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } from './story.js';
 
 export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
@@ -126,12 +128,24 @@ export class Game {
     this.seedPicker = new SeedPicker(document.getElementById('seeds'));
     this.guide = new Guide(document.getElementById('guide'), this, { gather: GATHER });
     this.story = { found: [], pol: {}, read: false }; // the diary: species found (in order), hand-pollinated plants
+    this.skills = { fire: 0, fish: 0 };                // get better with practice (0..10)
+    this.hand3 = 'spear';                              // slot 3 holds the spear or the fishing rod (press 3 again to swap)
     this.ending = null;                                 // the world's ending once someone brews the draught
     document.addEventListener('keydown', (e) => { // Esc closes the brewing choice ("not yet")
       if (e.code !== 'Escape' || !this.endingOpen) return;
       document.getElementById('ending').classList.add('hidden'); this.endingOpen = false;
     });
     this.veg.setDayIndex(() => Math.floor(this.net.now() / 1000 / DAY_LENGTH + 0.05));
+    this.camp = new Camp(this);
+    this.fishing = new Fishing(this);
+    this.net.offlineBuild = (op) => this.camp.offline(op);
+    this.mobs.onFlush = (m) => { if (m.pos.distanceTo(this.player.pos) < 30) this.audio.play('flush', m.pos.clone()); };
+    // traps go where they work: fish traps on the sea floor in shallow water, bird traps on land
+    this.tool.placeCheck = (t, pos) => {
+      if (t === 'fishtrap') { const d = SEA - pos.y; return d < 0.3 ? 'Set it in the sea, on the bottom in shallow water' : d > 3.5 ? 'Too deep: shallow water only' : ''; }
+      if (t === 'birdtrap' && pos.y < SEA + 0.2) return 'Bird traps go on dry land';
+      return '';
+    };
     this.mobs.onSing = (m, friend) => { if (m.pos.distanceTo(this.player.pos) < 45) this.audio.play('sing', m.pos.clone(), { friend }); };
     this.placing = null;
     // torch lights: [0] is ours, the rest follow friends carrying lit torches
@@ -191,6 +205,7 @@ export class Game {
     });
     net.on('build', (op, initial, from) => {
       let pc = null;
+      if (op.op === 'fire' || op.op === 'collect' || op.op === 'chest') { this.camp.onBuild(op, from); return; }
       if (op.op === 'hp') { this.build.setHp(op.id, op.h); return; }
       if (op.op === 'toggle') { // server sends the new state; offline we flip it here
         const cur = this.build.pieces.get(op.id);
@@ -412,7 +427,7 @@ export class Game {
     const m = this.mobs.list.get(id);
     if (m) this.mobs.kill(id);
     if (by === this.net.id) {
-      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : {};
+      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : MOB[type]?.bird ? { birdRaw: 1, feather: type === 'fowl' ? 2 : 1 } : {};
       for (const [k, n] of Object.entries(loot)) this.inv[k] += n;
       this.invChanged = true;
       if (Object.keys(loot).length) this.hud.toast(Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.4);
@@ -424,7 +439,7 @@ export class Game {
     if (net.isHost) {
       const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride, spec: this.ending ? 0 : this.specimenCount() }];
       for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit, spec: this.ending ? 0 : a.spec || 0 });
-      const fires = [...this.fires.values()].map((f) => f.pos);
+      const fires = this.camp.litFires().map((f) => f.pos); // only burning fires keep them off
       const night = this.sky.state.night;
       if (night > 0.6 && !this.raidNight) { this.raidNight = true; if (!this.ending) this.maybeRaid(players); }
       else if (night < 0.3) this.raidNight = false;
@@ -498,11 +513,12 @@ export class Game {
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.3, 0.25) });
     for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.13 - i * 0.03, 0.5 - i * 0.1, 6), mat); c.position.set((i - 1) * 0.08, 0.32, (i % 2) * 0.06); flame.add(c); }
     flame.position.copy(pc.p);
+    flame.visible = false; // until it's lit (src/camp.js)
     this.scene.add(flame);
     this.fires.set(pc.id, { pos: pc.p.clone(), flame });
   }
   removeFire(id) { const f = this.fires.get(id); if (f) { this.scene.remove(f.flame); this.fires.delete(id); } }
-  nearFire() { for (const f of this.fires.values()) if (f.pos.distanceTo(this.player.pos) < 4) return true; return false; }
+  nearFire() { return this.camp.nearLitFire(4); } // cooking needs a burning fire
   nearBed() {
     const p = this.player.pos;
     for (const id of this.build.near(p.x - 3, p.z - 3, p.x + 3, p.z + 3)) { const pc = this.build.pieces.get(id); if (pc.t === 'bed' && pc.p.distanceTo(p) < 2.8) return pc; }
@@ -585,6 +601,7 @@ export class Game {
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: E tilts it, nothing else
       if (this.openCase()) return;
+      if (this.camp.use()) return;
       if (this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
       const door = this.aimedDoor();
       if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
@@ -603,7 +620,7 @@ export class Game {
     if (!this.ride) {
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // building: the build hints show instead
       const door = this.aimedDoor();
-      this.raftHint = this.caseHint();
+      this.raftHint = this.caseHint() || this.camp.hint();
       if (this.raftHint) return;
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
@@ -687,6 +704,7 @@ export class Game {
     if (typeof saved.hp === 'number') this.hp = Math.max(20, saved.hp);
     if (typeof saved.food === 'number') this.food = saved.food;
     if (Array.isArray(saved.spawn)) this.spawnPos = new THREE.Vector3().fromArray(saved.spawn);
+    if (saved.skills) this.skills = { fire: +saved.skills.fire || 0, fish: +saved.skills.fish || 0 };
     if (saved.story) this.story = { found: saved.story.found || [], pol: saved.story.pol || {}, read: !!saved.story.read };
     this.lastIsland = undefined;
   }
@@ -700,13 +718,21 @@ export class Game {
   saveNow(force = false) {
     if (this.net.offline) return;
     const p = this.player.pos;
-    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)}|${JSON.stringify(this.story)}`;
+    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)}|${JSON.stringify(this.story)}|${JSON.stringify(this.skills)}`;
     if (!force && key === this.savedKey) return;
     this.savedKey = key;
-    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined, story: this.story });
+    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined, story: this.story, skills: this.skills });
   }
 
   selectSlot(i, keepRotation = false) {
+    // slot 3 again: swap the spear and the fishing rod
+    if (SLOTS[i] === 'spear' && (i === this.slot || !(this.inv.spear || this.inv.spearObs)) && !this.placing) {
+      const has = { spear: this.inv.spear > 0 || this.inv.spearObs > 0, rod: this.inv.rod > 0 };
+      const next = i === this.slot ? (this.hand3 === 'rod' ? 'spear' : 'rod') : has.spear ? 'spear' : 'rod';
+      if (has[next]) this.hand3 = next;
+      this.hud.setSlotLabel(i, this.hand3 === 'rod' ? 'Rod' : 'Spear');
+      if (i === this.slot) return;
+    }
     if (this.placing) { this.placing = null; this.tool.setActive(false); if (i === this.slot) { this.selectSlotForce(i); return; } }
     if (i === this.slot && !keepRotation) return;
     this.selectSlotForce(i, keepRotation);
@@ -813,10 +839,8 @@ export class Game {
     if (inp.pressed('KeyH') && !this.dead) this.bandage();
     this.updateSurvival(dt);
     this.attackCool -= dt; this.thrust = Math.max(0, this.thrust - dt * 4);
-    if (inp.pressed('KeyL')) {
-      if (this.inv.torch > 0) { this.torchOn = !this.torchOn; this.sendState(); }
-      else this.hud.toast('Craft a torch first (Tab)', 1.5);
-    }
+    if (inp.pressed('KeyL') && !this.dead) this.camp.toggleTorch(); // a torch lights only at a burning fire
+    this.camp.update(dt);
     this.raftHint = '';
     if (playing) this.updateRide(dt);
     this.vehicles.update(dt, this.time, this.ride && this.ride.seat === 0 ? this.ride.v : null);
@@ -859,7 +883,9 @@ export class Game {
     else this.tool.show(null);
     if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
     if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
-    if (SLOTS[this.slot] === 'spear' && playing && !this.dead) this.updateSpear(dt, dir);
+    const rodInHand = SLOTS[this.slot] === 'spear' && this.hand3 === 'rod' && playing && !this.placing;
+    this.fishing.update(dt, dir, rodInHand);
+    if (SLOTS[this.slot] === 'spear' && !rodInHand && playing && !this.dead) this.updateSpear(dt, dir);
     this.updateMobs(dt);
 
     // dig / fill targeting (shovel)
@@ -894,7 +920,7 @@ export class Game {
     this.shovel.visible = hands && this.slot === 0 && !this.placing;
     this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
     this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
-    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && (this.inv.spear > 0 || this.inv.spearObs > 0);
+    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && this.hand3 !== 'rod' && !this.placing && (this.inv.spear > 0 || this.inv.spearObs > 0);
     this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
     this.spearTip.material.color.setHex(this.inv.spearObs ? 0x2a2035 : 0x8a8d90);
     this.updateTorches(dt);
@@ -1238,7 +1264,7 @@ export class Game {
     // the other lights go to the nearest friends' torches and campfires
     const src = [];
     for (const a of this.avatars.list.values()) if (a.torch && a.root.visible) src.push({ x: a.pos.x, y: a.pos.y + 1.9, z: a.pos.z, i: 10 });
-    for (const f of this.fires.values()) {
+    for (const f of this.camp.litFires()) {
       src.push({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z, i: 16 });
       f.flame.children.forEach((c, k) => { c.scale.y = 1 + Math.sin(this.time * (9 + k * 3) + k) * 0.18; });
     }

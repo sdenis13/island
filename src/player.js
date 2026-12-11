@@ -63,6 +63,7 @@ export class Player {
 
     if (inp.pressed('Backquote') && this.debug) { this.fly = !this.fly; this.vel.set(0, 0, 0); }
     if (this.seated) { this.speed = 0; this.onGround = false; this.setCamera(dt); return; } // riding a raft: the game moves us
+    if (this.busy) { this.speed = 0; this.vel.set(0, 0, 0); this.setCamera(dt); return; } // busy with our hands (lighting a fire)
     // Don't simulate until the ground under us is meshed (avoids falling through on load / fast travel).
     if (!t.isLoaded(this.pos.x, this.pos.z)) { this.setCamera(dt); return; }
     if (this.waitingForGround) {

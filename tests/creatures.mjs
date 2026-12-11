@@ -17,7 +17,7 @@ async function open(query, name = 'Tester') {
       sim(seconds, night = g.sky.state.night) {
         for (let i = 0; i < seconds * 30; i++) {
           const players = [{ id: g.net.id, pos: g.player.pos, alive: !g.dead, ride: false }];
-          for (const e of g.mobs.simulate(1 / 30, players, [...g.fires.values()].map((f) => f.pos), night, g.net.id)) g.hurt(e.dmg, e.from);
+          for (const e of g.mobs.simulate(1 / 30, players, g.camp.litFires().map((f) => f.pos), night, g.net.id)) g.hurt(e.dmg, e.from);
         }
       },
       crawlerAt(dx, dz) { const p = g.player.pos, x = p.x + dx, z = p.z + dz; return g.mobs.make('test-' + Math.random(), 'crawler', x, g.gen.height(x, z), z); },
@@ -56,7 +56,7 @@ ok(!kill.alive && kill.fiber === 1, `spear hits while she sings kill a conch mai
 
 // 3) a campfire keeps them away
 await A.evaluate(() => { const g = window.__game, p = g.player.pos; H.put('campfire', 1, p.x + 1.2, p.y, p.z); });
-await A.waitForTimeout(200); await A.evaluate(() => window.__step(1));
+await A.waitForTimeout(200); await A.evaluate(() => { const g = window.__game; for (const pc of g.build.pieces.values()) if (pc.t === 'campfire') pc.rec.f = g.net.now() + 600000; window.__step(1); }); // lit
 const fire = await A.evaluate(() => {
   const g = window.__game; g.hp = 100; g.mobs.clear();
   const c = H.crawlerAt(14, 0); H.sim(20);
@@ -109,7 +109,7 @@ const crab = await A.evaluate(() => {
   H.put('campfire', 1, sp.x + 1, sp.y, sp.z + 1);
   return g.inv.crabRaw;
 });
-await A.waitForTimeout(300); await A.evaluate(() => window.__step(1));
+await A.waitForTimeout(300); await A.evaluate(() => { const g = window.__game; for (const pc of g.build.pieces.values()) if (pc.t === 'campfire') pc.rec.f = g.net.now() + 600000; window.__step(1); }); // lit
 const cooked = await A.evaluate(() => { const g = window.__game; g.toggleCraft(true); g.craftMenu.render(); document.querySelector('#craft [data-recipe="crabCooked"]').click(); g.toggleCraft(false); return { raw: g.inv.crabRaw, cooked: g.inv.crabCooked }; });
 ok(crab === 1 && cooked.raw === 0 && cooked.cooked === 1, `speared a crab and cooked it at the campfire (${JSON.stringify(cooked)})`);
 await A.close();

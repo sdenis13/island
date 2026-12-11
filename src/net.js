@@ -94,7 +94,8 @@ export class Net {
   // Building: { op: 'add', pc } or { op: 'del', id }. The server echoes it to everyone (us included).
   sendBuild(op) {
     if (this.offline || !this.ws || this.ws.readyState !== 1) {
-      queueMicrotask(() => this.emit('build', op, false, this.id));
+      const o = this.offlineBuild ? this.offlineBuild(op) : op; // the game plays the server's part (traps, chests)
+      if (o) queueMicrotask(() => this.emit('build', o, false, this.id));
       return;
     }
     this.ws.send(JSON.stringify({ t: 'build', ...op }));

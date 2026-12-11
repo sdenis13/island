@@ -50,6 +50,7 @@ export class Guide {
       ['Defence', () => this.defence()],
       ['Gardening', () => this.gardening()],
       ['Food & health', () => this.food()],
+      ['Fire, fish & fowl', () => this.camp()],
       ['Sea & islands', () => this.sea()],
       ['Controls', () => this.controls()],
     ];
@@ -185,8 +186,29 @@ export class Guide {
     ${now.length ? `<p class="note">Your world has ${now.length} plant${now.length > 1 ? 's' : ''} growing, ${ripe} ready to harvest.</p>` : ''}`;
   }
 
+  camp() {
+    const sk = this.game.skills || {};
+    return `<h3>Fire</h3>
+    <p>A campfire (${key('Tab')}) starts out cold. Look at it and press ${key('E')} to light it: you need one <b>fibre</b> for tinder.</p>
+    <ul><li><b>The bow drill:</b> press ${key('A')} and ${key('D')} in turn, in long, steady strokes, until the heat bar is full. Too fast, or the same key twice, and the cord slips.</li>
+      <li><b>The ember:</b> hold ${key('Space')} to blow on it and let go to rest. Keep the glow inside the green band until it catches. Blow too hard and it goes out; that costs the tinder.</li>
+      <li>A fire burns about 5 minutes. ${key('E')} with wood adds more (driftwood 3 min, palm 2½, hardwood 4; up to 16).</li>
+      <li>Only a <b>burning</b> fire cooks, gives light and keeps the sea-folk away. Your <b>torch</b> lights at one (${key('L')}) and burns for about 10 minutes while it's on.</li></ul>
+    <p class="note">Fire-starting skill: <b>${Math.floor(sk.fire || 0)}/10</b>. Every fire you light makes the next one easier (more heat per stroke, a wider band).</p>
+    <h3>Fishing</h3>
+    <p>Craft a <b>fishing rod</b>, then press ${key('3')} twice to swap the spear for it. Aim at open water and click to cast.</p>
+    <ul><li>Small dips are nibbles: wait. When the float goes right under, <b>click at once</b>.</li>
+      <li>Then reel: hold the mouse button to wind in; let go when the line bar gets red, or it snaps. Big fish (more often in deep water) fight harder and give two.</li>
+      <li>Bites come sooner at dawn and dusk, in deeper water, and if you carry <b>feathers</b> (for a lure).</li>
+      <li>A <b>fish trap</b> on the sea floor in shallow water catches a fish every 4 minutes or so and holds 3.</li></ul>
+    <p class="note">Fishing skill: <b>${Math.floor(sk.fish || 0)}/10</b>: a longer moment to strike and less strain on the line.</p>
+    <h3>Birds</h3>
+    <p>By day <b>junglefowl</b> scratch about in the woods, <b>pigeons</b> keep to the rocks and hills, and <b>sandpipers</b> run along the beaches. They run or fly off when you come close, so a spear hit takes a careful approach.</p>
+    <p>A <b>bird trap</b> on land, baited with berries, catches one every 6 minutes or so. Roast the bird at a fire. Birds also give feathers.</p>
+    <h3>The chest</h3><p>A <b>chest</b> is shared with everyone in the world: ${key('E')} opens it; click moves one, Shift+click moves them all. Empty it before you take it down.</p>`;
+  }
   food() {
-    const rows = Object.entries(FOOD).map(([k, n]) => [ITEMS[k], `+${n}`, { fishCooked: 'Spear fish in the shallows, cook at a campfire', crabCooked: 'Spear crabs on the beach, cook at a campfire', tea: 'Also heals 10 health', coconut: 'Palms, or grow your own', banana: 'Banana plants', berries: 'Grow a berry bush', mushroom: 'Pick or grow glow mushrooms' }[k] || (k.endsWith('Raw') ? 'Cook it at a campfire' : '')]);
+    const rows = Object.entries(FOOD).map(([k, n]) => [ITEMS[k], `+${n}`, { fishCooked: 'Rod, fish trap or spear; cook at a campfire', birdCooked: 'Spear a bird or trap one; roast at a campfire', crabCooked: 'Spear crabs on the beach, cook at a campfire', tea: 'Also heals 10 health', coconut: 'Palms, or grow your own', banana: 'Banana plants', berries: 'Grow a berry bush', mushroom: 'Pick or grow glow mushrooms' }[k] || (k.endsWith('Raw') ? 'Cook it at a campfire' : '')]);
     return `<p>Press ${key('F')} to eat; it picks the best food you have.</p>${table(['Food', 'Hunger', 'Notes'], rows)}
     <h3>Healing</h3><ul><li>Health comes back slowly while your food bar is more than half full.</li>
       <li>${key('H')} uses a <b>herbal salve</b> (+60) if you have one, otherwise a <b>bandage</b> (+35).</li>

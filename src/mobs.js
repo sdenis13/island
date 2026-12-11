@@ -12,7 +12,12 @@ export const MOB = {
   brute: { name: 'Matriarch', hp: 160, speed: 2.3, radius: 1.2, height: 3.0, dmg: 25, breaks: 30, song: 1.4 },   // leads raids, smashes walls
   crab: { name: 'crab', hp: 5, speed: 2.6, radius: 0.3, height: 0.3 },
   fish: { name: 'fish', hp: 5, speed: 1.8, radius: 0.3, height: 0.25 },
+  // birds: peck about by day, run or fly off when you come near. The spear (or a bird trap) gets you their meat.
+  fowl: { name: 'junglefowl', hp: 8, speed: 1.1, run: 5.2, radius: 0.3, height: 0.5, flee: 4.5, bird: true },
+  pigeon: { name: 'pigeon', hp: 5, speed: 0.8, radius: 0.25, height: 0.35, flee: 5.5, bird: true, flies: true },
+  piper: { name: 'sandpiper', hp: 4, speed: 1.5, radius: 0.2, height: 0.3, flee: 6.5, bird: true, flies: true },
 };
+export const BIRDS = ['fowl', 'pigeon', 'piper'];
 const SEAFOLK = { crawler: true, brute: true };
 // Damage to a conch maiden depends on her shell: shut tight she barely feels it; singing (about to strike) she is open.
 export const SHELL = { closed: 0.15, walking: 0.6, singing: 1.6 };
@@ -99,6 +104,44 @@ function crabMesh() {
   g.userData.skin = shell;
   return g;
 }
+// A small bird, facing -z. userData: head (pecks), wings (flap in flight), legs, skin.
+function birdMesh(type) {
+  const g = new THREE.Group();
+  const C = {
+    fowl: { body: lin(0.62, 0.22, 0.08), wing: lin(0.45, 0.16, 0.06), head: lin(0.85, 0.45, 0.12), tail: lin(0.05, 0.22, 0.12), beak: lin(0.8, 0.72, 0.5), size: 1 },
+    pigeon: { body: lin(0.52, 0.54, 0.6), wing: lin(0.42, 0.44, 0.5), head: lin(0.3, 0.45, 0.42), tail: lin(0.3, 0.31, 0.36), beak: lin(0.25, 0.22, 0.22), size: 0.7 },
+    piper: { body: lin(0.66, 0.56, 0.42), wing: lin(0.46, 0.38, 0.28), head: lin(0.7, 0.6, 0.46), tail: lin(0.4, 0.33, 0.25), beak: lin(0.15, 0.13, 0.12), size: 0.55 },
+  }[type];
+  const m = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const skin = m(C.body);
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), skin); body.scale.set(0.85, 0.85, 1.3); body.position.y = 0.3; body.castShadow = true; g.add(body);
+  const head = new THREE.Group(); head.position.set(0, 0.42, -0.17); g.add(head);
+  head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), m(C.head)));
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.025, type === 'piper' ? 0.2 : 0.08, 4).rotateX(-Math.PI / 2), m(C.beak)); beak.position.z = type === 'piper' ? -0.17 : -0.1; head.add(beak);
+  if (type === 'fowl') { // red comb and wattle
+    const red = m(lin(0.85, 0.06, 0.05));
+    const comb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, 0.1), red); comb.position.set(0, 0.08, -0.01); head.add(comb);
+    const wat = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.03), red); wat.position.set(0, -0.06, -0.06); head.add(wat);
+  }
+  const eyeM = m(lin(0.02, 0.02, 0.02));
+  for (const x of [-0.06, 0.06]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), eyeM); e.position.set(x, 0.02, -0.05); head.add(e); }
+  // tail: a tall arched fan on the junglefowl, short on the others
+  const tailM = m(C.tail);
+  if (type === 'fowl') for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 0.08).translate(0, 0.17, 0), tailM); f.position.set((i - 1.5) * 0.03, 0.34, 0.18); f.rotation.x = 0.5 + i * 0.12; g.add(f); }
+  else { const f = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.16).translate(0, 0, 0.08), tailM); f.position.set(0, 0.3, 0.18); f.rotation.x = -0.2; g.add(f); }
+  const wings = [];
+  for (const side of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(side * 0.13, 0.36, 0); g.add(w);
+    w.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.025, 0.26).translate(side * 0.12, 0, 0.02), m(C.wing)));
+    w.rotation.z = -side * 1.35; // folded down along the body
+    wings.push(w);
+  }
+  const legM = m(type === 'fowl' ? lin(0.55, 0.5, 0.3) : lin(0.65, 0.35, 0.35)), legs = [];
+  for (const x of [-0.05, 0.05]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 3).translate(0, -0.1, 0), legM); l.position.set(x, 0.2, 0); g.add(l); legs.push(l); }
+  g.userData = { head, wings, legs, skin, bird: true };
+  g.scale.setScalar(C.size * 1.15);
+  return g;
+}
 function fishMesh(rand) {
   const g = new THREE.Group();
   const c = [lin(0.95, 0.65, 0.15), lin(0.3, 0.6, 0.95), lin(0.9, 0.35, 0.45)][Math.floor(rand() * 3)];
@@ -120,7 +163,8 @@ export class Mobs {
   }
   make(id, type, x, y, z) {
     const m = { id, type, pos: new THREE.Vector3(x, y, z), yaw: this.rand() * 6.28, hp: MOB[type].hp, anim: 0, buf: [], phase: this.rand() * 6, cool: 0, wind: 0, flash: 0, target: null, wander: null, flee: 0 };
-    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : fishMesh(this.rand);
+    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : MOB[type].bird ? birdMesh(type) : fishMesh(this.rand);
+    m.fly = 0; m.peck = 0;
     m.closed = 0;
     this.scene.add(m.mesh);
     this.list.set(id, m);
@@ -231,6 +275,9 @@ export class Mobs {
         if (nearest && nd < 4) { m.flee = 1.5; m.fleeFrom = nearest.pos.clone(); }
         if (m.flee > 0) { m.flee -= dt; goal = m.pos.clone().add(m.pos.clone().sub(m.fleeFrom).setY(0).normalize().multiplyScalar(3)); }
         else { goal = this.wanderGoal(m, 5); speed *= 0.4; }
+      } else if (MOB[m.type].bird) {
+        if (this.birdStep(m, def, dt, nearest, nd)) continue;
+        goal = m.goal; speed = m.run > 0 ? def.run || def.speed : def.speed;
       } else if (m.type === 'fish') {
         if (nearest && nd < 3) { m.flee = 1; m.fleeFrom = nearest.pos.clone(); }
         if (m.flee > 0) { m.flee -= dt; goal = m.pos.clone().add(m.pos.clone().sub(m.fleeFrom).setY(0).normalize().multiplyScalar(3)); speed *= 2.2; }
@@ -240,6 +287,40 @@ export class Mobs {
       if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) this.remove(m.id); // safety net
     }
     return events;
+  }
+  // Birds. Returns true when it moved the bird itself (flying). Otherwise sets m.goal for a walk / run.
+  birdStep(m, def, dt, nearest, nd) {
+    if (m.fly > 0) { // in the air: up, across, and down again at the landing spot
+      const g = m.flyTo, dx = g.x - m.pos.x, dz = g.z - m.pos.z, d = Math.hypot(dx, dz);
+      m.yaw = Math.atan2(-dx, -dz);
+      const s = Math.min(d, 7 * dt);
+      if (d > 0.05) { m.pos.x += (dx / d) * s; m.pos.z += (dz / d) * s; }
+      const ground = this.gen.height(m.pos.x, m.pos.z), cruise = Math.max(ground, SEA) + 5;
+      const landing = d < 6;
+      const wantY = landing ? Math.max(ground, g.y) + (d / 6) * 2 : cruise;
+      m.pos.y += (wantY - m.pos.y) * Math.min(1, dt * 2.5);
+      m.moving = true;
+      if (d < 0.3) { m.fly = 0; m.pos.y = this.ground(m.pos.x, m.pos.z, g.y + 1); m.goal = null; }
+      return true;
+    }
+    if (nearest && nd < def.flee) { // startled
+      if (def.flies) {
+        for (let k = 0; k < 12; k++) {
+          const a = Math.atan2(m.pos.z - nearest.pos.z, m.pos.x - nearest.pos.x) + (this.rand() - 0.5) * 2, r = 18 + this.rand() * 14;
+          const x = m.pos.x + Math.cos(a) * r, z = m.pos.z + Math.sin(a) * r, h = this.gen.height(x, z);
+          if (m.type === 'piper' ? h > 0.3 && h < 2.5 : h > 0.8) { m.fly = 1; m.flyTo = new THREE.Vector3(x, h, z); this.onFlush?.(m); return true; }
+        }
+      }
+      m.run = 1.2;
+      m.goal = m.pos.clone().add(m.pos.clone().sub(nearest.pos).setY(0).normalize().multiplyScalar(4));
+      return false;
+    }
+    m.run = Math.max(0, (m.run || 0) - dt);
+    m.peck -= dt;
+    if (m.peck <= 0) m.peck = 1 + this.rand() * 4;
+    if (m.peck < 0.6) { m.goal = null; return false; } // stop and peck
+    if (!m.goal || m.pos.distanceTo(m.goal) < 0.4) m.goal = this.wanderGoal(m, 4);
+    return false;
   }
   // After the Accord: the sea-folk stroll the beaches at night and sing now and then; they leave at dawn.
   friendly(m, dt, night, nearest, nd) {
@@ -307,6 +388,7 @@ export class Mobs {
         const gy = this.ground(nx, nz, m.pos.y);
         if (gy > m.pos.y + 0.65) return false;
         if (m.type === 'crab' && gy < SEA - 0.3) return false; // crabs stay on the beach
+        if (MOB[m.type].bird && gy < SEA - 0.05) return false; // birds don't wade
         m.pos.x = nx; m.pos.z = nz; m.pos.y = gy;
         return true;
       };
@@ -319,7 +401,7 @@ export class Mobs {
     return true;
   }
   spawnAround(players, night, hostId) {
-    const count = (type, p, r) => { let n = 0; for (const m of this.list.values()) if (m.type === type && m.pos.distanceTo(p.pos) < r) n++; return n; };
+    const count = (type, p, r) => { let n = 0; for (const m of this.list.values()) if ((m.type === type || (type === 'bird' && MOB[m.type].bird)) && m.pos.distanceTo(p.pos) < r) n++; return n; };
     let crawlers = 0; for (const m of this.list.values()) if (m.type === 'crawler') crawlers++;
     for (const p of players) {
       if (!p.alive) continue;
@@ -334,6 +416,15 @@ export class Mobs {
       const id = () => `${hostId}-${++this.seq}`;
       if (count('crab', p, 40) < 4) { const s = tryPlace(15, 38, (h) => h > 0.3 && h < 2.2); if (s) this.make(id(), 'crab', s.x, s.h, s.z); }
       if (count('fish', p, 40) < 6) { const s = tryPlace(8, 38, (h) => h < -1.8 && h > -9); if (s) this.make(id(), 'fish', s.x, (s.h + SEA) / 2, s.z); }
+      // birds by day, kinds by place: sandpipers on beaches, junglefowl in the woods, pigeons on rocks and hills
+      if (night < 0.4 && count('bird', p, 45) < 4) {
+        const s = tryPlace(14, 40, (h) => h > 0.5);
+        if (s) {
+          const isl = this.gen.islandAt(s.x, s.z)?.type || 'home', r = this.rand();
+          const type = s.h < 2.4 ? 'piper' : isl === 'rocky' || isl === 'volcano' ? 'pigeon' : isl === 'atoll' || isl === 'wreck' || isl === 'sandbar' ? 'piper' : r < 0.6 ? 'fowl' : 'pigeon';
+          this.make(id(), type, s.x, s.h, s.z);
+        }
+      }
       // more of them come for whoever carries the rare plants (none at all after the Bane)
       const spec = p.spec || 0;
       if (this.mode !== 'bane' && night > 0.6 && crawlers < 12 + spec * 2 && count('crawler', p, 60) < 3 + spec) {
@@ -380,7 +471,7 @@ export class Mobs {
   }
   state() {
     const out = [];
-    for (const m of this.list.values()) out.push([m.id, m.type, +m.pos.x.toFixed(2), +m.pos.y.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.hp, m.flash > 0.5 ? 1 : 0, m.wind > 0 ? 1 : 0, m.closed > 0 ? 1 : 0]);
+    for (const m of this.list.values()) out.push([m.id, m.type, +m.pos.x.toFixed(2), +m.pos.y.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.hp, m.flash > 0.5 ? 1 : 0, m.wind > 0 ? 1 : 0, m.closed > 0 ? 1 : 0, m.fly > 0 ? 1 : 0]);
     return out;
   }
 
@@ -389,11 +480,11 @@ export class Mobs {
     const seen = new Set(), now = performance.now();
     for (const e of list) {
       if (!Array.isArray(e) || !MOB[e[1]] || !e.slice(2, 6).every(Number.isFinite)) continue;
-      const [id, type, x, y, z, yaw, hp, flash, wind, closed] = e;
+      const [id, type, x, y, z, yaw, hp, flash, wind, closed, fly] = e;
       seen.add(id);
       let m = this.list.get(id);
       if (!m) { m = this.make(id, type, x, y, z); m.yaw = yaw; }
-      m.hp = hp; if (flash) m.flash = 1; m.wind = wind ? 0.3 : 0; m.closed = closed ? 0.3 : 0;
+      m.hp = hp; if (flash) m.flash = 1; m.wind = wind ? 0.3 : 0; m.closed = closed ? 0.3 : 0; m.fly = fly ? 1 : 0;
       m.buf.push({ t: now, x, y, z, yaw });
       if (m.buf.length > 12) m.buf.shift();
     }
@@ -431,9 +522,21 @@ export class Mobs {
       m.phase += dt * (m.moving ? 14 : 2);
       if (g.userData.legs) g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(m.phase + i * 1.7) * (m.moving ? 0.6 : 0.1); });
       if (g.userData.tail) { g.userData.tail.rotation.y = Math.sin(m.phase * 0.8) * 0.5; g.position.y += Math.sin(time * 2 + m.phase) * 0.03; }
+      if (g.userData.bird) this.renderBird(m, g, dt, time);
       if (SEAFOLK[m.type]) this.renderSeafolk(m, g, dt, time);
       else g.userData.skin.emissive?.setRGB(m.flash * 0.9, 0, 0);
     }
+  }
+  renderBird(m, g, dt, time) {
+    const u = g.userData, flying = m.fly > 0;
+    const flap = flying ? Math.sin(time * 26 + m.phase) * 0.9 : 0;
+    u.wings.forEach((w, i) => { const side = i ? 1 : -1; w.rotation.z = flying ? side * (0.1 + flap) : -side * 1.35; });
+    u.legs.forEach((l) => { l.visible = !flying; });
+    // pecking at the ground when standing still
+    const peck = !flying && !m.moving ? Math.max(0, Math.sin(time * 9 + m.phase * 3)) : 0;
+    u.head.rotation.x = -peck * 1.1;
+    u.head.position.y = 0.42 - peck * 0.12;
+    g.rotation.x = flying ? -0.15 : 0;
   }
   renderSeafolk(m, g, dt, time) {
     const u = g.userData, singing = m.wind > 0, friend = this.mode === 'accord';

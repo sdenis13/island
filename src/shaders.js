@@ -82,6 +82,7 @@ export function patchDetail(material) {
           return 1.0 - smoothstep(r * 0.75, r, length(f - c));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float dugLift = 0.0; // dug faces get extra sky light, so the inside of a hole isn't black
         {
           vec3 w = vWorldD;
           vec3 fn = normalize(cross(dFdx(w), dFdy(w)));
@@ -98,6 +99,7 @@ export function patchDetail(material) {
           if (an.y > 0.999 && abs(fract(w.y) - 0.5) < 0.015) { fuv = w.xz; onGrid = 1.0; }
           else if (an.x > 0.999 && abs(fract(w.x) - 0.5) < 0.015) { fuv = w.zy; onGrid = 1.0; }
           else if (an.z > 0.999 && abs(fract(w.z) - 0.5) < 0.015) { fuv = w.xy; onGrid = 1.0; }
+          dugLift = onGrid;
           if (onGrid > 0.5) { // dug earth shows soil, not grass
             vec3 c0 = diffuseColor.rgb;
             float gw = smoothstep(0.015, 0.07, c0.g - max(c0.r, c0.b));
@@ -204,9 +206,11 @@ export function patchDetail(material) {
             mul *= mix(1.0, 0.45, line * k);
           }
           diffuseColor.rgb *= mul;
-        }`);
+        }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= 1.0 + dugLift * 1.1;`);
   };
-  material.customProgramCacheKey = () => 'detail7';
+  material.customProgramCacheKey = () => 'detail8';
   return material;
 }
 

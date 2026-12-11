@@ -540,6 +540,7 @@ export class BuildTool {
     let why = '';
     if (floating) why = 'Needs something to attach to';
     else if (target.distanceTo(origin) > REACH + 0.5) why = 'Too far';
+    else if (this.placeCheck && this.placeCheck(t, pos)) why = this.placeCheck(t, pos);
     else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
     else if (this.duplicate(t, l, pos, q)) why = 'Already built';
     else if (support <= 0) why = 'Not enough support: add a pole or wall underneath';

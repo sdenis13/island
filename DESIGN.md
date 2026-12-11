@@ -132,6 +132,29 @@ the world (meta table) and tells everyone; joining later gets it in the welcome 
   with them. No raids. The sea is empty.
 Either way the draught page of the diary shows the epilogue and who brewed it.
 
+## Camp life: fire, fishing, birds, the chest (built Dec 2026)
+
+- **Fire.** Campfires are placed cold (`rec.f` = when the fire burns out, 0/missing = out; the server keeps it, op
+  `fire`). Lighting is a two-stage mini-game (src/camp.js): the bow drill (A/D in turn; 0.09-0.75 s between strokes
+  builds heat, repeating a key or rushing slips), then the ember (hold Space to blow; keep the glow in a band for 2.2 s;
+  over 100 or down to 0 fails and costs the fibre tinder). Fire-starting skill 0..10 (+1 per fire, +0.25 per failure)
+  gives more heat per stroke, slower cooling and a wider band. 5 min on lighting, wood adds 2.5-4 min, max 16. Only lit
+  fires cook, light, and repel the sea-folk. Torches light only at a burning fire and burn 10 min while on. Note: fires
+  in worlds from before this change start out cold.
+- **Fishing.** Rod in slot 3 (press 3 again to swap with the spear). Cast to open water (<16 m, >0.5 m deep); bite after
+  3-11 s (longer in the shallows, shorter at dawn/dusk and with feathers as a lure), 0-2 nibbles before it; the strike
+  window is 0.75 s + 0.06 s per skill level. Reeling: hold to wind in (tension rises with the fish's pull, which comes in
+  bursts), release to ease off; 100% tension snaps the line. 18-35% of fish are big (two fish, pulls harder). Fishing
+  skill +0.5 per fish (+0.75 big). The line is only shown to the angler.
+- **Traps.** Fish trap (on the sea floor, 0.3-3.5 m of water) catches one fish per 4 min, holds 3; bird trap (on land)
+  one bird per 6 min, holds 1. `rec.c` is when it was last emptied; the server counts the catch (op `collect`), so it
+  works while everyone is away and can't be cheated.
+- **Birds.** Host-run creatures (like crabs): junglefowl (woods; run), pigeons (rocks, hills; fly), sandpipers (beaches;
+  fly). Startled within 4.5-6.5 m; fliers land 18-32 m away. Loot: raw bird + feathers.
+- **Chest.** `rec.items` on the piece; op `chest` { k, n } puts in (n > 0) or takes out (n < 0, only what's there),
+  at most 40 kinds. A chest with anything in it can't be taken down.
+- **Digging.** Dug faces get extra sky light (indirect light x2.1), so pits are readable in shadow.
+
 ## Architecture
 - **Client:** Three.js + Vite. Terrain chunks 16×16×64 meshed in a Web Worker (surface nets). Pieces as instanced meshes. Bigfoot post-processing and quality presets.
 - **Server:** one Durable Object per world:
