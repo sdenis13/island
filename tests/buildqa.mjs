@@ -110,4 +110,19 @@ const holes = await ev(() => {
   return { miss, n };
 });
 ok(holes.n > 500 && holes.miss === 0, `no holes in the ground: ${holes.n} rays straight down all hit (${holes.miss} missed)`);
+// 9) each piece comes up at the angle it was last used at: after switching tools, and after reloading
+const rot = await ev(() => {
+  const g = window.__game;
+  g.selectSlot(3); g.tool.yaw = 45; T.key('KeyQ'); T.key('KeyQ'); T.key('KeyZ'); // plank: turned, tilted, twisted
+  const set = [g.tool.yaw, g.tool.tilt, g.tool.twist];
+  g.selectSlot(1); g.selectSlot(4); const beam = [g.tool.tilt, g.tool.twist];
+  g.selectSlot(1); g.selectSlot(3);
+  return { set, back: [g.tool.yaw, g.tool.tilt, g.tool.twist], beam };
+});
+await page.waitForTimeout(600);
+await page.reload();
+await page.waitForFunction(() => window.__game && window.__game.running, null, { timeout: 90000 });
+const rot2 = await ev(() => { const g = window.__game; g.selectSlot(3); return [g.tool.yaw, g.tool.tilt, g.tool.twist]; });
+ok(rot.set[0] === 45 && rot.set[1] !== 0 && rot.set[2] !== 0 && JSON.stringify(rot.back) === JSON.stringify(rot.set) && rot.beam[0] === 0 && JSON.stringify(rot2) === JSON.stringify(rot.set),
+  `the plank comes back at its last angle after switching tools and after a reload ${JSON.stringify(rot.set)} → ${JSON.stringify(rot.back)} → ${JSON.stringify(rot2)}; the beam keeps its own (${rot.beam})`);
 await browser.close();

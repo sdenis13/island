@@ -145,7 +145,7 @@ export class Guide {
     ${table(['Piece', 'Cost'], rows)}
     <h3>Snapping and shaping</h3><ul>
       <li>Pieces join along their middle lines and corners, so planks can cross at any point and angle.</li>
-      <li>${key('Wheel')} turns, ${key('Q')}/${key('E')} tilt, ${key('Z')}/${key('X')} twist, ${key('T')} changes the angle step (15° to start), ${key('R')} resets.</li>
+      <li>${key('Wheel')} turns, ${key('Q')}/${key('E')} tilt, ${key('Z')}/${key('X')} twist, ${key('T')} changes the angle step (15° to start). Each kind of piece comes up at the angle, length and joint point you last used it with; ${key('R')} turns it to face you again.</li>
       <li>${key('Shift')}+${key('Wheel')} makes a piece longer or shorter. ${key('G')} picks which point of the piece you hold it by.</li>
       <li>${key('V')} changes the material.</li></ul>
     <h3>Materials</h3>${table(['Material', 'Made from', 'Health'], mats)}

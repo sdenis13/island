@@ -521,7 +521,7 @@ export class Game {
       this.toggleCraft(false);
       this.placing = r.place;
       this.tool.setActive(true, r.place);
-      this.tool.resetRotation(this.player.yaw);
+      this.tool.restoreRotation(r.place, this.player.yaw);
       this.hud.setSlot(this.slot, true);
       this.hud.toast(`Place the ${PIECES[r.place].name.toLowerCase()}: left click`, 2.5);
       return;
@@ -708,7 +708,7 @@ export class Game {
     this.slot = i;
     const type = SLOTS[i], piece = !!PIECES[type];
     this.tool.setActive(piece, piece ? type : undefined);
-    if (piece && !keepRotation) this.tool.resetRotation(this.player.yaw);
+    if (piece && !keepRotation) this.tool.restoreRotation(type, this.player.yaw); // the angle this piece was last used at
     this.hud.setSlot(i, piece);
   }
 
@@ -961,6 +961,7 @@ export class Game {
     } else if (inp.mousePressed[0] && tool.cooldown <= 0) {
       if (plan.valid) {
         this.net.sendBuild({ op: 'add', pc: tool.newRecord() });
+        tool.remember(); // the next one of these comes up at this angle
         if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
         tool.cooldown = 0.12; this.swing = 1;
         if (this.placing) { this.placing = null; this.selectSlotForce(this.slot); }

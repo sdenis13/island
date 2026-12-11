@@ -387,6 +387,8 @@ function segRay(a, b, o, dir, far) {
   return { d: pa.distanceTo(pr), s, len: Math.sqrt(A) };
 }
 
+const TOOL_KEY = 'island-build-tool-v1';
+
 export class BuildTool {
   constructor(scene, world) {
     this.scene = scene; this.world = world;
@@ -394,6 +396,21 @@ export class BuildTool {
     this.len = {}; this.anchor = {};
     for (const t of PIECE_KEYS) { this.len[t] = PIECES[t].len; this.anchor[t] = 0; }
     this.yaw = 0; this.tilt = 0; this.twist = 0; this.stepIdx = 0;
+    // The last angle, length and joint point used for each kind of piece, so the next one comes up the same way
+    // (kept between visits in this browser).
+    this.last = {};
+    try {
+      const saved = JSON.parse(localStorage.getItem(TOOL_KEY) || '{}');
+      for (const t of PIECE_KEYS) {
+        const r = saved.pieces?.[t];
+        if (!r || ![r.yaw, r.tilt, r.twist].every(Number.isFinite)) continue;
+        this.last[t] = { yaw: r.yaw, tilt: r.tilt, twist: r.twist };
+        if (Number.isFinite(r.len)) this.len[t] = Math.max(LEN_MIN, Math.min(LEN_MAX, r.len));
+        if (Number.isInteger(r.anchor) && r.anchor >= 0) this.anchor[t] = r.anchor;
+      }
+      if (MATERIALS[saved.material]) this.material = saved.material;
+      if (Number.isInteger(saved.step) && saved.step >= 0 && saved.step < STEPS.length) this.stepIdx = saved.step;
+    } catch { /* no storage: start fresh */ }
     this.active = false;
     this.ghosts = {};
     this.okMat = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.38, depthWrite: false });
@@ -424,6 +441,22 @@ export class BuildTool {
     const deg = THREE.MathUtils.RAD2DEG * camYaw;
     this.yaw = Math.round(deg / 15) * 15; this.tilt = 0; this.twist = 0;
   }
+  // Picking up a kind of piece: the angle it was last used at, or facing you the first time.
+  restoreRotation(t, camYaw) {
+    const r = this.last[t];
+    if (r) { this.yaw = r.yaw; this.tilt = r.tilt; this.twist = r.twist; } else this.resetRotation(camYaw);
+  }
+  remember(t = this.type) {
+    const prev = this.last[t];
+    if (prev && prev.yaw === this.yaw && prev.tilt === this.tilt && prev.twist === this.twist && this.savedLen?.[t] === this.len[t] && this.savedAnchor?.[t] === this.anchor[t] && this.savedMat === this.material && this.savedStep === this.stepIdx) return;
+    this.last[t] = { yaw: this.yaw, tilt: this.tilt, twist: this.twist };
+    (this.savedLen ||= {})[t] = this.len[t]; (this.savedAnchor ||= {})[t] = this.anchor[t]; this.savedMat = this.material; this.savedStep = this.stepIdx;
+    try { // only on key presses and placements, so writing straight away is fine
+      const pieces = {};
+      for (const [k, r] of Object.entries(this.last)) pieces[k] = { ...r, len: this.len[k], anchor: this.anchor[k] };
+      localStorage.setItem(TOOL_KEY, JSON.stringify({ pieces, material: this.material, step: this.stepIdx }));
+    } catch { /* storage full or blocked */ }
+  }
 
   // Handle rotation / length / anchor keys; returns true if something changed.
   handleKeys(inp, camYaw) {
@@ -443,6 +476,7 @@ export class BuildTool {
     if (inp.pressed('KeyV')) this.material = MATERIAL_KEYS[(MATERIAL_KEYS.indexOf(this.material) + 1) % MATERIAL_KEYS.length];
     this.tilt = ((this.tilt + 180) % 360 + 360) % 360 - 180;
     this.twist = ((this.twist + 180) % 360 + 360) % 360 - 180;
+    if (inp.wheel || ['KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyT', 'KeyR', 'KeyG', 'KeyV'].some((k) => inp.pressed(k))) this.remember();
   }
 
   // Copy type, length, material and rotation from a placed piece (middle click).
@@ -451,6 +485,7 @@ export class BuildTool {
     this.type = pc.t; this.len[pc.t] = pc.l; this.material = pc.m;
     const e = new THREE.Euler().setFromQuaternion(pc.q, 'YZX'), d = THREE.MathUtils.RAD2DEG;
     this.yaw = +(e.y * d).toFixed(2); this.tilt = +(e.z * d).toFixed(2); this.twist = +(e.x * d).toFixed(2);
+    this.remember();
   }
 
   // Work out where the piece would go for the current aim. Returns the plan (also kept in this.plan).
