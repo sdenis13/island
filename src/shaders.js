@@ -42,8 +42,12 @@ export function patchWind(material, { amp = 0.02, start = 1.5, freq = 1.2 } = {}
   return material;
 }
 
-// Multiply the ground colour by procedural world-space noise so it isn't flat up close.
-// Computed in the shader (not a texture) so it never breaks shadow receiving.
+// Ground detail, all computed in the shader from the world position (no textures, so it never breaks shadows):
+// the surface type is read from the vertex colour (grass is green, sand bright and warm, soil dark and warm,
+// rock grey), and each gets its own small-scale pattern: blade strokes and patches on grass, grains, ripples,
+// pebbles and shells on sand, cracks, speckles and bands on rock, clods and stones in soil. Faces of dug or filled
+// cubes (which lie exactly on the half-metre grid) get outlined edges so the blocks read clearly.
+// Fine detail fades out with distance so it doesn't shimmer.
 export function patchDetail(material) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -53,19 +57,224 @@ export function patchDetail(material) {
       .replace('#include <common>', `#include <common>
         varying vec3 vWorldD;
         float dHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float dNoise(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(dHash(i), dHash(i + vec3(1,0,0)), f.x), mix(dHash(i + vec3(0,1,0)), dHash(i + vec3(1,1,0)), f.x), f.y),
                      mix(mix(dHash(i + vec3(0,0,1)), dHash(i + vec3(1,0,1)), f.x), mix(dHash(i + vec3(0,1,1)), dHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        // a short stroke in a grid cell, at a random spot and angle: 0..1
+        float stroke(vec2 p, float len, float wid, out float rnd) {
+          vec2 id = floor(p), f = fract(p) - 0.5;
+          rnd = h21(id);
+          float a = rnd * 6.2832, r2 = h21(id + 7.31);
+          f -= (vec2(h21(id + 3.1), r2) - 0.5) * 0.4;
+          vec2 q = vec2(cos(a) * f.x + sin(a) * f.y, -sin(a) * f.x + cos(a) * f.y);
+          return (1.0 - smoothstep(wid * 0.5, wid, abs(q.y))) * (1.0 - smoothstep(len * 0.7, len, abs(q.x)));
+        }
+        // a small round dot (pebble/grain) in some cells: returns coverage, rnd = the cell's random value
+        float dots(vec2 p, float chance, float rMin, float rMax, out float rnd) {
+          vec2 id = floor(p), f = fract(p);
+          rnd = h21(id + 1.7);
+          if (rnd > chance) return 0.0;
+          vec2 c = vec2(h21(id + 5.3), h21(id + 9.1)) * 0.6 + 0.2;
+          float r = mix(rMin, rMax, h21(id + 2.2));
+          return 1.0 - smoothstep(r * 0.75, r, length(f - c));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec3 w = vWorldD;
-          float fine = dNoise(w * 1.9) * 0.5 + dNoise(w * 4.7) * 0.5;
+          vec3 fn = normalize(cross(dFdx(w), dFdy(w)));
+          vec3 an = abs(fn);
+          float up = an.y;
+          float dist = length(w - cameraPosition);
+          float fine = 1.0 - smoothstep(7.0, 20.0, dist);
+          float mid = 1.0 - smoothstep(18.0, 55.0, dist);
+          // surface coordinates: top faces use x/z, walls use the wall's own plane
+          vec2 uv = up > 0.6 ? w.xz : (an.x > an.z ? w.zy : w.xy);
+
+          // faces of dug or filled cubes lie exactly on the half-metre grid (natural ground never does)
+          vec2 fuv = vec2(0.0); float onGrid = 0.0;
+          if (an.y > 0.999 && abs(fract(w.y) - 0.5) < 0.015) { fuv = w.xz; onGrid = 1.0; }
+          else if (an.x > 0.999 && abs(fract(w.x) - 0.5) < 0.015) { fuv = w.zy; onGrid = 1.0; }
+          else if (an.z > 0.999 && abs(fract(w.z) - 0.5) < 0.015) { fuv = w.xy; onGrid = 1.0; }
+          if (onGrid > 0.5) { // dug earth shows soil, not grass
+            vec3 c0 = diffuseColor.rgb;
+            float gw = smoothstep(0.015, 0.07, c0.g - max(c0.r, c0.b));
+            diffuseColor.rgb = mix(c0, vec3(0.18, 0.09, 0.036), gw);
+          }
+
+          // what kind of ground is this? (colours are linear)
+          vec3 c = diffuseColor.rgb;
+          float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+          float chroma = (mx - mn) / max(mx, 0.001);
+          float grassW = smoothstep(0.015, 0.07, c.g - max(c.r, c.b));
+          float sandW = (1.0 - grassW) * smoothstep(0.28, 0.45, c.r) * smoothstep(0.3, 0.45, chroma);
+          float soilW = (1.0 - grassW) * (1.0 - sandW) * smoothstep(0.5, 0.7, chroma) * step(c.g, c.r);
+          float rockW = max(0.0, 1.0 - grassW - sandW - soilW);
+
+          // broad, soft variation everywhere (as before)
           float coarse = dNoise(w * 0.07) * 0.6 + dNoise(w * 0.19) * 0.4;
-          diffuseColor.rgb *= mix(0.86, 1.12, fine) * mix(0.88, 1.1, coarse);
+          float soft = dNoise(w * 1.9) * 0.5 + dNoise(w * 4.7) * 0.5;
+          vec3 mul = vec3(mix(0.88, 1.1, coarse) * mix(0.92, 1.07, mix(0.5, soft, mid)));
+          float rnd;
+
+          // --- grass: sunny/dry and lush patches, then lots of little blade strokes ---
+          if (grassW > 0.01) {
+            float patchN = dNoise(w * 0.33 + 4.0) * 0.7 + dNoise(w * 0.9 + 1.0) * 0.3;
+            vec3 tint = mix(vec3(0.8, 0.97, 0.84), vec3(1.2, 1.08, 0.68), smoothstep(0.42, 0.72, patchN));
+            tint = mix(tint, vec3(0.7, 0.84, 0.74), smoothstep(0.5, 0.8, dNoise(w * 1.1 + 9.0)) * 0.7); // darker clumps
+            tint *= mix(0.9, 1.06, dNoise(w * 2.6 + 3.0));
+            float b1 = stroke(uv * 9.0, 0.36, 0.07, rnd);
+            float s1 = rnd < 0.5 ? 0.72 : 1.22;
+            float b2 = stroke(uv * 14.0 + 0.37, 0.34, 0.08, rnd);
+            float s2 = rnd < 0.45 ? 0.78 : 1.16;
+            float b3 = stroke(uv * 23.0 + 0.71, 0.32, 0.09, rnd);
+            float s3 = rnd < 0.5 ? 0.82 : 1.12;
+            vec3 g = tint;
+            g *= mix(1.0, s1, b1 * mid * up);
+            g *= mix(1.0, s2, b2 * mid * up);
+            g *= mix(1.0, s3, b3 * fine * up);
+            // tiny clover/flower specks now and then
+            float sp = dots(uv * 6.0 + 3.3, 0.05, 0.05, 0.09, rnd);
+            g = mix(g, rnd < 0.02 ? vec3(2.6, 2.6, 2.3) : vec3(1.5, 1.35, 0.4), sp * fine * up);
+            mul *= mix(vec3(1.0), g, grassW);
+          }
+          // --- sand: fine grains, wind ripples on dry sand, scattered pebbles and shell bits ---
+          if (sandW > 0.01) {
+            // round grains, light and dark, at two sizes
+            float g1 = dots(uv * 26.0, 0.45, 0.16, 0.3, rnd);
+            float grain = mix(1.0, rnd < 0.2 ? 0.8 : 1.16, g1);
+            float g2 = dots(uv * 47.0 + 0.5, 0.4, 0.18, 0.32, rnd);
+            grain *= mix(1.0, rnd < 0.18 ? 0.86 : 1.1, g2);
+            vec3 sd = vec3(mix(1.0, grain, fine));
+            float dry = smoothstep(0.5, 0.9, w.y) * smoothstep(0.75, 0.95, up);
+            float rip = sin(dot(w.xz, vec2(0.82, 0.57)) * 7.0 + dNoise(w * 0.45) * 7.0);
+            sd *= 1.0 + rip * 0.045 * dry * mid;
+            float pb = dots(uv * 2.6, 0.1, 0.035, 0.08, rnd);
+            vec3 pebble = rnd < 0.012 ? vec3(1.12, 0.98, 0.98) : vec3(0.55, 0.55, 0.56) * (0.8 + h21(floor(uv * 2.6) + 4.0) * 0.4);
+            sd = mix(sd, pebble, pb * mid);
+            mul *= mix(vec3(1.0), sd, sandW);
+          }
+          // --- soil: clods, small stones, a few root bits ---
+          if (soilW > 0.01) {
+            float clod = dNoise(w * 3.3) * 0.6 + dNoise(w * 7.9) * 0.4;
+            vec3 so = vec3(mix(0.8, 1.16, clod));
+            float st = dots(uv * 4.5, 0.12, 0.05, 0.11, rnd);
+            so = mix(so, vec3(1.45, 1.55, 1.7) * (0.8 + rnd * 2.0), st * mid);
+            float rt = stroke(uv * 3.0 + 1.3, 0.3, 0.035, rnd);
+            so *= mix(1.0, rnd < 0.25 ? 1.35 : 1.0, rt * fine);
+            mul *= mix(vec3(1.0), so, soilW);
+          }
+          // --- rock: cracks, speckles, and layers on steep faces ---
+          if (rockW > 0.01) {
+            float n = dNoise(w * 1.25 + 2.0);
+            float crack = 1.0 - smoothstep(0.0, 0.03, abs(n - 0.5));
+            float n2 = dNoise(w * 3.1 + 8.0);
+            crack = max(crack, (1.0 - smoothstep(0.0, 0.025, abs(n2 - 0.5))) * 0.6);
+            float spk = h21(floor(uv * 16.0));
+            vec3 ro = vec3(1.0 - crack * 0.32 * mid);
+            ro *= mix(1.0, spk > 0.85 ? 1.15 : (spk < 0.12 ? 0.86 : 1.0), fine);
+            ro *= 1.0 + sin(w.y * 5.5 + dNoise(w * 0.4) * 3.0) * 0.06 * (1.0 - up) * mid;
+            float moss = smoothstep(0.6, 0.85, up) * smoothstep(0.55, 0.75, dNoise(w * 0.6));
+            ro *= mix(vec3(1.0), vec3(0.85, 1.12, 0.8), moss * 0.7);
+            mul *= mix(vec3(1.0), ro, rockW);
+          }
+
+          // --- outline the dug / filled cubes ---
+          if (onGrid > 0.5) {
+            vec2 e = abs(fract(fuv) - 0.5);
+            float edge = min(e.x, e.y);
+            float px = max(fwidth(edge), 0.004);
+            float line = 1.0 - smoothstep(0.012, 0.012 + px * 1.5, edge);
+            float bevel = 1.0 - smoothstep(0.03, 0.1, edge);
+            float k = 1.0 - smoothstep(25.0, 60.0, dist);
+            mul *= mix(1.0, 1.07, (bevel - line) * k);
+            mul *= mix(1.0, 0.6, line * k);
+          }
+          diffuseColor.rgb *= mul;
         }`);
   };
-  material.customProgramCacheKey = () => 'detail3';
+  material.customProgramCacheKey = () => 'detail5';
+  return material;
+}
+
+// Building pieces: wood grain and board seams, stone bricks, or riveted metal plates, worked out from the
+// piece's own (local) coordinates so the pattern follows the piece however it is turned.
+// axis: 'x' (pieces lie along x) or 'y' (poles). boards: draw seams between boards (floors, walls, doors).
+// kind: 'wood' | 'drift' | 'stone' | 'metal'.
+export function patchPiece(material, { axis = 'x', boards = false, kind = 'wood' } = {}) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocalP;\nvarying vec3 vWorldP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalP = transformed;\n{ vec4 wp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvWorldP = (modelMatrix * wp).xyz; }');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vLocalP;
+        varying vec3 vWorldP;
+        float pHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float pNoise(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(pHash(i), pHash(i + vec3(1,0,0)), f.x), mix(pHash(i + vec3(0,1,0)), pHash(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(pHash(i + vec3(0,0,1)), pHash(i + vec3(1,0,1)), f.x), mix(pHash(i + vec3(0,1,1)), pHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        float pLine(float x, float w) { float d = abs(fract(x + 0.5) - 0.5); float px = max(fwidth(x), 0.0015); return 1.0 - smoothstep(w, w + px * 1.5, d); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 lp = vLocalP;
+          float a = ${axis === 'y' ? 'lp.y' : 'lp.x'};                  // along the piece
+          vec2 cr = ${axis === 'y' ? 'lp.xz' : 'lp.yz'};                // across it
+          float across = cr.x + cr.y;                                   // the direction boards are laid side by side
+          float dist = length(vWorldP - cameraPosition);
+          float fine = 1.0 - smoothstep(6.0, 18.0, dist), mid = 1.0 - smoothstep(15.0, 45.0, dist);
+          // a random number per piece, from where it is
+          vec4 o4 = vec4(0.0, 0.0, 0.0, 1.0);
+          #ifdef USE_INSTANCING
+            o4 = instanceMatrix * o4;
+          #endif
+          float pr = pHash(floor(o4.xyz * 7.3));
+          vec3 mul = vec3(1.0);
+          ${kind === 'stone' ? `
+          // bricks: courses 0.25 m high, 0.5 m long, every other course shifted half a brick
+          float row = floor(across * 4.0);
+          float u = a * 2.0 + mod(row, 2.0) * 0.5;
+          float brick = pHash(vec3(floor(u), row, pr * 31.0));
+          mul *= 0.88 + brick * 0.22;
+          mul *= mix(0.92, 1.08, pNoise(lp * 9.0 + pr * 10.0));
+          float mortar = max(pLine(across * 4.0, 0.03), pLine(u, 0.025));
+          mul *= mix(1.0, 0.55, mortar * mid);
+          float sp = pHash(floor(lp * 40.0));
+          mul *= mix(1.0, sp > 0.88 ? 1.12 : (sp < 0.1 ? 0.88 : 1.0), fine);` : kind === 'metal' ? `
+          // riveted plates, 0.5 m, with brushed streaks
+          vec2 pl = vec2(a, across) * 2.0;
+          mul *= 0.93 + pHash(vec3(floor(pl), pr * 17.0)) * 0.12;
+          mul *= mix(0.95, 1.05, pNoise(vec3(a * 1.5, across * 60.0, pr * 9.0)));
+          float seam = max(pLine(pl.x, 0.012), pLine(pl.y, 0.012));
+          mul *= mix(1.0, 0.6, seam * mid);
+          vec2 rv = fract(pl) - 0.5;
+          float rivet = 1.0 - smoothstep(0.03, 0.045, length(abs(rv) - 0.43)); // one near each plate corner
+          mul *= mix(1.0, 1.35, rivet * fine);
+          float rust = smoothstep(0.62, 0.85, pNoise(vWorldP * 1.7));
+          mul *= mix(vec3(1.0), vec3(1.25, 0.85, 0.6), rust * 0.5);` : `
+          // wood: wavy grain along the piece, a tone per board, seams between boards, a knot now and then
+          ${boards ? 'float board = floor(across * 4.0);' : 'float board = 0.0;'}
+          float bt = pHash(vec3(board, pr * 13.0, 1.0));
+          mul *= 0.88 + bt * 0.2;
+          float wav = pNoise(vec3(a * 0.6, across * 8.0, bt * 20.0)) * 6.0;
+          float grain = sin(across * 70.0 + wav + bt * 40.0) * 0.5 + 0.5;
+          float grain2 = pNoise(vec3(a * 0.9, across * 35.0, cr.y * 35.0 + bt * 7.0));
+          mul *= mix(1.0, mix(0.86, 1.08, grain) * mix(0.93, 1.06, grain2), mid);
+          ${boards ? 'mul *= mix(1.0, 0.5, pLine(across * 4.0, 0.012) * mid);' : ''}
+          // butt joints where boards meet end to end, staggered
+          ${boards ? 'mul *= mix(1.0, 0.6, pLine(a / 2.4 + bt, 0.004) * mid);' : ''}
+          vec2 kp = vec2(a * 1.4, across * 4.0);
+          vec2 kid = floor(kp); float kr = pHash(vec3(kid, pr * 5.0));
+          float knot = kr < 0.12 ? 1.0 - smoothstep(0.08, 0.16, length((fract(kp) - 0.5) * vec2(1.0, 2.2))) : 0.0;
+          mul *= mix(1.0, 0.65, knot * fine);
+          ${kind === 'drift' ? 'mul = mix(mul, vec3(1.0), 0.35);' : ''}`}
+          diffuseColor.rgb *= mul;
+        }`);
+  };
+  material.customProgramCacheKey = () => `piece-${axis}-${boards}-${kind}`;
   return material;
 }

@@ -184,18 +184,24 @@ function colorize(geo, shade) {
   return geo;
 }
 function strip(geo) { for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k); return geo.index ? geo.toNonIndexed() : geo; }
+let solidBoards = false; // stone and metal pieces are one solid slab (no gaps between boards)
 function boards(count, across, along, thick, axisAcross) {
   // `count` boards side by side with small gaps; boards run along X (length 1), stacked along `axisAcross`
-  const parts = [], w = across / count;
+  if (solidBoards) { count = 1; }
+  const parts = [], w = across / count, gap = solidBoards ? 0 : 0.012;
   for (let i = 0; i < count; i++) {
-    const g = axisAcross === 'z' ? new THREE.BoxGeometry(1, thick, w - 0.012) : new THREE.BoxGeometry(1, w - 0.012, thick);
+    const g = axisAcross === 'z' ? new THREE.BoxGeometry(1, thick, w - gap) : new THREE.BoxGeometry(1, w - gap, thick);
     if (axisAcross === 'z') g.translate(0.5, 0, w * (i + 0.5)); else g.translate(0.5, w * (i + 0.5), 0);
-    parts.push(colorize(strip(g), 0.86 + ((i * 37) % 7) * 0.035));
+    parts.push(colorize(strip(g), solidBoards ? 0.95 : 0.86 + ((i * 37) % 7) * 0.035));
   }
   return mergeGeometries(parts);
 }
 
-export function pieceGeometry(type) {
+export function pieceGeometry(type, solid = false) {
+  solidBoards = solid;
+  try { return pieceGeometryInner(type); } finally { solidBoards = false; }
+}
+function pieceGeometryInner(type) {
   let g;
   switch (type) {
     case 'plank': g = colorize(strip(new THREE.BoxGeometry(1, 0.05, 0.25).translate(0.5, 0, 0)), 1); break;

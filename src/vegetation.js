@@ -273,16 +273,101 @@ function driftwoodGeometry(rand) {
 }
 function strip2(g) { for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return g.toNonIndexed(); }
 
-function grassGeometry(rand) {
+// ---- small ground details (decoration only: nothing to gather) ----
+function pebbleGeometry(rand) {
   const parts = [];
-  for (let i = 0; i < 6; i++) {
-    const h = 0.28 + rand() * 0.35, w = 0.05 + rand() * 0.03, lean = (rand() - 0.5) * 0.3;
+  for (let i = 0; i < 4; i++) {
+    const r = 0.035 + rand() * 0.06;
+    const g = jitter(new THREE.DodecahedronGeometry(r, 0), r * 0.5, rand);
+    g.scale(1, 0.55, 0.85).translate((rand() - 0.5) * 0.5, r * 0.3, (rand() - 0.5) * 0.5);
+    const k = 0.55 + rand() * 0.3;
+    parts.push(vcol(strip2(g), (c) => lin(c, k, k * 0.98, k * 0.94)));
+  }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function shellGeometry(rand) {
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const col = [[0.98, 0.94, 0.86], [0.96, 0.8, 0.74], [0.92, 0.86, 0.7]][Math.floor(rand() * 3)];
+    let g;
+    if (rand() < 0.5) g = new THREE.ConeGeometry(0.025, 0.07, 6).rotateZ(Math.PI / 2 - 0.2);           // a little spiral shell
+    else g = new THREE.CircleGeometry(0.045, 7, 0, Math.PI).rotateX(-Math.PI / 2 + 0.25);             // a scallop half
+    g.rotateY(rand() * 6.28).translate((rand() - 0.5) * 0.6, 0.02, (rand() - 0.5) * 0.6);
+    parts.push(vcol(strip2(g), (c, x, y, z) => lin(c, col[0] - y, col[1] - y, col[2] - y)));
+  }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function leavesGeometry(rand) { // fallen leaves on the jungle floor
+  const parts = [];
+  for (let i = 0; i < 9; i++) {
+    const l = 0.08 + rand() * 0.08, w = l * 0.45;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, lean, h, 0.02], 3));
-    g.rotateY(rand() * Math.PI); g.translate((rand() - 0.5) * 0.35, 0, (rand() - 0.5) * 0.35);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -l, w, 0, 0, 0, 0, l, 0, 0, -l, 0, 0, l, -w, 0, 0], 3));
+    g.rotateZ((rand() - 0.5) * 0.4).rotateY(rand() * 6.28).translate((rand() - 0.5) * 0.9, 0.015 + rand() * 0.02, (rand() - 0.5) * 0.9);
+    const col = [[0.55, 0.38, 0.18], [0.62, 0.5, 0.22], [0.4, 0.42, 0.18], [0.48, 0.3, 0.16]][Math.floor(rand() * 4)];
+    parts.push(vcol(g, (c) => lin(c, col[0], col[1], col[2])));
+  }
+  return twoSided(merge(parts));
+}
+function twigGeometry(rand) {
+  const parts = [];
+  const main = new THREE.CylinderGeometry(0.012, 0.018, 0.7, 4).rotateZ(Math.PI / 2).translate(0, 0.02, 0);
+  parts.push(vcol(strip2(main), (c) => lin(c, 0.42, 0.32, 0.22)));
+  const br = new THREE.CylinderGeometry(0.008, 0.012, 0.25, 4).rotateZ(Math.PI / 2).rotateY(0.6).translate(0.12, 0.02, 0.06);
+  parts.push(vcol(strip2(br), (c) => lin(c, 0.45, 0.35, 0.24)));
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
+function weedGeometry(rand) { // low leafy rosettes and clover that break up the lawn
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    const l = 0.07 + rand() * 0.06;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.01, 0, l * 0.45, 0.03, l * 0.5, 0, 0.05, l, 0, 0.01, 0, 0, 0.05, l, -l * 0.45, 0.03, l * 0.5], 3));
+    g.rotateY((i / 7) * 6.28 + rand() * 0.4);
     parts.push(g);
   }
-  const g = vcol(merge(parts), (c, x, y) => lin(c, 0.28 + y * 0.3, 0.5 + y * 0.45, 0.16));
+  const dark = rand() < 0.5;
+  return twoSided(vcol(merge(parts), (c, x, y) => lin(c, dark ? 0.2 : 0.3, (dark ? 0.42 : 0.55) + y, dark ? 0.16 : 0.18)));
+}
+function duneGrassGeometry(rand) { // tall pale grass at the top of the beach
+  const parts = [];
+  for (let i = 0; i < 9; i++) {
+    const h = 0.45 + rand() * 0.45, w = 0.025 + rand() * 0.015, lean = (rand() - 0.5) * 0.5;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, lean, h, 0.02], 3));
+    g.rotateY(rand() * Math.PI); g.translate((rand() - 0.5) * 0.25, 0, (rand() - 0.5) * 0.25);
+    parts.push(g);
+  }
+  return twoSided(vcol(merge(parts), (c, x, y) => lin(c, 0.55 + y * 0.35, 0.6 + y * 0.25, 0.3 + y * 0.15)));
+}
+// Two-sided blades without DoubleSide (which would light the back faces black): duplicate each triangle with
+// reversed winding, and point every normal up so blades are lit like the ground.
+function twoSided(g) {
+  const P = g.attributes.position.array, C = g.attributes.color.array, cnt = P.length / 3;
+  const pos = new Float32Array(P.length * 2), col = new Float32Array(C.length * 2), nrm = new Float32Array(P.length * 2);
+  pos.set(P); col.set(C);
+  for (let t = 0; t < cnt; t += 3) for (let v = 0; v < 3; v++) {
+    const src = (t + [0, 2, 1][v]) * 3, dst = (cnt + t + v) * 3;
+    pos.set(P.subarray(src, src + 3), dst); col.set(C.subarray(src, src + 3), dst);
+  }
+  for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  return out;
+}
+
+function grassGeometry(rand) {
+  const parts = [];
+  for (let i = 0; i < 10; i++) {
+    const h = 0.22 + rand() * 0.4, w = 0.035 + rand() * 0.03, lean = (rand() - 0.5) * 0.35;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, lean, h, 0.02], 3));
+    g.rotateY(rand() * Math.PI); g.translate((rand() - 0.5) * 0.4, 0, (rand() - 0.5) * 0.4);
+    parts.push(g);
+  }
+  const g = vcol(merge(parts), (c, x, y, z, i) => { const d = (Math.floor(i / 3) % 3) * 0.035; lin(c, 0.25 + y * 0.16 + d, 0.47 + y * 0.36 + d * 0.6, 0.14 + y * 0.05); });
   // Two-sided by duplicating each blade with reversed winding (a DoubleSide material would flip the normal
   // on back faces and make them black). Normals point up so blades are lit like the ground.
   const P = g.attributes.position.array, C = g.attributes.color.array, cnt = P.length / 3;
@@ -326,16 +411,25 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     seagrass: { geo: seagrassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.6, start: 0, freq: 0.9 }), max: Math.round(2000 * q.grass + 200), dist: Math.max(30, q.grassDist), shadow: false },
     starfish: { geo: starfishGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: 300, dist: 40, shadow: false },
     drift: { geo: driftwoodGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
-    grass: { geo: grassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.25, start: 0, freq: 2 }), max: Math.round(9000 * q.grass), dist: q.grassDist, shadow: false },
+    grass: { geo: grassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.25, start: 0, freq: 2 }), max: Math.round(16000 * q.grass), dist: q.grassDist, shadow: false },
+    dunegrass: { geo: duneGrassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.35, start: 0, freq: 1.8 }), max: Math.round(1500 * q.grass), dist: Math.max(40, q.grassDist), shadow: false },
+    weed: { geo: weedGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: Math.round(3000 * q.grass), dist: Math.min(40, q.grassDist), shadow: false },
+    pebble: { geo: pebbleGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(2500 * q.grass), dist: Math.min(40, q.grassDist), shadow: false },
+    shell: { geo: shellGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: Math.round(800 * q.grass), dist: Math.min(30, q.grassDist), shadow: false },
+    leaves: { geo: leavesGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: Math.round(3000 * q.grass), dist: Math.min(40, q.grassDist), shadow: false },
+    twig: { geo: twigGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(800 * q.grass), dist: Math.min(30, q.grassDist), shadow: false },
   };
+  const DECOR_R = 60; // ground details are never drawn further than this
   const SHADOW_DIST = 60; // only nearby plants cast shadows (the sun's shadow map covers about +-55 m)
   for (const k of Object.values(kinds)) {
     if (!k.max) continue;
     k.mesh = new THREE.InstancedMesh(k.geo, k.mat, k.max);
+    k.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); // per-instance shades (see tintOf)
     k.mesh.count = 0; k.mesh.frustumCulled = false; k.mesh.receiveShadow = true;
     scene.add(k.mesh);
     if (k.shadow) {
       k.near = new THREE.InstancedMesh(k.geo, k.mat, Math.min(k.max, 600));
+      k.near.setColorAt(0, new THREE.Color(1, 1, 1));
       k.near.count = 0; k.near.frustumCulled = false; k.near.castShadow = true; k.near.receiveShadow = true;
       scene.add(k.near);
     }
@@ -384,7 +478,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         for (let i = 0; i < g; i++) {
           const x = x0 + r() * CELL, z = z0 + r() * CELL, y = gen.height(x, z);
           if (y < 2.6 || y > 30 || slope(x, z) > 0.6) continue;
-          items.push({ kind: 'grass', x, z, y, s: 0.7 + r() * 0.7, rot: r() * 6.28, sl: true });
+          items.push({ kind: 'grass', x, z, y, s: 0.7 + r() * 0.7, rot: r() * 6.28, shade: type === 'jungle' ? [0.5, 0.66, 0.5] : null });
         }
       }
     }
@@ -452,6 +546,46 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   }
 
   const m = new THREE.Matrix4(), qu = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  // Small ground details (grass, weeds, pebbles, shells, leaves, twigs): only made for cells near the player,
+  // kept apart from the main list (nothing here can be gathered, so these need no ids).
+  const decorCells = new Map();
+  function decorItems(cx, cz) {
+    const key = `${cx},${cz}`;
+    if (decorCells.has(key)) return decorCells.get(key);
+    if (decorCells.size > 400) decorCells.clear(); // cheap to remake; keeps memory flat on long trips
+    const items = [], x0 = cx * CELL, z0 = cz * CELL, isl = gen.islandAt(x0 + CELL / 2, z0 + CELL / 2);
+    if (isl && q.grass > 0) {
+      const r4 = mulberry32((gen.seed ^ (cx * 2246822519) ^ (cz * 3266489917) ^ 0x9e37) >>> 0), type = isl.type;
+      const slope = (x, z) => Math.abs(gen.height(x + 1, z) - gen.height(x - 1, z)) + Math.abs(gen.height(x, z + 1) - gen.height(x, z - 1));
+      const lush = type === 'home' || type === 'jungle' || type === 'rocky';
+      const sandy = type !== 'mangrove' && type !== 'volcano';
+      const plan = [
+        ['grass', lush ? (type === 'rocky' ? 40 : 160) : 0, (y, x, z) => y > 2.6 && y < 30 && slope(x, z) < 0.6],
+        ['grass', lush ? (type === 'rocky' ? 200 : 900) : 0, (y, x, z) => y > 2.6 && y < 30 && slope(x, z) < 0.6, 24],
+        ['weed', lush ? (type === 'jungle' ? 30 : 70) : 0, (y, x, z) => y > 2.4 && y < 26 && slope(x, z) < 0.8],
+        ['leaves', type === 'jungle' ? 90 : type === 'home' ? 12 : type === 'mangrove' ? 25 : 0, (y) => y > (type === 'home' ? 3.5 : 1.2)],
+        ['twig', type === 'jungle' ? 18 : type === 'home' ? 6 : type === 'mangrove' ? 10 : 0, (y) => y > 1],
+        ['dunegrass', sandy ? 26 : 0, (y, x, z) => y > 1.3 && y < 3.2 && slope(x, z) < 0.9],
+        ['pebble', sandy ? 40 : 0, (y) => y > -0.6 && y < 2.6],
+        ['shell', sandy ? 12 : 0, (y) => y > 0.1 && y < 1.6],
+        ['pebble', type === 'rocky' ? 55 : type === 'volcano' ? 45 : 0, (y) => y > 1],
+      ];
+      for (const [kind, n, okAt, near] of plan) {
+        for (let i = 0; i < n; i++) {
+          const x = x0 + r4() * CELL, z = z0 + r4() * CELL, y = gen.height(x, z), rot = r4() * Math.PI * 2, sc = 0.7 + r4() * 0.6;
+          if (!okAt(y, x, z)) continue;
+          const it = { kind, x, z, y: y + (kind === 'grass' ? 0 : 0.12), s: sc, rot };
+          if (type === 'volcano' && kind === 'pebble') it.dark = true;
+          if (type === 'jungle' && (kind === 'grass' || kind === 'weed')) it.shade = [0.5, 0.66, 0.5];
+          if (near) it.s *= 0.75; // the dense close-up grass is a bit shorter
+          if (near) it.nd = near; // only drawn this close
+          items.push(it);
+        }
+      }
+    }
+    decorCells.set(key, items);
+    return items;
+  }
   let lastX = Infinity, lastZ = Infinity, lastVer = -1;
   const colliders = [];
   const nearItems = [];            // things you can chop or pick up, near the player
@@ -468,23 +602,43 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
       for (let cz = Math.floor((pz - R) / CELL); cz <= Math.floor((pz + R) / CELL); cz++) {
         const ccx = (cx + 0.5) * CELL, ccz = (cz + 0.5) * CELL;
         if (Math.hypot(ccx - px, ccz - pz) > R + CELL) continue;
-        for (const it of cellItems(cx, cz)) {
+        const near = Math.hypot(ccx - px, ccz - pz) < DECOR_R + CELL;
+        const list = near ? cellItems(cx, cz).concat(decorItems(cx, cz)) : cellItems(cx, cz);
+        for (const it of list) {
           const k = kinds[it.kind];
           if (!k.mesh || k.mesh.count + (k.near ? k.near.count : 0) >= k.max) continue;
           const d = Math.hypot(it.x - px, it.z - pz);
-          if (d > k.dist) continue;
+          if (d > k.dist || (it.nd && d > it.nd)) continue;
           if (terrain.editCols.size && terrain.editCols.has(`${Math.round(it.x)},${Math.round(it.z)}`)) continue;
           if (cut.size && (isCut(it.id) || (it.parentRef && isCut(it.parentRef.id)))) continue;
           if (GATHER[it.kind] && d < 40) nearItems.push(it);
           qu.setFromAxisAngle(up, it.rot);
           m.compose(p.set(it.x, it.y - (it.kind === 'grass' ? 0.03 : 0.15), it.z), qu, sc.setScalar(it.s));
           const target = k.near && d < SHADOW_DIST && k.near.count < k.near.instanceMatrix.count ? k.near : k.mesh;
+          if (target.instanceColor) target.setColorAt(target.count, tintOf(it));
           target.setMatrixAt(target.count++, m);
           if (k.r && d < 60) colliders.push({ x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : 8 });
         }
       }
     }
-    for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.instanceMatrix.needsUpdate = true; if (k.near) k.near.instanceMatrix.needsUpdate = true; }
+    for (const k of Object.values(kinds)) for (const mesh of [k.mesh, k.near]) {
+      if (!mesh) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+  // A slightly different shade for every tree, bush, rock and tuft, so a forest isn't one colour.
+  const VARY = { palm: 0.16, jungle: 0.2, bush: 0.2, mangrove: 0.14, rock: 0.16, ore: 0.1, drift: 0.12, banana: 0.14, fern: 0.16, grass: 0.24, dunegrass: 0.2, weed: 0.2, pebble: 0.3, leaves: 0.25, hibiscus: 0.1, coral: 0.2, seagrass: 0.2 };
+  const _tc = new THREE.Color();
+  function tintOf(it) {
+    if (!it.tc) {
+      const v = VARY[it.kind] || 0, h = (n) => { const t = Math.sin(it.x * (12.9898 + n) + it.z * (78.233 - n)) * 43758.5453; return t - Math.floor(t); };
+      const b = 1 + (h(1) - 0.5) * v, warm = (h(2) - 0.5) * v * 0.6;
+      it.tc = [b * (1 + warm), b * (1 + warm * 0.3), b * (1 - warm)];
+      if (it.dark) it.tc = it.tc.map((x) => x * 0.42);
+      if (it.shade) it.tc = it.tc.map((x, i) => x * it.shade[i]);
+    }
+    return _tc.setRGB(it.tc[0], it.tc[1], it.tc[2]);
   }
 
   // Ray against nearby gatherable things: trunks as upright cylinders, rocks and logs as spheres.

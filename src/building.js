@@ -1,7 +1,7 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
 import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp } from './pieces.js';
-import { patchDetail } from './shaders.js';
+import { patchPiece } from './shaders.js';
 import { hashString } from './noise.js';
 
 const CELL = 4;                 // spatial hash cell (m)
@@ -19,8 +19,8 @@ export class BuildWorld {
     this.batches = new Map();  // "type|material" -> { mesh, ids }
     this.grid = new Map();     // "cx,cz" -> Set(id)
     this.geos = {};
-    for (const t of PIECE_KEYS) this.geos[t] = pieceGeometry(t);
-    this.material = patchDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    for (const t of PIECE_KEYS) { this.geos[t] = pieceGeometry(t); this.geos[t + '|solid'] = pieceGeometry(t, true); }
+    this.materials = new Map(); // one material per (piece shape, material kind): wood grain, bricks or plates
     this.version = 0;
     this.terrain = null; // set by the game; used to find pieces that rest on the ground
   }
@@ -200,8 +200,15 @@ export class BuildWorld {
     if (!b) { b = { mesh: null, ids: [], t, m }; this.batches.set(key, b); this.grow(b, 64); }
     return b;
   }
+  pieceMaterial(t, m) {
+    const axis = t === 'pole' ? 'y' : 'x', boards = ['floor', 'wall', 'triangle', 'door'].includes(t);
+    const kind = m === 'stone' || m === 'metal' || m === 'drift' ? m : 'wood';
+    const key = `${axis}|${boards}|${kind}`;
+    if (!this.materials.has(key)) this.materials.set(key, patchPiece(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { axis, boards, kind }));
+    return this.materials.get(key);
+  }
   grow(b, cap) {
-    const mesh = new THREE.InstancedMesh(this.geos[b.t], this.material, cap);
+    const mesh = new THREE.InstancedMesh(this.geos[b.m === 'stone' || b.m === 'metal' ? b.t + '|solid' : b.t], this.pieceMaterial(b.t, b.m), cap);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     if (b.mesh) {

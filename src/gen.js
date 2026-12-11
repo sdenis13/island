@@ -118,7 +118,7 @@ export function createWorldGen(seedStr) {
     const isl = islandAt(x, z), type = isl ? isl.type : 'sea';
     const v = nC(x * 0.21, z * 0.21) * 0.5 + 0.5;    // small colour variation
     let r, g, b;
-    if (depth > 0.85) {                              // dug into the ground
+    if (depth > 0.45) {                              // dug into the ground (one block down is already soil)
       if (h < 2.2) { r = 0.78; g = 0.68; b = 0.48; }  // beach: sand all the way down
       else if (depth < 3.5 && type !== 'rocky') { r = 0.46; g = 0.33; b = 0.21; }
       else { r = 0.46; g = 0.44; b = 0.41; }
