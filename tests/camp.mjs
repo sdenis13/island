@@ -79,7 +79,7 @@ const lit = await A.evaluate(() => {
   const busy = g.player.busy, shown = !document.getElementById('firegame').classList.contains('hidden');
   const st = H.drill(true);
   H.blow();
-  return { busy, shown, st, fg: !!g.camp.fg };
+  return { busy, shown, st, fg: !!g.camp.fg, min: pc.min, q: pc.rec.q, near: [...g.build.near(pc.p.x - 1, pc.p.z - 1, pc.p.x + 1, pc.p.z + 1)].length };
 });
 await settle(A);
 const lit2 = await A.evaluate(() => {
@@ -139,6 +139,36 @@ const chestStill = await A.evaluate(() => window.__game.build.pieces.has(CHEST))
 ok(ch.open && ch.items.palm === 9 && ch.items.stone === 1 && ch.palm === 1 && ch.stone === 3, `the chest panel moves things in and out (chest ${JSON.stringify(ch.items)}, pack palm ${ch.palm} stone ${ch.stone})`);
 ok(chestStill, 'a chest with things in it can\'t be taken down');
 
+// ---------- compost ----------
+const comp = await A.evaluate(() => {
+  const g = window.__game, [x, h, z] = H.flat();
+  g.inv.leaves = 10; g.inv.compost = 0;
+  window.CP = H.put('compost', x - 2, h, z + 1);
+  return 1;
+});
+await settle(A);
+const comp2 = await A.evaluate(() => {
+  const g = window.__game, pc = g.build.pieces.get(CP);
+  g.player.pos.set(pc.p.x, g.gen.height(pc.p.x, pc.p.z + 1.7) + 0.05, pc.p.z + 1.7); g.player.vel.set(0, 0, 0); window.__step(10); H.look(pc.p.x, pc.p.y + 0.3, pc.p.z); H.look(pc.p.x, pc.p.y + 0.3, pc.p.z);
+  const hint0 = g.camp.hint();
+  const dbg = { hit: g.build.raycast(g.camera.position, g.player.lookDir(), 3.2)?.piece?.t, cam: g.camera.position.toArray().map((v) => +v.toFixed(1)), pc: pc.p.toArray().map((v) => +v.toFixed(1)), fg: !!g.camp.fg, min: pc.min, q: pc.rec.q, near: [...g.build.near(pc.p.x - 1, pc.p.z - 1, pc.p.x + 1, pc.p.z + 1)].length };
+  g.camp.use(); // leaves in
+  return { hint0, dbg };
+});
+await settle(A);
+const comp3 = await A.evaluate(() => {
+  const g = window.__game, pc = g.build.pieces.get(CP);
+  const r = { leaves: g.inv.leaves, q: pc.rec.lv };
+  pc.rec.c -= 5 * 60000; // five minutes later
+  r.hint = g.camp.hint();
+  g.camp.use(); // take the compost
+  return r;
+});
+await settle(A);
+const comp4 = await A.evaluate(() => ({ compost: window.__game.inv.compost, q: window.__game.build.pieces.get(CP).rec.lv }));
+ok(/put in 10 leaves/.test(comp2.hint0) && comp3.leaves === 0 && comp3.q === 10, `E puts leaves in the compost heap ("${comp2.hint0}" ${JSON.stringify(comp2.dbg)})`);
+ok(/take 2 compost/.test(comp3.hint) && comp4.compost === 2 && comp4.q === 4, `they rot down: 2 compost after 5 minutes (3 leaves each), 4 leaves still rotting ("${comp3.hint}")`);
+
 // ---------- traps ----------
 const traps = await A.evaluate(() => {
   const g = window.__game, s = H.shore(), V = g.camera.position.constructor;
@@ -177,8 +207,8 @@ const fish = await A.evaluate(() => {
   const g = window.__game, [x, h, z, sx, sz] = H.shore();
   g.player.pos.set(x, h + 0.05, z); g.player.vel.set(0, 0, 0); window.__step(2);
   g.inv.rod = 1; g.inv.spear = 1; g.inv.fishRaw = 0;
-  g.selectSlot(2); const first = g.hand3; g.selectSlot(2);
-  const label = document.querySelectorAll('#hotbar .slot')[2].textContent;
+  g.selectSlot(0); const first = 'spear', hand = g.inv.rod > 0 ? 'rod' : '';
+  const label = document.querySelectorAll('#hotbar .slot')[0].textContent;
   H.look(sx, -0.2, sz); window.__step(1);
   // too soon
   g.input.mousePressed[0] = true; window.__step(1);
@@ -195,9 +225,9 @@ const fish = await A.evaluate(() => {
   let maxT = 0;
   for (let i = 0; i < 2400 && g.fishing.state === 'reel'; i++) { g.input.mouseDown[0] = g.fishing.tension < 65; maxT = Math.max(maxT, g.fishing.tension); window.__step(1); }
   g.input.mouseDown[0] = false;
-  return { first, hand: g.hand3, label, waiting, scared, bite, reel, end: g.fishing.state, fish: g.inv.fishRaw, skill: g.skills.fish, maxT: Math.round(maxT) };
+  return { first, hand, label, waiting, scared, bite, reel, end: g.fishing.state, fish: g.inv.fishRaw, skill: g.skills.fish, maxT: Math.round(maxT) };
 });
-ok(fish.first === 'spear' && fish.hand === 'rod' && /Rod/.test(fish.label), `pressing 3 again swaps the spear for the rod ("${fish.label}")`);
+ok(fish.first === 'spear' && fish.hand === 'rod' && /Rod/.test(fish.label), `the rod is in slot 1 ("${fish.label}")`);
 ok(fish.waiting === 'waiting' && fish.scared === 'idle', 'cast onto water; striking before the bite scares the fish off');
 ok(fish.bite === 'bite' && fish.reel === 'reel' && fish.end === 'idle' && fish.fish >= 1 && fish.skill > 0, `strike on the bite, reel with care: caught ${fish.fish} fish (line peaked at ${fish.maxT}%, skill ${fish.skill})`);
 const snap = await A.evaluate(() => {

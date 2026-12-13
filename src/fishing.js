@@ -1,4 +1,4 @@
-// Fishing with a rod (slot 3, swapped with the spear by pressing 3 again). Left click casts the float onto open
+// Fishing with a rod (slot 1). Left click casts the float onto open
 // water. A fish nibbles (don't strike yet), then bites: the float goes under and you have a moment to click.
 // Then reel: hold the mouse to wind in, let go when the line gets tight or it snaps. Big fish pull harder and
 // give two fish. Fishing skill (0..10) widens the bite window and eases the tension; feathers make a lure that
@@ -31,7 +31,7 @@ export class Fishing {
     this.rod = rod;
     // float and line
     this.float = new THREE.Group();
-    const red = new THREE.MeshLambertMaterial({ color: 0xd8282a, flatShading: true }), white = new THREE.MeshLambertMaterial({ color: 0xf2f0ea, flatShading: true });
+    const red = new THREE.MeshLambertMaterial({ color: 0xd8282a, flatShading: false }), white = new THREE.MeshLambertMaterial({ color: 0xf2f0ea, flatShading: true });
     const top = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), red); this.float.add(top);
     const bot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), white); this.float.add(bot);
     this.float.visible = false; game.scene.add(this.float);
@@ -71,7 +71,7 @@ export class Fishing {
     const tip = this.rod.localToWorld(this.tipLocal.clone());
     if (this.state === 'idle') {
       const w = this.waterSpot(cam.position, dir);
-      g.hud.setTargetHint(w ? (w.depth < 1.5 ? 'Left click: cast here (shallow: bites come slowly)' : 'Left click: cast here') : 'Fishing rod: aim at the water, up to 20 m out (3 swaps back to the spear)');
+      g.hud.setTargetHint(w ? (w.depth < 1.5 ? 'Left click: cast here (shallow: bites come slowly)' : 'Left click: cast here') : 'Fishing rod: aim at the water, up to 20 m out');
       if (click && w) {
         this.state = 'flying'; this.t0 = t; this.spot.copy(w.p); this.depth = w.depth; this.from.copy(tip); this.float.position.copy(tip);
         this.float.visible = true; this.line.visible = true;

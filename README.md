@@ -1,9 +1,9 @@
 # Island
 
-A co-op browser game for up to 6 friends: an archipelago of low-poly islands you can explore, swim between and dig into.
+A co-op browser game for up to 6 friends: an archipelago of low-poly islands you can explore, swim between, build on and survive.
 Every world is saved online, so friends can drop in any time with a link. No downloads.
 
-Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, digging, day/night, swimming, shared and saved
+Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, day/night, swimming, shared and saved
 worlds), **milestone 2** (building with snapping pieces), **milestone 3** (gathering, crafting, workbench, rafts, the full
 archipelago), **milestone 4** (health, hunger, food and cooking, night crawlers, spear combat, campfires, beds),
 and structural support with collapses from milestone 5.
@@ -14,9 +14,8 @@ and structural support with collapses from milestone 5.
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Tools | 1 shovel, 2 axe, 3 spear, 4 plank, 5 beam, 6 pole, 7 floor, 8 wall, 9 triangle |
+| Tools | 1 fishing rod, 2 axe, 3 spear, 4 plank, 5 beam, 6 pole, 7 floor, 8 wall, 9 triangle |
 | Survival | F eats your best food, H uses a bandage, E on a bed sets where you wake up |
-| Shovel | Left click digs out the 1 m cube under the white outline (gives soil, or stone deep down), right click puts soil back |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates |
 | Crafting | Tab opens the crafting menu |
 | Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off, Shift+E picks it up |
@@ -28,12 +27,13 @@ and structural support with collapses from milestone 5.
 | Menu | Esc (invite link, settings, leave) |
 
 - **Create a new world** gives you a 6-letter world code. Use **Copy invite link** in the Esc menu to bring friends in.
-- Everything anyone digs or fills is saved in that world, for everyone, even after you all leave.
+- Everything anyone builds, plants or stores is saved in that world, for everyone, even after you all leave.
 - **Explore offline** is a private world where nothing is saved.
-- Untouched ground is smooth; anything you dig or fill gets crisp cube edges, with half-cube slopes where it meets natural ground.
+- **No digging.** The ground can't be dug (it was removed in Dec 2026: it felt like a Minecraft copy and wasn't needed). Worlds
+  that were dug before keep their old holes. Everything is drawn with smooth shading now, not flat facets.
 - **Building:** pieces snap together at their ends, middles, corners and anywhere along their edges (in 0.25 m steps), at any
   angle. A yellow dot shows the joint. With nothing to snap to, a piece rests on the ground or on the surface you aim at.
-  You can walk on what you build, and walls block you. Building is shared live and saved, like digging.
+  You can walk on what you build, and walls block you. Building is shared live and saved.
 - **Islands and resources** (shown top left; you start with 12 driftwood):
 
   | Island | What you find there |
@@ -49,7 +49,7 @@ and structural support with collapses from milestone 5.
   Each wood colour costs its own wood; removing a piece gives the wood back. Cut trees grow back after 45 minutes.
   Resin and obsidian are collected now and used by later recipes (boats, the escape).
 - **Crafting (Tab):** rope (3 fibre), torch, workbench (placed like a piece), and at a workbench: raft (12 palm wood + 4 rope),
-  sail raft (a raft + 3 cloth + 2 rope + 2 hardwood, nearly twice as fast), iron axe (half the hits), iron shovel (digs twice as fast).
+  sail raft (a raft + 3 cloth + 2 rope + 2 hardwood, nearly twice as fast), iron axe (half the hits).
 - **Rafts:** launch one from the crafting menu while facing open water near the shore. Up to 4 players can ride; the first seat
   steers. Rafts stop when they reach shallow water, and they stay where you leave them (saved in the world).
 - **Fire:** campfires start cold. Look at one and press **E** with fibre for tinder: spin the bow drill (A and D in
@@ -57,7 +57,7 @@ and structural support with collapses from milestone 5.
   the band until it catches. Your fire-starting skill grows with every fire. A fire burns about 5 minutes; E with wood
   feeds it (up to 16). Only a burning fire cooks, gives light and keeps the sea-folk away.
 - **Torch:** craft one and light it at a burning fire (L). It burns about 10 minutes while it's on; friends see your light too. Nights are dark.
-- **Fishing:** craft a rod and press 3 twice to swap the spear for it. Cast onto open water, wait out the nibbles, click
+- **Fishing:** craft a rod; it lives in slot **1**. Cast onto open water, wait out the nibbles, click
   the moment the float goes under, then reel: hold to wind in, let go when the line gets tight. Fishing skill grows with
   every catch; feathers (a lure) bring bites sooner. Fish traps in shallow water catch fish while you're away.
 - **Birds:** junglefowl, pigeons and sandpipers peck about by day and run or fly off when you come near. Spear one, or
@@ -84,13 +84,16 @@ and structural support with collapses from milestone 5.
 - **Support:** every piece needs a path down to the ground. Upright pieces (poles, walls) carry weight well; horizontal ones
   (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
-  Removing a support, or digging the ground away under a building, makes whatever loses support fall down.
+  Removing a support makes whatever loses support fall down.
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
   Damaged pieces get darker; **Shift+click** repairs one. **0** places a door (cut it wider for a gate; E opens and closes it).
   Spike traps and fire traps (Tab) hurt sea-folk that walk over them (shell or no shell) and wear out.
 - **Raids:** on some nights, conch maidens led by the Matriarch come for a camp of 12 or more pieces (6 if you carry a rare plant). They go for its weakest wall
   or door, smash through it (and anything in their way), then come for you. A horn warns you.
-- **Gardening:** craft a garden bed (Tab), look at a free spot and press **E** to plant. Seeds come from gathering: a coconut
+- **Compost:** palms, jungle trees, bushes, mangroves, bananas and ferns give **leaves** when you gather them. Build a compost
+  heap (Tab, 3 palm wood), look at it and press **E** to put leaves in. Every 2 minutes 3 leaves rot into 1 compost, even
+  while nobody plays; **E** takes it out.
+- **Gardening:** a garden bed needs compost: 4 palm wood + 2 compost (Tab), look at a free spot and press **E** to plant. Seeds come from gathering: a coconut
   grows a palm, hardwood trees drop tree seeds, bushes give cuttings, banana plants give suckers, and flowers, ferns, mushrooms,
   orchids and even the Rafflesia can be replanted. Trees, bananas, berry bushes and the Rafflesia also grow in the ground (**P**).
   Plants grow in real time, even while nobody plays; **E** harvests, **Shift+E** digs up.
@@ -144,7 +147,7 @@ The Worker name in `wrangler.jsonc` (`island`) must match the project name in Cl
 
 **Free plan limits:** Durable Objects on the free plan allow 100,000 requests a day (incoming WebSocket messages count
 at 20 per request), 100,000 SQLite rows written a day and 5 GB of storage. Each player sends 10 position updates a second,
-so 6 players use about 11,000 requests an hour. Each dig or fill writes 1–2 rows and each piece placed or removed writes 1, so a busy evening is a few thousand writes.
+so 6 players use about 11,000 requests an hour. Each piece placed or removed writes 1, so a busy evening is a few thousand writes.
 
 ## Tests
 
@@ -152,16 +155,16 @@ The tests drive the real game in headless Chrome through debug hooks (`?debug&no
 Start the game with `npm run preview`, install Playwright (`npm i -D playwright && npx playwright install chromium`), then:
 
 ```bash
-node tests/multi.mjs     # two players share digging and building live; a later player gets the saved world
+node tests/multi.mjs     # two players share building live; a later player gets the saved world
 node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
-node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, soil in pieces, refunds, support, terrain holes
+node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, no digging, refunds, support, terrain holes
 node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
 node tests/predators.mjs # who lives where, chasing and giving up (outrun, tired, fire), sharks and swimmers, venom and cures, loot
 node tests/camp.mjs     # fire (bow drill, skill, fuel, torches), the shared chest, fish and bird traps, the rod, birds, online sharing
-node tests/story.mjs    # the six plants and their catches, the Wardian case, the diary, shells and songs, tougher nights, theft, brewing, the ending online
+node tests/story.mjs    # the six plants and their catches, the camellia on the Wreck Islets, the diary, shells and songs, tougher nights, theft, brewing, the ending online
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
@@ -176,7 +179,7 @@ Debug URL options: `?debug` (no pointer lock needed, ` to fly, N to skip time), 
 ```
 index.html            menus and HUD markup
 src/main.js           menus, creating/joining worlds, pause and settings screens
-src/game.js           the running game: frame loop, digging/filling, network wiring
+src/game.js           the running game: frame loop, tools, network wiring
 src/gen.js            archipelago generation: island shapes, heights, voxel density, terrain colours
 src/garden.js         gardening: crops, garden beds, growth, the seed picker
 src/guide.js          the survival guide book (I)
@@ -201,7 +204,7 @@ src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags
 src/hud.js            clock, toasts, map and player list
 src/net.js            WebSocket connection to the world server
-src/audio.js          synthesized sound (surf, wind, digging, splashes, steps)
+src/audio.js          synthesized sound (surf, wind, splashes, steps)
 src/post.js           bloom, light film grade, underwater tint
 src/shaders.js        wind sway and ground-detail shader tweaks
 src/settings.js       saved settings and quality presets

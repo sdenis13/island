@@ -161,6 +161,14 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0, walkable: true,
   },
+  // A compost heap: a slatted bin of rotting leaves (src/camp.js).
+  compost: {
+    name: 'Compost heap', len: 1, fixed: true, craft: { palm: 3 },
+    box: () => ({ min: v(-0.5, 0, -0.5), max: v(0.5, 0.6, 0.5) }),
+    features: () => ({ points: [], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
   // A bird trap: a stick cage propped up over a little bait; a bird walks in, the stick falls.
   birdtrap: {
     name: 'Bird trap', len: 1, fixed: true, craft: { palm: 2, fiber: 4, berries: 1 }, land: true,
@@ -310,6 +318,18 @@ function pieceGeometryInner(type) {
       }
       for (const x of [-0.42, -0.14, 0.14, 0.42]) parts.push(colorize(strip(new THREE.TorusGeometry(0.25, 0.02, 3, 12).rotateY(Math.PI / 2).translate(x, 0.26, 0)), 0.75));
       parts.push(colorize(strip(new THREE.ConeGeometry(0.24, 0.35, 10, 1, true).rotateZ(Math.PI / 2).translate(-0.3, 0.26, 0)), 0.65)); // the funnel in
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'compost': {
+      const parts = [];
+      for (let i = 0; i < 4; i++) for (const [x, z, ry] of [[0, -0.47, 0], [0, 0.47, 0], [-0.47, 0, Math.PI / 2], [0.47, 0, Math.PI / 2]]) {
+        const slat = strip(new THREE.BoxGeometry(1, 0.1, 0.05)); slat.rotateY(ry); slat.translate(x, 0.08 + i * 0.14, z);
+        parts.push(colorize(slat, 0.75 + (i % 2) * 0.1));
+      }
+      for (const [x, z] of [[-0.47, -0.47], [0.47, -0.47], [-0.47, 0.47], [0.47, 0.47]]) parts.push(colorize(strip(new THREE.BoxGeometry(0.08, 0.64, 0.08).translate(x, 0.32, z)), 0.6));
+      const heap = strip(new THREE.SphereGeometry(0.46, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)); heap.scale(1, 0.75, 1).translate(0, 0.2, 0);
+      parts.push(colorize(heap, 0.42)); // dark, rotting leaves (wood colour, darkened)
       g = mergeGeometries(parts);
       break;
     }

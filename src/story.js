@@ -32,8 +32,8 @@ export const SPECIES = [
     page: 'A vine of the dunes whose flowers open at dusk, fast enough to watch, and close again before morning. Big, white and scented, for the moths of the night. Mara wrote that on the atoll she could hear the sea-folk singing to them.',
   },
   {
-    id: 'camellia', item: 'specCamellia', kind: null, island: 'wreck', name: "Middlemist's Red", latin: "Camellia japonica 'Middlemist's Red'",
-    clue: 'In my Wardian case, the sealed glass box I brought the cuttings in. It was on deck when the ship went down, so it lies buried in the sand beside the wreck. Dig down to it.',
+    id: 'camellia', item: 'specCamellia', kind: 'camellia', island: 'wreck', name: "Middlemist's Red", latin: "Camellia japonica 'Middlemist's Red'",
+    clue: 'I brought it in a sealed glass case, and the case broke open on the rocks when we struck. The cuttings took root on the Wreck Islets, among the coconut crabs: look for a dark, glossy bush with deep pink-red flowers.',
     page: 'Perhaps the rarest flower in the world: brought to London from China in 1804, and now only two plants are known to grow anywhere. A deep pink-red, like a rose. I carried a cutting from one of them, sealed in glass, to finish the draught.',
   },
 ];
@@ -78,6 +78,12 @@ export function storySpots(gen) {
   pick('volcano', 4, (y, x, z, isl) => y > isl.peak * 0.5 && y < isl.peak * 0.86 && slope(x, z) < 2.2, 'silversword', 10);
   pick('rocky', 3, (y, x, z) => y > 2.5 && y < 16 && slope(x, z) > 2.4, 'brighamia', 14);
   pick('atoll', 6, (y, x, z) => y > 0.9 && y < 2.8 && slope(x, z) < 0.9, 'moonflower', 9);
+  for (const isl of gen.islands.filter((i) => i.type === 'wreck')) { // one Middlemist's Red bush on each wreck islet (picked last: keeps the others where they were)
+    for (let k = 0; k < 400; k++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * isl.r * 0.8, x = isl.x + Math.cos(a) * r, z = isl.z + Math.sin(a) * r, y = gen.height(x, z);
+      if (y > 0.6 && y < 2.2 && slope(x, z) < 1) { out.push({ kind: 'camellia', x, z, y, s: 0.9 + rand() * 0.25, rot: rand() * Math.PI * 2 }); break; }
+    }
+  }
   return out;
 }
 

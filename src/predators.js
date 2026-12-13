@@ -4,6 +4,7 @@
 // burning fire. Host-simulated like the other creatures (src/mobs.js calls in here).
 import * as THREE from 'three';
 import { SEA } from './gen.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // speed: walking 4.5, sprinting 7.2, swimming 2.8 / 4.2 (Shift) for comparison.
 //  aggro: how close you can get before it comes for you; lose: how far you must get (for loseT seconds) to shake it;
@@ -159,8 +160,9 @@ export function spawnPredators(mobs, players, id) {
 }
 
 // ---------------- the models ----------------
-const lam = (c, flat = true) => new THREE.MeshLambertMaterial({ color: c, flatShading: flat });
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const lam = (c, flat = false) => new THREE.MeshLambertMaterial({ color: c, flatShading: flat });
+// rounded boxes: soft bodies and limbs rather than hard blocks (tiny bits stay plain boxes)
+const box = (w, h, d) => (Math.min(w, h, d) < 0.05 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.42));
 // a leg on a hip pivot (swings with rotation.x)
 function leg(mat, len, thick, x, y, z) {
   const piv = new THREE.Group(); piv.position.set(x, y, z);
@@ -217,7 +219,7 @@ export function predatorMesh(type) {
     Object.assign(u, { head, body, skin });
   } else if (type === 'cassowary') {
     const feathers = lam(0x141414), blue = lam(0x2a6ad0), red = lam(0xd02020), casque = lam(0x8a6a3a), legM = lam(0x6a6a5a);
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.85, 1.25), feathers); body.position.y = 1.05; body.castShadow = true; g.add(body);
+    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.85, 1.25), feathers); body.position.y = 1.05; body.castShadow = true; g.add(body);
     const neck = new THREE.Group(); neck.position.set(0, 1.25, -0.35); g.add(neck);
     neck.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.55, 6).translate(0, 0.27, 0), blue));
     const head = new THREE.Group(); head.position.y = 0.55; neck.add(head);
@@ -234,7 +236,7 @@ export function predatorMesh(type) {
     const hh = type === 'hammerhead';
     const skin = lam(hh ? 0x6a7a86 : 0x7a7460), belly = lam(0xd8d8d0), stripe = lam(0x4a4636);
     const L = hh ? 2.6 : 3.2;
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1).scale(0.6, 0.6, L * 0.75), skin); body.position.y = 0; body.castShadow = true; g.add(body);
+    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2).scale(0.6, 0.6, L * 0.75), skin); body.position.y = 0; body.castShadow = true; g.add(body);
     const under = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1).scale(0.55, 0.35, L * 0.68), belly); under.position.y = -0.1; g.add(under);
     if (!hh) for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(box(0.62, 0.04, 0.08), stripe); s.position.set(0, 0.22, -0.6 + i * 0.25); s.rotation.y = 0.3; g.add(s); }
     const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 3).scale(0.25, 1, 1), skin); fin.position.set(0, 0.5, -0.1); fin.rotation.x = 0.35; g.add(fin); // the dorsal fin
@@ -252,8 +254,8 @@ export function predatorMesh(type) {
     Object.assign(u, { head, jaw, body, skin, fin, swim: true });
   } else if (type === 'coconut') {
     const shell = lam(0x3a4a8a), orange = lam(0xc8682a), dark = lam(0x2a2a40);
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0).scale(1.1, 0.55, 0.9), shell); body.position.y = 0.32; body.castShadow = true; g.add(body);
-    const abd = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0).scale(1, 0.7, 1), orange); abd.position.set(0, 0.28, 0.32); g.add(abd);
+    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1).scale(1.1, 0.55, 0.9), shell); body.position.y = 0.32; body.castShadow = true; g.add(body);
+    const abd = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1).scale(1, 0.7, 1), orange); abd.position.set(0, 0.28, 0.32); g.add(abd);
     const claws = [];
     for (const x of [-1, 1]) {
       const arm = new THREE.Group(); arm.position.set(x * 0.25, 0.32, -0.22); g.add(arm);

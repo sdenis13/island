@@ -6,7 +6,7 @@ import { SEA } from './gen.js';
 import { makeGlowTexture } from './shaders.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
-const mat = (c, opts = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...opts });
+const mat = (c, opts = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: false, ...opts });
 
 function birdMesh(body, wing, span) {
   const g = new THREE.Group();

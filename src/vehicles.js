@@ -11,9 +11,9 @@ const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace)
 let mats = null;
 function materials() {
   mats ||= {
-    log: new THREE.MeshLambertMaterial({ color: lin(0.6, 0.43, 0.27), flatShading: true }),
+    log: new THREE.MeshLambertMaterial({ color: lin(0.6, 0.43, 0.27), flatShading: false }),
     rope: new THREE.MeshLambertMaterial({ color: lin(0.78, 0.7, 0.5) }),
-    sail: new THREE.MeshLambertMaterial({ color: lin(0.92, 0.88, 0.78), side: THREE.DoubleSide, flatShading: true }),
+    sail: new THREE.MeshLambertMaterial({ color: lin(0.92, 0.88, 0.78), side: THREE.DoubleSide, flatShading: false }),
   };
   return mats;
 }

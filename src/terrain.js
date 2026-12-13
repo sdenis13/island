@@ -12,7 +12,7 @@ export class Terrain {
   constructor(scene, gen, seed, q) {
     this.scene = scene; this.gen = gen; this.seed = seed; this.q = q;
     this.viewDist = q.viewDist;
-    this.material = patchDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.material = patchDetail(new THREE.MeshLambertMaterial({ vertexColors: true })); // smooth shading (normals from the mesher)
     this.edits = new Map();       // "x,y,z" -> density
     this.chunkEdits = new Map();  // chunk key -> Set of edit keys whose sample touches that chunk's mesh
     this.editCols = new Set();    // "x,z" columns that have any edit (vegetation avoids them)

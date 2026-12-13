@@ -12,7 +12,7 @@ Design doc and handoff. Paste or attach this at the start of a new session.
 ## What changed from the first plan
 - **No Minecraft blocks.** The world is not made of cubes and the look is not pixel-textured.
 - **Look = Bigfoot style:** simple low-poly, soft blob shapes, flat colours from vertex colours, no texture files, made cinematic by lighting and post-processing.
-- **Digging stays grid-based** (you remove terrain one cell at a time), but the terrain is drawn smooth, not as cubes.
+- **No digging** (removed Dec 2026). The terrain is fixed; the old cube digging felt like a Minecraft copy. Gardens need compost instead of dug soil.
 - **Building = snapping pieces** (planks, beams, poles, panels...) that connect at many points and at any angle, for maximum creativity.
 - **An archipelago, not one island:** several islands with different resources, and you must sail between them.
 
@@ -22,7 +22,7 @@ Design doc and handoff. Paste or attach this at the start of a new session.
 - **Purpose:** sandbox freedom + **night creatures and raids** that attack bases + an optional **escape goal** (rebuild a radio or a seaworthy ship from rare parts found on different islands).
 
 ## Look
-- Low-poly, flat-shaded, vertex-coloured surfaces with a little procedural noise computed in the shader (no texture atlas; see lessons learned).
+- Low-poly, smooth-shaded (since Dec 2026; no flat facets), vertex-coloured surfaces with a little procedural noise computed in the shader (no texture atlas; see lessons learned).
 - Terrain: smooth faceted hills, cliffs and caves (surface nets over the voxel grid), coloured by material (sand, soil, grass, rock, ore veins).
 - Characters and creatures: soft capsule/blob bodies like Bigfoot's models.
 - Atmosphere does the heavy lifting: real shadows, fog, day/night with sunsets, storms and rain, a nice stylised ocean with shore foam, swaying palms and grass, flickering torch light, bloom, fireflies, birds, crabs, fish.
@@ -110,8 +110,8 @@ the jungle; a draught of all six rare plants can settle it (src/story.js has the
 - Rocky Isle: Brighamia, 3 on steep sea cliffs. Click to hand-pollinate (kept per player in the save); half a game day
   (10 min) later the seed pod is ripe.
 - Coral Atoll: moonflower, 6 on the dunes. Shut by day, open at night.
-- Wreck Islets: Middlemist's Red in Mara's Wardian case, buried under the sand a little way inland from the wreck. Dig
-  the sand above it away, then E.
+- Wreck Islets: Middlemist's Red. Mara's Wardian case broke on the rocks, and the cuttings took root as a camellia bush on
+  each wreck islet, among the coconut crabs. Gather it with the axe (no more digging for a buried case).
 
 **Night creatures: conch maidens** (replaced the spider crawlers; internally still type `crawler`, the Matriarch is
 `brute`). A woman's body in a spiral conch on six spider-crab legs. Blows land at 60% while she walks; a hit makes her
@@ -153,7 +153,13 @@ Either way the draught page of the diary shows the epilogue and who brewed it.
   fly). Startled within 4.5-6.5 m; fliers land 18-32 m away. Loot: raw bird + feathers.
 - **Chest.** `rec.items` on the piece; op `chest` { k, n } puts in (n > 0) or takes out (n < 0, only what's there),
   at most 40 kinds. A chest with anything in it can't be taken down.
-- **Digging.** Dug faces get extra sky light (indirect light x2.1), so pits are readable in shadow.
+- **Compost.** A compost heap piece stores `lv` (leaves rotting), `cp` (compost ready) and `c` (when the clock started).
+  Every 2 min, 3 leaves become 1 compost (max 30 leaves, 20 compost), settled by the server on op `compost` / `collect`,
+  so it works while everyone is away. Leaves come from gathering palms, jungle trees, bushes, mangroves, bananas, ferns.
+  Garden beds cost 4 palm + 2 compost. (Not `q`/`r`: `q` is the piece's rotation.)
+- **Smooth shading (Dec 2026).** Flat shading is off everywhere; terrain normals get two extra averaging passes;
+  vegetation keeps hard edges only past 80° (`creaseNormals`); rocks and creatures use finer polyhedra; predators use
+  rounded boxes.
 
 ## Predators (built Dec 2026)
 
@@ -193,7 +199,7 @@ land predators. Venom: poison ticks until it wears off; salve (H) or tea (F) cur
 7. **Escape project**, storms/tides/volcano, then voice chat, polish, performance presets.
 
 ## Decisions log
-- Digging: cubes once dug, half-cubes on slopes (Dec 2026).
+- Digging: cubes once dug, half-cubes on slopes (Dec 2026). Then removed entirely (Dec 2026); compost replaces soil for gardens.
 - Default rotation step when placing pieces: 15° (Dec 2026).
 
 ## Lessons learned from the Bigfoot build (avoid repeating)

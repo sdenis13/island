@@ -107,7 +107,7 @@ export class Guide {
       <p class="note">Until then the sea-folk keep coming. A few each night with none of the plants on you; more for every one you carry, and a raid on even a small camp. If they kill you, they take one back.</p>`;
   }
   start() {
-    return `<p>You've washed up on an archipelago with nothing but a shovel and an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
+    return `<p>You've washed up on an archipelago with nothing but an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
     <h3>Your first day</h3><ol>
       <li><b>Gather.</b> Hold the axe (${key('2')}) and chop palms for palm wood and coconuts, cut bushes for fibre, pick up driftwood on the beach.</li>
       <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks rafts and iron tools; a <b>campfire</b> cooks food and keeps the sea-folk away.</li>
@@ -119,7 +119,7 @@ export class Guide {
     <p><b>Health</b> drops when the sea-folk hit you, when you fall from high up, starve or run out of air. It comes back slowly while you're well fed.
     <b>Food</b> empties over about 45 minutes: eat with ${key('F')}. <b>Air</b> shows when you dive.</p>
     <p>If you die you lose half your resources (not tools or crafted gear) and wake at your bed, or on the beach.</p>
-    <p class="note">Everything you build, dig and plant is saved in the world. Your position and backpack are saved under your name.</p>`;
+    <p class="note">Everything you build and plant is saved in the world. Your position and backpack are saved under your name.</p>`;
   }
 
   gathering() {
@@ -128,7 +128,7 @@ export class Guide {
     const rows = Object.entries(G).filter(([, g]) => !Object.keys(g.give).some((k) => k.startsWith('spec'))).map(([k, g]) => [g.name[0].toUpperCase() + g.name.slice(1), g.hits > 1 ? `${g.hits} hits` : '1 hit', list(g.give)]);
     return `<p>Hold the <b>axe</b> (${key('2')}) and left-click. The iron axe needs half the hits. Things you gather grow back after about 45 minutes.</p>
     ${table(['What', 'Axe', 'You get'], rows)}
-    <h3>Digging</h3><p>The <b>shovel</b> (${key('1')}) digs soil (and stone deep down) with a left click, and puts soil back with a right click. Dig into hills, make terraces, or fill in the sea.</p>
+    <h3>Leaves and compost</h3><p>Palms, trees, bushes, banana plants, ferns and mangroves also give <b>leaves</b>. Put them in a <b>compost heap</b> (${key('Tab')}) with ${key('E')}: 3 leaves rot into 1 compost every 2 minutes. Garden beds need compost.</p>
     <h3>Fishing and crabs</h3><p>With a spear (${key('3')}) you can catch fish in shallow water and crabs on the beaches.</p>
     <p class="note">Seeds and cuttings for your garden come from gathering: tree seeds from hardwood trees, cuttings from bushes, suckers from banana plants, seedlings from mangroves, and the flowers, ferns and mushrooms themselves.</p>`;
   }
@@ -214,7 +214,7 @@ export class Guide {
       <li>Only a <b>burning</b> fire cooks, gives light and keeps the sea-folk away. Your <b>torch</b> lights at one (${key('L')}) and burns for about 10 minutes while it's on.</li></ul>
     <p class="note">Fire-starting skill: <b>${Math.floor(sk.fire || 0)}/10</b>. Every fire you light makes the next one easier (more heat per stroke, a wider band).</p>
     <h3>Fishing</h3>
-    <p>Craft a <b>fishing rod</b>, then press ${key('3')} twice to swap the spear for it. Aim at open water and click to cast.</p>
+    <p>Craft a <b>fishing rod</b> and hold it with ${key('1')}. Aim at open water and click to cast.</p>
     <ul><li>Small dips are nibbles: wait. When the float goes right under, <b>click at once</b>.</li>
       <li>Then reel: hold the mouse button to wind in; let go when the line bar gets red, or it snaps. Big fish (more often in deep water) fight harder and give two.</li>
       <li>Bites come sooner at dawn and dusk, in deeper water, and if you carry <b>feathers</b> (for a lure).</li>
@@ -243,7 +243,7 @@ export class Guide {
     const rows = [
       ['Move / sprint / jump', `${key('W')}${key('A')}${key('S')}${key('D')} · ${key('Shift')} · ${key('Space')}`],
       ['Swim up / dive', `${key('Space')} · ${key('C')}`],
-      ['Hotbar', `${key('1')} shovel · ${key('2')} axe · ${key('3')} spear · ${key('4')}–${key('9')} building pieces · ${key('0')} door`],
+      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} spear · ${key('4')}–${key('9')} building pieces · ${key('0')} door`],
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],
       ['Crafting', key('Tab')],

@@ -1,5 +1,5 @@
 // Building regressions found in QA (Dec 2026): pieces on bumpy ground can be targeted (remove / repair / copy),
-// E only tilts the piece while building (doesn't open doors), soil can't be put inside a piece, removing a damaged
+// E only tilts the piece while building (doesn't open doors), there's no digging, removing a damaged
 // piece gives back only what's left of it, support numbers for towers and overhangs, and terrain has no inward
 // faces (holes). Needs the game on :8787.
 const { chromium } = await import(process.env.PW || 'playwright');
@@ -67,18 +67,20 @@ await ev(() => { const g = window.__game, d = [...g.build.pieces.values()].find(
 await settle();
 ok(await ev(() => [...window.__game.build.pieces.values()].find((p) => p.t === 'door').o), 'with the axe in hand, E opens the door');
 
-// 4) soil can't be put inside a piece
-const soil = await ev(() => {
-  const g = window.__game, [x, , z] = window.B, X = Math.round(x) - 4, Z = Math.round(z), gy = g.gen.height(X, Z);
-  T.put('wall', 2, X - 1, gy - 0.2, Z);
-  return [X, Math.round(gy) + 1, Z];
+// 4) no more digging: slot 1 is the fishing rod, and clicking at the ground leaves it alone
+const nodig = await ev(() => {
+  const g = window.__game, p = g.player.pos, X = Math.round(p.x), Z = Math.round(p.z - 2), Y = Math.round(g.gen.height(X, Z)) - 1;
+  g.selectSlot(0); g.player.pitch = -1.0;
+  const before = g.terrain.solid(X, Y, Z);
+  for (let i = 0; i < 20; i++) { g.input.mouseDown[0] = true; window.__step(1); }
+  g.input.mouseDown[0] = false;
+  return { slot: document.querySelectorAll('#hotbar .slot')[0].textContent, before, after: g.terrain.solid(X, Y, Z), edits: g.terrain.edits?.size ?? 0 };
 });
-await settle();
-const blocked = await ev((c) => !!window.__game.cellBlockedByPiece(c), soil);
-const free = await ev((c) => !window.__game.cellBlockedByPiece([c[0], c[1], c[2] + 3]), soil);
-ok(blocked && free, 'soil is refused inside a wall but fine next to it');
+ok(/Rod/.test(nodig.slot) && nodig.before === nodig.after, `there's no digging: slot 1 is the fishing rod and the ground stays put (${JSON.stringify(nodig)})`);
 
 // 5) removing a damaged piece gives back only what's left of it
+await ev(() => { const g = window.__game, [x, , z] = window.B, X = Math.round(x) - 4, Z = Math.round(z); T.put('wall', 2, X - 1, g.gen.height(X, Z) - 0.2, Z); });
+await settle();
 const dmg = await ev(() => { const g = window.__game, w = [...g.build.pieces.values()].find((p) => p.t === 'wall'); g.build.setHp(w.id, w.maxH * 0.25); g.selectSlot(7); const c = T.centre(w); const palm = g.inv.palm; g.player.pos.set(c.x, g.gen.height(c.x, c.z + 2.5), c.z + 2.5); g.player.vel.set(0, 0, 0); window.__step(2); T.look(c.x, c.y, c.z); T.click(2); return palm; });
 await settle();
 const dmg2 = await ev(() => window.__game.inv.palm);

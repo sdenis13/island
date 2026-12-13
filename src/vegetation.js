@@ -7,6 +7,34 @@ import { mulberry32 } from './noise.js';
 import { patchWind } from './shaders.js';
 import { storySpots, rafflesiaBlooming } from './story.js';
 
+// Smooth normals with a crease: faces that meet at a gentle angle are shaded as one round surface, sharper corners
+// (a crate's edges, a leaf's fold) stay crisp. Works on non-indexed geometry, matching corners by position.
+function creaseNormals(geo, maxDeg = 60) {
+  const pos = geo.attributes.position, n = pos.count, cosMax = Math.cos(maxDeg * Math.PI / 180);
+  const fn = new Float32Array(n), key = new Array(n), groups = new Map();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), face = [];
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    const nn = new THREE.Vector3().subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b)); // area-weighted
+    face.push(nn);
+    for (let k = 0; k < 3; k++) {
+      const v = i + k, kk = `${Math.round(pos.getX(v) * 500)},${Math.round(pos.getY(v) * 500)},${Math.round(pos.getZ(v) * 500)}`;
+      key[v] = kk; let g = groups.get(kk); if (!g) groups.set(kk, (g = [])); g.push(v);
+    }
+  }
+  void fn;
+  const out = new Float32Array(n * 3), sum = new THREE.Vector3();
+  for (let v = 0; v < n; v++) {
+    const mine = face[(v / 3) | 0], mineN = mine.clone().normalize();
+    sum.set(0, 0, 0);
+    for (const u of groups.get(key[v])) { const f = face[(u / 3) | 0]; if (f.clone().normalize().dot(mineN) >= cosMax) sum.add(f); }
+    if (sum.lengthSq() < 1e-12) sum.copy(mineN);
+    sum.normalize(); out[v * 3] = sum.x; out[v * 3 + 1] = sum.y; out[v * 3 + 2] = sum.z;
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return geo;
+}
+
 function merge(parts) {
   for (const g of parts) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
   const m = mergeGeometries(parts);
@@ -104,7 +132,7 @@ function bushGeometry(rand) {
 }
 
 function rockGeometry(rand) {
-  const g = jitter(new THREE.DodecahedronGeometry(1, 0), 0.45, rand);
+  const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.38, rand);
   g.scale(1, 0.65, 0.85); g.translate(0, 0.25, 0);
   vcol(g, (c, x, y) => lin(c, 0.5 + y * 0.06, 0.49 + y * 0.06, 0.46 + y * 0.05));
   g.computeVertexNormals();
@@ -112,7 +140,7 @@ function rockGeometry(rand) {
 }
 
 function oreGeometry(rand, dark) {
-  const g = jitter(new THREE.DodecahedronGeometry(1, 0), 0.5, rand);
+  const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.42, rand);
   g.scale(1, 0.7, 0.9); g.translate(0, 0.3, 0);
   const n = g.attributes.position.count;
   vcol(g, (c, x, y, z, i) => {
@@ -253,6 +281,20 @@ function brighamiaGeometry(rand) { // "cabbage on a stick": a fat pale stem, a t
   }
   const g = merge(parts); g.computeVertexNormals(); return g;
 }
+function camelliaGeometry(rand) { // Middlemist's Red: a dark, glossy bush with deep pink-red double flowers
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const r = 0.38 + rand() * 0.12, g = jitter(new THREE.IcosahedronGeometry(r, 1), r * 0.25, rand);
+    g.scale(1, 0.85, 1).translate((rand() - 0.5) * 0.4, 0.42 + i * 0.12, (rand() - 0.5) * 0.4);
+    parts.push(vcol(strip2(g), (c, x, y) => lin(c, 0.08, 0.26 + y * 0.06, 0.1)));
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = rand() * Math.PI * 2, y = 0.35 + rand() * 0.45, r = 0.42 + rand() * 0.08;
+    const f = new THREE.IcosahedronGeometry(0.075, 1).scale(1, 0.6, 1).translate(Math.cos(a) * r, y, Math.sin(a) * r);
+    parts.push(vcol(strip2(f), (c, x, yy) => lin(c, 0.82, 0.16 + (yy - y) * 0.6, 0.28)));
+  }
+  const g = merge(parts); g.computeVertexNormals(); return g;
+}
 function moonflowerGeometry(rand, open) { // a dune vine with heart-shaped leaves; big white flowers that open at night
   const parts = [];
   for (let i = 0; i < 7; i++) {
@@ -350,7 +392,7 @@ function pebbleGeometry(rand) {
   const parts = [];
   for (let i = 0; i < 4; i++) {
     const r = 0.035 + rand() * 0.06;
-    const g = jitter(new THREE.DodecahedronGeometry(r, 0), r * 0.5, rand);
+    const g = jitter(new THREE.DodecahedronGeometry(r, 1), r * 0.4, rand);
     g.scale(1, 0.55, 0.85).translate((rand() - 0.5) * 0.5, r * 0.3, (rand() - 0.5) * 0.5);
     const k = 0.55 + rand() * 0.3;
     parts.push(vcol(strip2(g), (c) => lin(c, k, k * 0.98, k * 0.94)));
@@ -478,6 +520,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     rafbud: { geo: rafflesiaBudGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: 60, dist: Math.min(q.treeDist, 150), shadow: false },
     ghostorchid: { geo: ghostOrchidGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.25, emissive: 0xc8ffe8, emissiveIntensity: 0 }), max: 60, dist: 80, shadow: false },
     silversword: { geo: silverswordGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.02, start: 0.8, freq: 1.4 }), max: 20, dist: Math.min(q.treeDist, 160), shadow: true },
+    camellia: { geo: camelliaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.02, start: 0.3, freq: 1.4 }), max: 10, dist: Math.min(q.treeDist, 160), shadow: true, r: 0.6 },
     brighamia: { geo: brighamiaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { amp: 0.02, start: 0.9, freq: 1.4 }), max: 20, dist: Math.min(q.treeDist, 160), shadow: true, r: 0.22 },
     moonflower: { geo: moonflowerGeometry(rand, true), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0xfffff0, emissiveIntensity: 0.25 }), max: 30, dist: 90, shadow: false },
     moonbud: { geo: moonflowerGeometry(rand, false), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: 30, dist: 90, shadow: false },
@@ -501,6 +544,9 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const SHADOW_DIST = 60; // only nearby plants cast shadows (the sun's shadow map covers about +-55 m)
   for (const k of Object.values(kinds)) {
     if (!k.max) continue;
+    // smooth shading: round canopies, bushes and rocks instead of facets (sharp folds and corners stay sharp)
+    if (!k.geo.userData.smooth) { k.geo = creaseNormals(k.geo.index ? k.geo.toNonIndexed() : k.geo, 80); k.geo.userData.smooth = true; }
+    k.mat.flatShading = false; k.mat.needsUpdate = true;
     k.mesh = new THREE.InstancedMesh(k.geo, k.mat, k.max);
     k.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); // per-instance shades (see tintOf)
     k.mesh.count = 0; k.mesh.frustumCulled = false; k.mesh.receiveShadow = true;
@@ -686,7 +732,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
   const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true, rafflesia: true, orchid: true, banana: true,
     hibiscus: true, frangipani: true, wildflower: true, morningglory: true, fern: true, mushroom: true,
-    ghostorchid: true, silversword: true, brighamia: true, moonflower: true };
+    ghostorchid: true, silversword: true, brighamia: true, moonflower: true, camellia: true };
   function rebuild(px, pz) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.count = 0; if (k.near) k.near.count = 0; }
     colliders.length = 0; nearItems.length = 0;
@@ -736,7 +782,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
 
   // Ray against nearby gatherable things: trunks as upright cylinders, rocks and logs as spheres.
   const _o = new THREE.Vector3();
-  const SMALL = { wildflower: 0.45, morningglory: 0.45, frangipani: 0.45, fern: 0.55, mushroom: 0.35, hibiscus: 0.6, ghostorchid: 0.4, silversword: 0.6, moonflower: 0.55 };
+  const SMALL = { camellia: 0.7, wildflower: 0.45, morningglory: 0.45, frangipani: 0.45, fern: 0.55, mushroom: 0.35, hibiscus: 0.6, ghostorchid: 0.4, silversword: 0.6, moonflower: 0.55 };
   function pick(origin, dir, far) {
     let best = null;
     for (const it of nearItems) {

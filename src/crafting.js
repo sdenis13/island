@@ -1,6 +1,6 @@
 // Items, recipes and the crafting menu (Tab).
 export const ITEMS = {
-  palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil',
+  palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil', leaves: 'Leaves', compost: 'Compost',
   fiber: 'Fibre', rope: 'Rope', iron: 'Iron', cloth: 'Cloth', resin: 'Resin', obsidian: 'Obsidian',
   torch: 'Torch', raft: 'Raft', sailraft: 'Sail raft', ironAxe: 'Iron axe', ironShovel: 'Iron shovel',
   spear: 'Spear', spearObs: 'Obsidian spear', bandage: 'Bandage',
@@ -20,7 +20,7 @@ export const ITEMS = {
 // Food: how much hunger each fills (F eats the best you have).
 export const FOOD = { meatCooked: 45, fishCooked: 35, birdCooked: 32, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
-export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone', 'soil'];
+export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone'];
 export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 
 export const RECIPES = [
@@ -29,14 +29,15 @@ export const RECIPES = [
   { id: 'bench', name: 'Workbench', needs: { palm: 6, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
   { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights conch maidens (hit them while they sing), catches fish and crabs.' },
   { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'E to light it (fibre for tinder, then the bow drill), E with wood to keep it going. Lit, it cooks, gives light and keeps the sea-folk away.' },
-  { id: 'rod', name: 'Fishing rod', needs: { palm: 2, fiber: 3 }, gives: { rod: 1 }, max: 1, desc: 'Press 3 again to swap spear and rod. Cast into the sea, strike when the float goes under, then reel in.' },
+  { id: 'rod', name: 'Fishing rod', needs: { palm: 2, fiber: 3 }, gives: { rod: 1 }, max: 1, desc: 'Slot 1. Cast into the sea, strike when the float goes under, then reel in.' },
   { id: 'fishtrap', name: 'Fish trap', needs: { palm: 3, fiber: 4, rope: 1 }, place: 'fishtrap', desc: 'Set it on the sea floor in shallow water. Catches a fish every few minutes (holds 3); E empties it.' },
   { id: 'birdtrap', name: 'Bird trap', needs: { palm: 2, fiber: 4, berries: 1 }, place: 'birdtrap', desc: 'Set it on land, baited with berries. Catches a bird now and then; E takes it out.' },
   { id: 'chest', name: 'Chest', needs: { palm: 6, rope: 1 }, place: 'chest', desc: 'Shared storage: everyone in this world can use it (E).' },
   { id: 'bed', name: 'Bed', needs: { palm: 4, fiber: 6 }, place: 'bed', desc: 'Press E on it to wake up there after you die.' },
   { id: 'spikes', name: 'Spike trap', needs: { palm: 3, stone: 1 }, place: 'spikes', desc: 'Hurts sea-folk that step on it, shell or no shell. Wears out.' },
   { id: 'firetrap', name: 'Fire trap', needs: { stone: 4, resin: 2 }, place: 'firetrap', desc: 'Burns sea-folk badly. Lasts longer than spikes.' },
-  { id: 'garden', name: 'Garden bed', needs: { palm: 4, soil: 4 }, place: 'garden', desc: 'Four planting spots. E on a spot to plant seeds or cuttings.' },
+  { id: 'compost', name: 'Compost heap', needs: { palm: 3 }, place: 'compost', desc: 'E puts your leaves in. They rot down: 3 leaves make 1 compost every 2 minutes. E takes the compost out.' },
+  { id: 'garden', name: 'Garden bed', needs: { palm: 4, compost: 2 }, place: 'garden', desc: 'Four planting spots. E on a spot to plant seeds or cuttings. Needs compost from a compost heap.' },
   { id: 'salve', name: 'Herbal salve', needs: { fern: 2, frangipani: 1, resin: 1 }, gives: { salve: 1 }, desc: 'H heals 60 health (used before bandages). Grow the fern and frangipani.' },
   { id: 'bandage', name: 'Bandage', needs: { fiber: 2, resin: 1 }, gives: { bandage: 1 }, desc: 'H heals 35 health. Resin is in the Mangrove Swamp.' },
   { id: 'fishCooked', name: 'Cook fish', needs: { fishRaw: 1 }, gives: { fishCooked: 1 }, fire: true, desc: 'Cooked fish fills 35 hunger (raw: 8).' },
@@ -49,17 +50,16 @@ export const RECIPES = [
   { id: 'raft', name: 'Raft', needs: { palm: 12, rope: 4 }, gives: { raft: 1 }, bench: true, desc: 'Paddle between islands. Launch it below, near water.' },
   { id: 'sailraft', name: 'Sail raft', needs: { raft: 1, cloth: 3, rope: 2, hard: 2 }, gives: { sailraft: 1 }, bench: true, desc: 'Nearly twice as fast. Cloth is salvaged at the Wreck Islets.' },
   { id: 'ironAxe', name: 'Iron axe', needs: { iron: 4, hard: 2 }, gives: { ironAxe: 1 }, bench: true, max: 1, desc: 'Chops and breaks in half the hits. Iron ore is on Rocky Isle.' },
-  { id: 'ironShovel', name: 'Iron shovel', needs: { iron: 3, hard: 2 }, gives: { ironShovel: 1 }, bench: true, max: 1, desc: 'Digs twice as fast.' },
   { id: 'spearObs', name: 'Obsidian spear', needs: { spear: 1, obsidian: 2, hard: 1 }, gives: { spearObs: 1 }, bench: true, max: 1, desc: 'Nearly twice the damage. Obsidian is on Volcano Island.' },
 ];
 
 // The crafting menu's sections.
 const GROUPS = [
   ['Tools and basics', ['rope', 'torch', 'spear', 'rod', 'bandage', 'salve']],
-  ['Camp', ['campfire', 'bench', 'bed', 'chest', 'garden']],
+  ['Camp', ['campfire', 'bench', 'bed', 'chest', 'compost', 'garden']],
   ['Cooking (at a fire)', ['meatCooked', 'fishCooked', 'birdCooked', 'crabCooked', 'tea']],
   ['Traps', ['fishtrap', 'birdtrap', 'spikes', 'firetrap']],
-  ['At the workbench', ['raft', 'sailraft', 'ironAxe', 'ironShovel', 'spearObs']],
+  ['At the workbench', ['raft', 'sailraft', 'ironAxe', 'spearObs']],
   ["Mara's draught", ['draught']],
 ];
 const GROUP_OF = {};

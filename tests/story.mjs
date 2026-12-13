@@ -19,7 +19,7 @@ async function open(query, name = 'Tester', keep = false) {
       scan() {
         const out = {};
         for (let cx = -24; cx < 24; cx++) for (let cz = -24; cz < 24; cz++) for (const it of g.veg.items(cx, cz)) {
-          if (['rafflesia', 'ghostorchid', 'silversword', 'brighamia', 'moonflower'].includes(it.kind)) (out[it.kind] ||= []).push(it);
+          if (['rafflesia', 'ghostorchid', 'silversword', 'brighamia', 'moonflower', 'camellia'].includes(it.kind)) (out[it.kind] ||= []).push(it);
         }
         return out;
       },
@@ -84,23 +84,16 @@ ok(/pollinate/.test(brig.first) && brig.pol && /swelling/.test(brig.g2) && brig.
 await A.evaluate(() => { const g = window.__game; g.net.sendGather(P.ghostorchid[0].id); g.net.sendGather(P.silversword[0].id); });
 await A.waitForTimeout(150);
 
-// ---------- the Wardian case ----------
+// ---------- Middlemist's Red, by the wreck ----------
 const wc = await A.evaluate(() => {
-  const g = window.__game, w = g.landmarks.wardian;
-  g.player.pos.set(w.pos.x + 1.5, g.gen.height(w.pos.x + 1.5, w.pos.z) + 0.1, w.pos.z); g.player.vel.set(0, 0, 0);
-  const before = { hint: g.caseHint(), open: g.openCase(), covered: !w.uncovered(g.terrain) };
-  // dig out the sand above the lid
-  const y0 = Math.round(w.pos.y + 0.9);
-  for (let y = y0 + 4; y >= y0; y--) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
-    const c = [Math.round(w.pos.x) + dx, y, Math.round(w.pos.z) + dz];
-    if (g.terrain.solid(c[0], c[1], c[2])) g.editCell(c, false);
-  }
-  return { before, after: { uncovered: w.uncovered(g.terrain), hint: g.caseHint() } };
+  const g = window.__game, it = P.camellia?.[0];
+  if (!it) return { n: 0 };
+  g.net.sendGather(it.id);
+  return { n: P.camellia.length, isl: g.gen.islandAt(it.x, it.z)?.type };
 });
 await A.waitForTimeout(200);
-const wc2 = await A.evaluate(() => { const g = window.__game, r = g.openCase(); return { r, spec: g.inv.specCamellia, n: g.specimenCount(), found: g.story.found }; });
-ok(/Dig/.test(wc.before.hint) && !wc.before.open && wc.before.covered, `the Wardian case is buried by the wreck: the hint says to dig (${wc.before.hint})`);
-ok(wc.after.uncovered && /E: open/.test(wc.after.hint) && wc2.r && wc2.spec === 1, `dug out, E takes the Middlemist's Red cutting (${wc.after.hint})`);
+const wc2 = await A.evaluate(() => { const g = window.__game; return { spec: g.inv.specCamellia, n: g.specimenCount(), found: g.story.found }; });
+ok(wc.n >= 1 && wc.isl === 'wreck' && wc2.spec === 1, `Middlemist's Red grows on the wreck islets (${wc.n} bushes); a cutting is the sixth specimen`);
 ok(wc2.n === 6 && wc2.found.length === 6, `all six found (${wc2.found.join(', ')})`);
 
 // ---------- the diary ----------

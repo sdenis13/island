@@ -124,7 +124,7 @@ export function meshChunk(gen, cx, cz, editsFlat) {
     }
   }
 
-  // smooth normals (used for shadow bias; shading itself is flat)
+  // smooth normals (the ground is smooth-shaded)
   const nrm = new Float32Array(pos.length);
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t] * 3, b = idx[t + 1] * 3, cc = idx[t + 2] * 3;
@@ -136,6 +136,19 @@ export function meshChunk(gen, cx, cz, editsFlat) {
   for (let o = 0; o < nrm.length; o += 3) {
     const l = Math.hypot(nrm[o], nrm[o + 1], nrm[o + 2]) || 1;
     nrm[o] /= l; nrm[o + 1] /= l; nrm[o + 2] /= l;
+  }
+  // two passes of averaging with the neighbours: the ground is lit like a smooth surface, not as 1 m facets
+  for (let pass = 0; pass < 2; pass++) {
+    const acc = new Float32Array(nrm.length);
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 3, b = idx[t + 1] * 3, cc = idx[t + 2] * 3;
+      const sx = nrm[a] + nrm[b] + nrm[cc], sy = nrm[a + 1] + nrm[b + 1] + nrm[cc + 1], sz = nrm[a + 2] + nrm[b + 2] + nrm[cc + 2];
+      for (const o of [a, b, cc]) { acc[o] += sx; acc[o + 1] += sy; acc[o + 2] += sz; }
+    }
+    for (let o = 0; o < nrm.length; o += 3) {
+      const l = Math.hypot(acc[o], acc[o + 1], acc[o + 2]) || 1;
+      nrm[o] = acc[o] / l; nrm[o + 1] = acc[o + 1] / l; nrm[o + 2] = acc[o + 2] / l;
+    }
   }
   return {
     positions: new Float32Array(pos), colors: new Float32Array(col), normals: nrm,

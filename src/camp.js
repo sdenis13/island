@@ -9,7 +9,18 @@ export const FIRE_MAX_MS = 16 * 60000;           // most fuel a campfire holds (
 export const LIGHT_MS = 5 * 60000;               // a freshly lit fire burns this long
 export const FUEL_MS = { drift: 3 * 60000, palm: 2.5 * 60000, hard: 4 * 60000 }; // one piece of wood adds
 export const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } }; // must match the server
-export const TORCH_MS = 10 * 60000;              // a torch lit at a fire burns this long (only while it's on)
+export const TORCH_MS = 10 * 60000;
+export const COMPOST = { leaves: 3, every: 2 * 60000, maxLeaves: 30, maxReady: 20 }; // must match the server
+// A compost heap as it is now (without changing it): leaves waiting, compost ready, ms until the next one.
+export function compostState(rec, now) { // (rec.q is the piece's rotation: the heap keeps lv = leaves, cp = compost)
+  let q = rec.lv || 0, r = rec.cp || 0, c = rec.c ?? now;
+  if (q >= COMPOST.leaves && r < COMPOST.maxReady) {
+    const made = Math.min(Math.floor(q / COMPOST.leaves), Math.floor((now - c) / COMPOST.every), COMPOST.maxReady - r);
+    r += made; q -= made * COMPOST.leaves; c += made * COMPOST.every;
+  }
+  const rotting = q >= COMPOST.leaves && r < COMPOST.maxReady;
+  return { q, r, c: rotting ? c : now, next: rotting ? COMPOST.every - (now - c) : 0 };
+}              // a torch lit at a fire burns this long (only while it's on)
 const REACH = 3.2;
 
 export class Camp {
@@ -43,7 +54,7 @@ export class Camp {
   // ---------- what we're looking at ----------
   aimed() {
     const g = this.game, hit = g.build.raycast(g.camera.position, g.player.lookDir(), REACH);
-    if (hit && (hit.piece.t === 'campfire' || hit.piece.t === 'chest' || TRAPS[hit.piece.t])) return hit.piece;
+    if (hit && (hit.piece.t === 'campfire' || hit.piece.t === 'chest' || hit.piece.t === 'compost' || TRAPS[hit.piece.t])) return hit.piece;
     if (hit) return null; // looking at some other piece (a garden bed, a door): that's what E is for
     // a campfire is low: standing right next to one counts too
     let best = null, bd = 1.8;
@@ -54,6 +65,14 @@ export class Camp {
     if (this.fg) return '';
     const pc = this.aimed();
     if (!pc) return '';
+    if (pc.t === 'compost') {
+      const st = compostState(pc.rec, this.now), leaves = this.game.inv.leaves || 0;
+      const parts = [`Compost heap: ${st.q} leaves rotting${st.next ? ` (next compost in ${this.minutes(st.next)})` : ''}`];
+      if (st.r) parts.push(`E: take ${st.r} compost`);
+      else if (leaves && st.q < COMPOST.maxLeaves) parts.push(`E: put in ${Math.min(leaves, COMPOST.maxLeaves - st.q)} leaves`);
+      else if (!leaves) parts.push('gather leaves from palms, trees and bushes');
+      return parts.join('  ·  ');
+    }
     if (pc.t === 'chest') return `E: open the chest${this.count(pc.rec.items) ? ` (${this.count(pc.rec.items)} things in it)` : ' (empty)'}`;
     if (TRAPS[pc.t]) {
       const n = this.catchCount(pc), tr = TRAPS[pc.t], what = pc.t === 'fishtrap' ? 'fish' : 'bird';
@@ -79,6 +98,13 @@ export class Camp {
     if (!pc) return false;
     const g = this.game;
     if (pc.t === 'chest') { this.openChest(pc.id); return true; }
+    if (pc.t === 'compost') { // take what's ready; otherwise put leaves in
+      const st = compostState(pc.rec, this.now), leaves = g.inv.leaves || 0;
+      if (st.r > 0) g.net.sendBuild({ op: 'collect', id: pc.id });
+      else if (leaves > 0 && st.q < COMPOST.maxLeaves) g.net.sendBuild({ op: 'compost', id: pc.id, n: Math.min(leaves, COMPOST.maxLeaves - st.q) });
+      else g.hud.toast(leaves ? 'The heap is full: let it rot' : 'No leaves: palms, trees, bushes and ferns give them', 2);
+      return true;
+    }
     if (TRAPS[pc.t]) {
       if (this.catchCount(pc) > 0) g.net.sendBuild({ op: 'collect', id: pc.id });
       else g.hud.toast('Nothing in it yet', 1.5);
@@ -109,8 +135,12 @@ export class Camp {
       const was = this.isLit(pc);
       pc.rec.f = op.f;
       if (!was && this.isLit(pc) && pc.p.distanceTo(g.player.pos) < 30) g.audio.play('ignite', pc.p.clone());
+    } else if (op.op === 'compost') {
+      Object.assign(pc.rec, { lv: op.lv, cp: op.cp, c: op.c });
+      if (mine) { g.inv.leaves = Math.max(0, (g.inv.leaves || 0) - op.n); g.invChanged = true; g.audio.play('place', pc.p.clone()); }
     } else if (op.op === 'collect') {
       pc.rec.c = op.c;
+      if (op.lv !== undefined) { pc.rec.lv = op.lv; pc.rec.cp = op.cp; }
       if (mine && op.n > 0 && ITEMS[op.k]) {
         g.inv[op.k] += op.n; g.invChanged = true;
         g.hud.toast(`+${op.n} ${ITEMS[op.k].toLowerCase()}`, 1.6);
@@ -125,9 +155,15 @@ export class Camp {
   // Offline there's no server: work out what it would have said.
   offline(op) {
     const now = this.now;
-    if (op.op !== 'collect' && op.op !== 'chest' && op.op !== 'add' && op.op !== 'del') return op; // the rest go straight back
+    if (op.op !== 'collect' && op.op !== 'chest' && op.op !== 'compost' && op.op !== 'add' && op.op !== 'del') return op; // the rest go straight back
     const pc = op.id && this.game.build.pieces.get(op.id);
-    if ((op.op === 'collect' || op.op === 'chest') && !pc) return null;
+    if ((op.op === 'collect' || op.op === 'chest' || op.op === 'compost') && !pc) return null;
+    if (pc?.t === 'compost' && (op.op === 'compost' || op.op === 'collect')) {
+      const st = compostState(pc.rec, now);
+      if (op.op === 'compost') { const n = Math.min(op.n, COMPOST.maxLeaves - st.q); if (n < 1) return null; return { op: 'compost', id: op.id, n, lv: st.q + n, cp: st.r, c: st.q < COMPOST.leaves ? now : st.c }; }
+      if (st.r < 1) return null;
+      return { op: 'collect', id: op.id, n: st.r, k: 'compost', lv: st.q, cp: 0, c: st.q < COMPOST.leaves ? now : st.c };
+    }
     if (op.op === 'collect') {
       const tr = TRAPS[pc.t], n = tr ? Math.min(tr.cap, Math.floor((now - (pc.rec.c ?? now)) / tr.every)) : 0;
       return n > 0 ? { op: 'collect', id: op.id, c: now, n, k: tr.item } : null;
@@ -141,6 +177,7 @@ export class Camp {
     if (op.op === 'add' && op.pc) { // a fresh trap starts catching now; a chest starts empty
       if (TRAPS[op.pc.t]) op.pc.c = now;
       if (op.pc.t === 'chest') op.pc.items = {};
+      if (op.pc.t === 'compost') { op.pc.lv = 0; op.pc.cp = 0; op.pc.c = now; }
     }
     if (op.op === 'del') {
       const gone = this.game.build.pieces.get(op.id);
@@ -346,17 +383,17 @@ export class Camp {
 }
 
 function fishInTrap(n) {
-  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xd8a03a, flatShading: true });
+  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0xd8a03a, flatShading: false });
   for (let i = 0; i < n; i++) {
-    const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), mat);
+    const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), mat);
     f.scale.set(1.6, 0.8, 0.5); f.position.set(-0.2 + i * 0.2, 0.2 + (i % 2) * 0.08, (i - 1) * 0.06);
     f.userData.wiggle = true; g.add(f);
   }
   return g;
 }
 function birdInTrap() {
-  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0x8a4a22, flatShading: true });
-  const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), mat); b.scale.set(0.9, 0.9, 1.3); b.position.y = 0.14; b.userData.wiggle = true; g.add(b);
-  const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), new THREE.MeshLambertMaterial({ color: 0xc06a20, flatShading: true })); h.position.set(0, 0.24, -0.12); g.add(h);
+  const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: 0x8a4a22, flatShading: false });
+  const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 1), mat); b.scale.set(0.9, 0.9, 1.3); b.position.y = 0.14; b.userData.wiggle = true; g.add(b);
+  const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 1), new THREE.MeshLambertMaterial({ color: 0xc06a20, flatShading: false })); h.position.set(0, 0.24, -0.12); g.add(h);
   return g;
 }

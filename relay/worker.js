@@ -9,7 +9,7 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
 const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
 const TYPE_HP = { spikes: 150, firetrap: 250 };
@@ -22,11 +22,22 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid',
   'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
   'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia',
-  'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked']; // must match src/crafting.js
+  'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked', 'leaves', 'compost']; // must match src/crafting.js
 // Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
 const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
 const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.
 const CHEST_KINDS = 40, CHEST_MAX = 9999;
+// Compost heap: 3 leaves rot into 1 compost every 2 minutes; holds 30 leaves and 20 compost. Must match src/camp.js.
+const COMPOST = { leaves: 3, every: 2 * 60000, maxLeaves: 30, maxReady: 20 };
+// Bring a heap up to date: how much has rotted since we last looked.
+function settleCompost(pc, now) { // (pc.q is the piece's rotation: the heap keeps lv = leaves, cp = compost ready)
+  pc.lv = pc.lv || 0; pc.cp = pc.cp || 0;
+  if (pc.lv >= COMPOST.leaves && pc.cp < COMPOST.maxReady) {
+    const made = Math.min(Math.floor(pc.lv / COMPOST.leaves), Math.floor((now - (pc.c ?? now)) / COMPOST.every), COMPOST.maxReady - pc.cp);
+    pc.cp += made; pc.lv -= made * COMPOST.leaves; pc.c = (pc.c ?? now) + made * COMPOST.every;
+  }
+  if (pc.lv < COMPOST.leaves || pc.cp >= COMPOST.maxReady) pc.c = now; // nothing rotting: the clock starts when leaves go in
+}
 const SPECIES_IDS = ['rafflesia', 'ghost', 'silver', 'brighamia', 'moon', 'camellia']; // must match src/story.js
 // Gardening: minutes to ripen, which plants fruit again after harvest, which can go straight into the ground. Must match src/garden.js.
 const CROP_GROW = { palm: 20, jungle: 30, mangrove: 25, banana: 12, bush: 8, rafflesia: 40, hibiscus: 6, frangipani: 6, fern: 5, mushroom: 6, wildflower: 4, morningglory: 5, orchid: 20 };
@@ -267,7 +278,7 @@ export class World extends DurableObject {
       for (const p of this.peers()) p.send(out);
       return;
     }
-    if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest') { this.camp(ws, me, msg); return; }
+    if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest' || msg.op === 'compost') { this.camp(ws, me, msg); return; }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
       const gone = this.pieces.get(msg.id);
@@ -294,6 +305,7 @@ export class World extends DurableObject {
     const rec = { id: pc.id, t: pc.t, m: pc.m, l: pc.l, p: pc.p.map((x) => +x.toFixed(3)), q: pc.q.map((x) => +x.toFixed(5)), a };
     if (TRAPS[rec.t]) rec.c = Date.now();   // traps start catching from when they're set
     if (rec.t === 'chest') rec.items = {};
+    if (rec.t === 'compost') { rec.lv = 0; rec.cp = 0; rec.c = Date.now(); }
     this.pieces.set(rec.id, rec);
     this.sql.exec('INSERT INTO pieces (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
     const out = JSON.stringify({ t: 'build', op: 'add', pc: rec, from: me.id });
@@ -315,6 +327,23 @@ export class World extends DurableObject {
       if (f !== 0 && (f < now - 5000 || f > now + FIRE_MAX_MS + 5000)) return;
       pc.f = f; save();
       send({ op: 'fire', f });
+    } else if (msg.op === 'compost') { // put leaves in
+      const n = msg.n;
+      if (pc.t !== 'compost' || !Number.isInteger(n) || n < 1) return;
+      settleCompost(pc, now);
+      const take = Math.min(n, COMPOST.maxLeaves - pc.lv);
+      if (take < 1) return;
+      const wasIdle = pc.lv < COMPOST.leaves;
+      pc.lv += take; if (wasIdle) pc.c = now;
+      save();
+      send({ op: 'compost', n: take, lv: pc.lv, cp: pc.cp, c: pc.c });
+    } else if (msg.op === 'collect' && pc.t === 'compost') { // take the compost out
+      settleCompost(pc, now);
+      const n = pc.cp;
+      if (n < 1) return;
+      pc.cp = 0; if (pc.lv < COMPOST.leaves) pc.c = now;
+      save();
+      send({ op: 'collect', n, k: 'compost', lv: pc.lv, cp: 0, c: pc.c });
     } else if (msg.op === 'collect') {
       const tr = TRAPS[pc.t];
       if (!tr) return;

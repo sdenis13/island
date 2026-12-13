@@ -32,11 +32,11 @@ const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace)
 function conchMesh(matriarch) {
   const g = new THREE.Group();
   const shellCol = matriarch ? lin(0.36, 0.22, 0.34) : lin(0.93, 0.86, 0.74), lipCol = matriarch ? lin(0.75, 0.32, 0.4) : lin(0.97, 0.62, 0.6);
-  const shellMat = new THREE.MeshLambertMaterial({ color: shellCol, flatShading: true });
-  const lipMat = new THREE.MeshLambertMaterial({ color: lipCol, flatShading: true, side: THREE.DoubleSide });
-  const legMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.3, 0.12, 0.14) : lin(0.62, 0.32, 0.24), flatShading: true });
-  const skinMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.42, 0.55, 0.6) : lin(0.58, 0.78, 0.74), flatShading: true });
-  const hairMat = new THREE.MeshLambertMaterial({ color: lin(0.1, 0.24, 0.16), flatShading: true, side: THREE.DoubleSide });
+  const shellMat = new THREE.MeshLambertMaterial({ color: shellCol, flatShading: false });
+  const lipMat = new THREE.MeshLambertMaterial({ color: lipCol, flatShading: false, side: THREE.DoubleSide });
+  const legMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.3, 0.12, 0.14) : lin(0.62, 0.32, 0.24), flatShading: false });
+  const skinMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.42, 0.55, 0.6) : lin(0.58, 0.78, 0.74), flatShading: false });
+  const hairMat = new THREE.MeshLambertMaterial({ color: lin(0.1, 0.24, 0.16), flatShading: false, side: THREE.DoubleSide });
   const body = new THREE.Group(); body.position.y = 1.05; g.add(body);
   // the shell: a fat cone lying along the body, its point up and back, ringed by the spiral and studded with knobs
   const whorl = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 9, 1).rotateX(Math.PI / 2 + 0.45), shellMat);
@@ -54,7 +54,7 @@ function conchMesh(matriarch) {
   const lip = new THREE.Mesh(new THREE.CircleGeometry(0.62, 10, 0, Math.PI * 1.4).rotateZ(-0.6), lipMat);
   lip.position.set(0, 0.12, -0.32); lip.rotation.y = Math.PI; body.add(lip);
   // the lid that shuts the opening when she pulls in
-  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.42, 9), new THREE.MeshLambertMaterial({ color: lin(0.42, 0.28, 0.18), flatShading: true, side: THREE.DoubleSide }));
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.42, 9), new THREE.MeshLambertMaterial({ color: lin(0.42, 0.28, 0.18), flatShading: false, side: THREE.DoubleSide }));
   lid.position.set(0, 0.12, -0.3); lid.visible = false; body.add(lid);
   // the maiden herself
   const maiden = new THREE.Group(); maiden.position.set(0, 0.15, -0.3); body.add(maiden);
@@ -70,7 +70,7 @@ function conchMesh(matriarch) {
     strand.position.set(Math.sin(a) * 0.13, 0.1, 0.02 + Math.cos(a) * 0.08); strand.rotation.set(0.25, a, 0); head.add(strand);
   }
   if (matriarch) { // a crown of coral
-    const coral = new THREE.MeshLambertMaterial({ color: lin(0.95, 0.42, 0.35), flatShading: true });
+    const coral = new THREE.MeshLambertMaterial({ color: lin(0.95, 0.42, 0.35), flatShading: false });
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, c = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 4), coral); c.position.set(Math.cos(a) * 0.12, 0.2, Math.sin(a) * 0.12); c.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); head.add(c); }
   }
   const arms = [];
@@ -98,9 +98,9 @@ function conchMesh(matriarch) {
 }
 function crabMesh() {
   const g = new THREE.Group();
-  const shell = new THREE.MeshLambertMaterial({ color: lin(0.85, 0.36, 0.18), flatShading: true });
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), shell); body.scale.set(1.3, 0.5, 1); body.position.y = 0.14; body.castShadow = true; g.add(body);
-  for (const x of [-0.24, 0.24]) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 0), shell); c.position.set(x, 0.15, -0.2); g.add(c); }
+  const shell = new THREE.MeshLambertMaterial({ color: lin(0.85, 0.36, 0.18), flatShading: false });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), shell); body.scale.set(1.3, 0.5, 1); body.position.y = 0.14; body.castShadow = true; g.add(body);
+  for (const x of [-0.24, 0.24]) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 1), shell); c.position.set(x, 0.15, -0.2); g.add(c); }
   g.userData.legs = [];
   for (let i = 0; i < 6; i++) { const side = i < 3 ? -1 : 1; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 3).translate(0, -0.1, 0), shell); leg.position.set(side * 0.2, 0.15, -0.08 + (i % 3) * 0.08); leg.rotation.z = side * 0.9; g.add(leg); g.userData.legs.push(leg); }
   g.userData.skin = shell;
@@ -114,11 +114,11 @@ function birdMesh(type) {
     pigeon: { body: lin(0.52, 0.54, 0.6), wing: lin(0.42, 0.44, 0.5), head: lin(0.3, 0.45, 0.42), tail: lin(0.3, 0.31, 0.36), beak: lin(0.25, 0.22, 0.22), size: 0.7 },
     piper: { body: lin(0.66, 0.56, 0.42), wing: lin(0.46, 0.38, 0.28), head: lin(0.7, 0.6, 0.46), tail: lin(0.4, 0.33, 0.25), beak: lin(0.15, 0.13, 0.12), size: 0.55 },
   }[type];
-  const m = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const m = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: false });
   const skin = m(C.body);
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), skin); body.scale.set(0.85, 0.85, 1.3); body.position.y = 0.3; body.castShadow = true; g.add(body);
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), skin); body.scale.set(0.85, 0.85, 1.3); body.position.y = 0.3; body.castShadow = true; g.add(body);
   const head = new THREE.Group(); head.position.set(0, 0.42, -0.17); g.add(head);
-  head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), m(C.head)));
+  head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 1), m(C.head)));
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.025, type === 'piper' ? 0.2 : 0.08, 4).rotateX(-Math.PI / 2), m(C.beak)); beak.position.z = type === 'piper' ? -0.17 : -0.1; head.add(beak);
   if (type === 'fowl') { // red comb and wattle
     const red = m(lin(0.85, 0.06, 0.05));
@@ -147,8 +147,8 @@ function birdMesh(type) {
 function fishMesh(rand) {
   const g = new THREE.Group();
   const c = [lin(0.95, 0.65, 0.15), lin(0.3, 0.6, 0.95), lin(0.9, 0.35, 0.45)][Math.floor(rand() * 3)];
-  const skin = new THREE.MeshLambertMaterial({ color: c, flatShading: true });
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), skin); body.scale.set(0.55, 0.8, 1.6); g.add(body);
+  const skin = new THREE.MeshLambertMaterial({ color: c, flatShading: false });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), skin); body.scale.set(0.55, 0.8, 1.6); g.add(body);
   const tail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 3).rotateX(-Math.PI / 2), skin); tail.position.z = 0.3; g.add(tail);
   g.userData.tail = tail; g.userData.skin = skin;
   return g;

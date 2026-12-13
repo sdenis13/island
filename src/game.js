@@ -25,24 +25,24 @@ import { Camp, TRAPS } from './camp.js';
 import { Fishing } from './fishing.js';
 import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } from './story.js';
 
-export const SLOTS = ['shovel', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
+export const SLOTS = ['rod', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
 // Resources you lose half of when you die (tools and crafted gear are kept).
-const LOSE_ON_DEATH = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'berries', 'mushroom'];
+const LOSE_ON_DEATH = ['palm', 'hard', 'drift', 'stone', 'soil', 'leaves', 'compost', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'berries', 'mushroom'];
 const HUNGER_MINUTES = 45; // full to empty
 // What gathering gives: hits needed (halved with the iron axe) and the reward.
 export const GATHER = {
-  palm: { hits: 4, give: { palm: 4, coconut: 2 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5, seedTree: 1 }, name: 'tree' },
+  palm: { hits: 4, give: { palm: 4, coconut: 2, leaves: 3 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5, seedTree: 1, leaves: 3 }, name: 'tree' },
   rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
-  bush: { hits: 1, give: { fiber: 2, cutting: 1 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
-  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2, propagule: 1 }, name: 'mangrove' },
+  bush: { hits: 1, give: { fiber: 2, cutting: 1, leaves: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
+  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2, propagule: 1, leaves: 2 }, name: 'mangrove' },
   crate: { hits: 2, give: { cloth: 2, iron: 1 }, name: 'salvage crate', verb: 'break open' },
-  banana: { hits: 2, give: { banana: 3, fiber: 1, sucker: 1 }, name: 'banana plant' },
+  banana: { hits: 2, give: { banana: 3, fiber: 1, sucker: 1, leaves: 2 }, name: 'banana plant' },
   hibiscus: { hits: 1, give: { hibiscus: 2 }, name: 'hibiscus', verb: 'pick the' },
   frangipani: { hits: 1, give: { frangipani: 2 }, name: 'frangipani', verb: 'pick the' },
   wildflower: { hits: 1, give: { wildflower: 2 }, name: 'wildflowers', verb: 'pick the' },
   morningglory: { hits: 1, give: { morningglory: 2 }, name: 'morning glory', verb: 'pick the' },
-  fern: { hits: 1, give: { fern: 2 }, name: 'fern', verb: 'cut the' },
+  fern: { hits: 1, give: { fern: 2, leaves: 1 }, name: 'fern', verb: 'cut the' },
   mushroom: { hits: 1, give: { mushroom: 2 }, name: 'glowing mushrooms', verb: 'pick the' },
   rafflesia: { hits: 1, give: { rafflesia: 1 }, name: 'Rafflesia', verb: 'pick the' },
   orchid: { hits: 1, give: { orchid: 1 }, name: 'orchid', verb: 'pick the' },
@@ -51,6 +51,7 @@ export const GATHER = {
   silversword: { hits: 1, give: { specSilver: 1 }, name: 'silversword', verb: 'take a rosette of the' },
   brighamia: { hits: 1, give: { specBrighamia: 1 }, name: 'Brighamia', verb: 'collect the seed pod of the' },
   moonflower: { hits: 1, give: { specMoon: 1 }, name: 'moonflower', verb: 'pick the' },
+  camellia: { hits: 1, give: { specCamellia: 1 }, name: "Middlemist's Red", verb: 'take a cutting of' },
 };
 const PRED_SOUND = { croc: 'hiss', komodo: 'hiss', viper: 'hiss', boar: 'grunt', cassowary: 'boom', coconut: 'click', hammerhead: 'danger', tiger: 'danger' };
 const PRED_TIP = {
@@ -139,7 +140,6 @@ export class Game {
     this.guide = new Guide(document.getElementById('guide'), this, { gather: GATHER });
     this.story = { found: [], pol: {}, read: false }; // the diary: species found (in order), hand-pollinated plants
     this.skills = { fire: 0, fish: 0 };                // get better with practice (0..10)
-    this.hand3 = 'spear';                              // slot 3 holds the spear or the fishing rod (press 3 again to swap)
     this.ending = null;                                 // the world's ending once someone brews the draught
     document.addEventListener('keydown', (e) => { // Esc closes the brewing choice ("not yet")
       if (e.code !== 'Escape' || !this.endingOpen) return;
@@ -162,19 +162,11 @@ export class Game {
     this.torchOn = false;
     this.lights = [];
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffa050, 0, 18, 1.6); scene.add(l); this.lights.push(l); }
-    this.slot = 0;
+    this.slot = 1; // start with the axe in hand
     this.avatars = new Avatars(scene);
     this.hud = new Hud(this.terrain, this.gen);
     this.post = createPost(r, scene, camera, q);
 
-    // dig target outline
-    const box = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02));
-    this.highlight = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
-    this.highlight.visible = false; scene.add(this.highlight);
-    // and a fainter one for where right click would put soil
-    this.fillHighlight = new THREE.LineSegments(box, new THREE.LineBasicMaterial({ color: 0xbfffa0, transparent: true, opacity: 0.22, depthWrite: false }));
-    this.fillHighlight.visible = false; scene.add(this.fillHighlight);
-    this.buildShovel();
     this.buildHammer();
     this.buildAxe();
     this.buildTorch();
@@ -215,7 +207,7 @@ export class Game {
     });
     net.on('build', (op, initial, from) => {
       let pc = null;
-      if (op.op === 'fire' || op.op === 'collect' || op.op === 'chest') { this.camp.onBuild(op, from); return; }
+      if (op.op === 'fire' || op.op === 'collect' || op.op === 'chest' || op.op === 'compost') { this.camp.onBuild(op, from); return; }
       if (op.op === 'hp') { this.build.setHp(op.id, op.h); return; }
       if (op.op === 'toggle') { // server sends the new state; offline we flip it here
         const cur = this.build.pieces.get(op.id);
@@ -310,32 +302,6 @@ export class Game {
     geo.translate(0, 0, -thick / 2);
     if (dish) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - p.getX(i) * p.getX(i) * dish); geo.computeVertexNormals(); }
     return geo;
-  }
-
-  buildShovel() {
-    const g = new THREE.Group();
-    const M = this.toolMats();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.8, 8), M.wood);
-    handle.position.y = 0.25; g.add(handle);
-    // a D-grip at the top
-    const d = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 14, Math.PI), M.darkWood); d.position.y = 0.66; g.add(d);
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 6).rotateZ(Math.PI / 2), M.darkWood); bar.position.y = 0.66; g.add(bar);
-    // the socket the handle sits in, then a dished, pointed blade
-    const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.12, 8), M.metal); socket.position.y = -0.1; g.add(socket);
-    const blade = new THREE.Mesh(this.plate([[-0.09, 0.02], [0.09, 0.02], [0.095, -0.16], [0.06, -0.24], [0, -0.29], [-0.06, -0.24], [-0.095, -0.16]], 0.008, 1.2), M.metal);
-    blade.position.y = -0.14; g.add(blade);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.018, 0.02), M.metal); lip.position.y = -0.12; g.add(lip); // the step you push with your foot
-    const shine = new THREE.Mesh(this.plate([[0.0, -0.27], [0.055, -0.23], [0.08, -0.16], [0.06, -0.165], [0.04, -0.22], [0.0, -0.255], [-0.04, -0.22], [-0.06, -0.165], [-0.08, -0.16], [-0.055, -0.23]], 0.003, 1.2), M.edge);
-    shine.position.set(0, -0.14, 0.006); g.add(shine); // a worn, bright cutting edge
-    // Held diagonally: blade ahead and low, handle running down to the bottom right of the screen.
-    const dir = new THREE.Vector3(0.32, -0.38, 0.55).normalize();
-    this.shovelBase = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.6));
-    this.shovelPos = new THREE.Vector3(0.2, -0.24, -0.82).addScaledVector(dir, 0.24);
-    this.swingQ = new THREE.Quaternion(); this.swingAxis = new THREE.Vector3(1, 0, 0);
-    g.position.copy(this.shovelPos); g.quaternion.copy(this.shovelBase);
-    for (const m of g.children) m.renderOrder = 5;
-    this.shovel = g; this.camera.add(g);
   }
 
   buildHammer() {
@@ -691,7 +657,6 @@ export class Game {
       if (this.ride) { this.leaveRaft(true); return; }
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: E tilts it, nothing else
-      if (this.openCase()) return;
       if (this.camp.use()) return;
       if (this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
       const door = this.aimedDoor();
@@ -711,7 +676,7 @@ export class Game {
     if (!this.ride) {
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // building: the build hints show instead
       const door = this.aimedDoor();
-      this.raftHint = this.caseHint() || this.camp.hint();
+      this.raftHint = this.camp.hint();
       if (this.raftHint) return;
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
@@ -816,14 +781,6 @@ export class Game {
   }
 
   selectSlot(i, keepRotation = false) {
-    // slot 3 again: swap the spear and the fishing rod
-    if (SLOTS[i] === 'spear' && (i === this.slot || !(this.inv.spear || this.inv.spearObs)) && !this.placing) {
-      const has = { spear: this.inv.spear > 0 || this.inv.spearObs > 0, rod: this.inv.rod > 0 };
-      const next = i === this.slot ? (this.hand3 === 'rod' ? 'spear' : 'rod') : has.spear ? 'spear' : 'rod';
-      if (has[next]) this.hand3 = next;
-      this.hud.setSlotLabel(i, this.hand3 === 'rod' ? 'Rod' : 'Spear');
-      if (i === this.slot) return;
-    }
     if (this.placing) { this.placing = null; this.tool.setActive(false); if (i === this.slot) { this.selectSlotForce(i); return; } }
     if (i === this.slot && !keepRotation) return;
     this.selectSlotForce(i, keepRotation);
@@ -854,7 +811,7 @@ export class Game {
   start() {
     this.running = true;
     this.hud.show(true);
-    this.hud.toast(this.net.offline ? 'Exploring offline: nothing is saved' : `World ${this.code}: your digging is saved`, 4);
+    this.hud.toast(this.net.offline ? 'Exploring offline: nothing is saved' : `World ${this.code}: your building is saved`, 4);
     if (!this.story.read) setTimeout(() => this.hud.toast("There's a waterlogged diary in your pack. Press I to read it.", 7), 4500);
     this.last = performance.now();
     window.__game = this;
@@ -880,33 +837,8 @@ export class Game {
     return ((this.net.now() / 1000 / DAY_LENGTH + 0.05 + (this.timeSkip || 0)) % 1 + 1) % 1;
   }
 
-  // Which solid sample to dig / which air sample to fill, from a terrain hit.
-  pickCells(hit) {
-    const t = this.terrain, best = { dig: null, fill: null };
-    const qd = hit.point.clone().addScaledVector(hit.normal, -0.5), qf = hit.point.clone().addScaledVector(hit.normal, 0.5);
-    let bd = Infinity, bf = Infinity;
-    const cx = Math.round(hit.point.x), cy = Math.round(hit.point.y), cz = Math.round(hit.point.z);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      const x = cx + dx, y = cy + dy, z = cz + dz;
-      const solid = t.solid(x, y, z);
-      const dd = (x - qd.x) ** 2 + (y - qd.y) ** 2 + (z - qd.z) ** 2;
-      const df = (x - qf.x) ** 2 + (y - qf.y) ** 2 + (z - qf.z) ** 2;
-      if (solid && dd < bd) { bd = dd; best.dig = [x, y, z]; }
-      if (!solid && df < bf) { bf = df; best.fill = [x, y, z]; }
-    }
-    return best;
-  }
-  // A building piece in that 1 m cell? (so soil isn't put inside walls and floors)
-  cellBlockedByPiece(c) {
-    const b = this.build, o = [[0, 0, 0], [0.3, 0.3, 0.3], [-0.3, 0.3, 0.3], [0.3, -0.3, 0.3], [-0.3, -0.3, 0.3], [0.3, 0.3, -0.3], [-0.3, 0.3, -0.3], [0.3, -0.3, -0.3], [-0.3, -0.3, -0.3]];
-    for (const [dx, dy, dz] of o) { const pc = b.pieceAt(c[0] + dx, c[1] + dy, c[2] + dz); if (pc) return pc; }
-    return null;
-  }
-  cellBlockedByPlayer(c) {
-    if (this.player.overlapsCell(c[0], c[1], c[2])) return true;
-    for (const a of this.avatars.list.values()) if (a.root.visible && this.player.overlapsCell(c[0], c[1], c[2], a.pos)) return true;
-    return false;
-  }
+  // Terrain edits: players can't dig any more, but worlds from before keep their edits, and the tests use this to
+  // shape test terrain.
   editCell(c, fill) {
     const flat = this.terrain.planCell(c[0], c[1], c[2], fill);
     if (!flat) return false;
@@ -977,45 +909,19 @@ export class Game {
     else this.tool.show(null);
     if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
     if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
-    if (this.hand3 === 'rod' && !(this.inv.rod > 0)) { this.hand3 = 'spear'; this.hud.setSlotLabel(2, 'Spear'); } // the rod went in a chest
-    const rodInHand = SLOTS[this.slot] === 'spear' && this.hand3 === 'rod' && playing && !this.placing;
-    this.fishing.update(dt, dir, rodInHand);
-    if (SLOTS[this.slot] === 'spear' && !rodInHand && playing && !this.dead) this.updateSpear(dt, dir);
+    const rodSlot = SLOTS[this.slot] === 'rod' && playing && !this.placing && !this.dead;
+    this.fishing.update(dt, dir, rodSlot && this.inv.rod > 0);
+    if (rodSlot && !(this.inv.rod > 0) && !this.ride) this.hud.setTargetHint('Craft a fishing rod (Tab): palm wood and fibre');
+    if (SLOTS[this.slot] === 'spear' && playing && !this.dead) this.updateSpear(dt, dir);
     this.updateMobs(dt);
 
-    // dig / fill targeting (shovel)
-    const hit = playing && !p.fly && this.slot === 0 && !this.placing && !this.ride ? this.terrain.raycast(cam.position, dir, REACH) : null;
-    const cells = hit ? this.pickCells(hit) : null;
-    if (cells?.dig) { this.highlight.visible = true; this.highlight.position.set(cells.dig[0], cells.dig[1], cells.dig[2]); }
-    else this.highlight.visible = false;
-    this.fillHighlight.visible = !!(cells?.fill && this.inv.soil > 0);
-    if (this.fillHighlight.visible) this.fillHighlight.position.set(cells.fill[0], cells.fill[1], cells.fill[2]);
-    this.digCooldown -= dt;
-    if (cells && this.digCooldown <= 0) {
-      if (inp.mouseDown[0] && cells.dig) {
-        if (this.editCell(cells.dig, false)) {
-          this.digCooldown = this.inv.ironShovel ? 0.12 : 0.25; this.swing = 1;
-          const res = cells.dig[1] < this.gen.height(cells.dig[0], cells.dig[2]) - 3 ? 'stone' : 'soil';
-          this.inv[res]++; this.invChanged = true;
-        }
-      } else if (inp.mousePressed[2] && cells.fill && this.inv.soil < 1) this.hud.toast('No soil left: dig some first', 1.5);
-      else if (inp.mousePressed[2] && cells.fill && this.cellBlockedByPiece(cells.fill)) this.hud.toast('A building piece is in the way', 1.5);
-      else if (inp.mouseDown[2] && cells.fill && this.inv.soil >= 1 && !this.cellBlockedByPlayer(cells.fill) && !this.cellBlockedByPiece(cells.fill)) {
-        if (this.editCell(cells.fill, true)) { this.digCooldown = this.inv.ironShovel ? 0.12 : 0.25; this.swing = 1; this.inv.soil--; this.invChanged = true; }
-      }
-    }
     this.swing = Math.max(0, this.swing - dt * 4);
     const s = Math.sin(this.swing * Math.PI);
     const walk = p.onGround ? Math.sin(p.bob) * Math.min(1, p.speed / 4) : 0;
-    this.shovel.position.copy(this.shovelPos);
-    this.shovel.position.x += walk * 0.012; this.shovel.position.y += Math.abs(walk) * 0.012 - s * 0.12; this.shovel.position.z -= s * 0.12;
-    this.swingQ.setFromAxisAngle(this.swingAxis, -s * 0.7);
-    this.shovel.quaternion.copy(this.shovelBase).premultiply(this.swingQ);
     const hands = !p.swimming && !this.ride && !this.dead;
-    this.shovel.visible = hands && this.slot === 0 && !this.placing;
     this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
     this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
-    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && this.hand3 !== 'rod' && !this.placing && (this.inv.spear > 0 || this.inv.spearObs > 0);
+    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && (this.inv.spear > 0 || this.inv.spearObs > 0);
     this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
     this.spearTip.material.color.setHex(this.inv.spearObs ? 0x2a2035 : 0x8a8d90);
     this.updateTorches(dt);
@@ -1051,7 +957,6 @@ export class Game {
     if (name !== this.lastIsland) { if (this.lastIsland !== undefined) this.hud.toast(name, 2.5); this.lastIsland = name; }
     this.hud.setPlace(name);
     this.hud.setClock(clockText(phase));
-    if (this.slot === 0) this.hud.setTargetHint(hit ? 'Left click: dig  ·  Right click: place soil' : '');
     if (this.raftHint) this.hud.setTargetHint(this.raftHint);
     this.hud.update(dt);
     if (this.hud.mapOpen) {
@@ -1174,25 +1079,6 @@ export class Game {
     this.audio.play('page');
     this.hud.toast(first ? `${sp.name}! A new page in Mara's diary (I): ${n} of 6 found. The sea-folk will smell it on you tonight.` : `${sp.name}: back in your pack (${n} of 6).`, 6);
     this.saveNow(true);
-  }
-  // The Wardian case by the wreck: dig down to it, then E to take the cutting.
-  nearCase() {
-    const w = this.landmarks.wardian;
-    return w && Math.hypot(w.pos.x - this.player.pos.x, w.pos.z - this.player.pos.z) < 3.2 && Math.abs(w.pos.y + 0.5 - this.player.pos.y) < 3.5 ? w : null;
-  }
-  caseHint() {
-    const w = this.nearCase();
-    if (!w) return '';
-    if (!w.uncovered(this.terrain)) return 'Something glass glints under the sand here. Dig it out with the shovel (1).';
-    return this.inv.specCamellia ? "Mara's Wardian case. You already carry a cutting." : "Mara's Wardian case.  ·  E: open it and take the Middlemist's Red cutting";
-  }
-  openCase() {
-    const w = this.nearCase();
-    if (!w || !w.uncovered(this.terrain)) return false;
-    if (this.inv.specCamellia) { this.hud.toast('You already carry a cutting.', 2); return true; }
-    this.inv.specCamellia = 1; this.invChanged = true;
-    this.onFound(SPECIES.find((s) => s.id === 'camellia'));
-    return true;
   }
   // Brewing: all six over a fire, then the choice (for the whole world).
   brew() {
