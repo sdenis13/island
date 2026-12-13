@@ -44,6 +44,7 @@ export class Hud {
     $('bar-breath-row').classList.toggle('hidden', breath >= 0.999);
     $('bars').classList.toggle('low', hp < 30);
   }
+  setPoison(v) { if (v !== this.poisoned) { this.poisoned = v; document.getElementById('bar-hp')?.classList.toggle('poisoned', v); } }
   flashHurt(k) {
     const el = $('hurt');
     el.style.transition = 'none'; el.style.opacity = String(0.35 + k * 0.5);

@@ -51,6 +51,7 @@ export class Guide {
       ['Gardening', () => this.gardening()],
       ['Food & health', () => this.food()],
       ['Fire, fish & fowl', () => this.camp()],
+      ['Predators', () => this.predators()],
       ['Sea & islands', () => this.sea()],
       ['Controls', () => this.controls()],
     ];
@@ -186,6 +187,23 @@ export class Guide {
     ${now.length ? `<p class="note">Your world has ${now.length} plant${now.length > 1 ? 's' : ''} growing, ${ripe} ready to harvest.</p>` : ''}`;
   }
 
+  predators() {
+    const P = (k) => MOB[k];
+    const row = (k, where, tip) => [`<b>${P(k).name[0].toUpperCase() + P(k).name.slice(1)}</b>`, where, `${P(k).hp}`, `${P(k).dmg}${P(k).venom ? ' + venom' : ''}`, tip];
+    return `<p>Every island but your own has something that will come for you if you get too close. They give up if you get far enough away and stay away for a moment, if they tire out, if you lead them too far from home, or if you stand by a <b>burning campfire</b>. They can't get through walls.</p>
+    ${table(['Animal', 'Where', 'Health', 'Bite', 'How to get away'], [
+      row('croc', 'Mangrove Swamp: in the water and on the banks', 'Fast in the water, slow on land: get ashore and away from the water. Armoured hide.'),
+      row('komodo', 'Jungle Island', 'Quicker than walking: sprint (Shift).'),
+      row('boar', 'Rocky Isle', 'Charges in bursts and soon gives up.'),
+      row('cassowary', 'Volcano Island', 'Faster than you, but tires within seconds. Keep going.'),
+      row('tiger', 'In the sea: many round the Coral Atoll, some by the sandbars, the odd one anywhere', 'Only bother swimmers: get out of the water, or onto a raft.'),
+      row('hammerhead', 'As above', 'As above.'),
+      row('coconut', 'Wreck Islets', 'Slow: just walk away. Armoured shell.'),
+      row('viper', 'Anywhere, in the grass', "Step back: it won't follow far."),
+    ])}
+    <h3>Venom</h3><p>Komodo dragons and vipers are venomous: your health bar turns green and keeps falling for a while. <b>Herbal salve</b> (${key('H')}) or <b>hibiscus tea</b> (${key('F')}) cures it.</p>
+    <p class="note">Kill one with the spear for raw meat (roast it at a fire: 45 hunger). Sharks give fish, coconut crabs crab meat, cassowaries feathers too.</p>`;
+  }
   camp() {
     const sk = this.game.skills || {};
     return `<h3>Fire</h3>

@@ -155,7 +155,22 @@ Either way the draught page of the diary shows the epilogue and who brewed it.
   at most 40 kinds. A chest with anything in it can't be taken down.
 - **Digging.** Dug faces get extra sky light (indirect light x2.1), so pits are readable in shadow.
 
-## Architecture
+## Predators (built Dec 2026)
+
+One per island type, plus sharks and vipers (src/predators.js, run by the host like the other creatures):
+crocodile (mangrove; swims 5.2 m/s, walks 4.6 charging; armour 0.7), Komodo dragon (jungle; 5.3; venom 1.2/s for 10 s),
+wild boar (rocky; 6.4 charge, tires after 9 s), cassowary (volcano; 8.2, tires after 7 s), hammerhead / tiger shark
+(sea: up to 7 within 80 m round the atoll, 2 round sandbars, 1 near anyone swimming elsewhere; only hunt swimmers),
+coconut crab (wreck; slow, armour 0.75), pit viper (any island, rare; venom 2.5/s for 15 s). Home Island: vipers only.
+For comparison the player walks 4.5, sprints 7.2, swims 2.8/4.2.
+
+Each roams near where it appeared. Aggro when someone comes within `aggro` m (not on a raft; not beside a lit fire).
+It gives up when the target has been more than `lose` m away for `loseT` s, after `chaseMax` s (rests 6 s), beyond
+`leash` m from home, or when the target reaches a lit fire, then walks home. Being hit provokes it. The strike is a
+lunge (it keeps moving during the wind-up), so walking away isn't enough but sprinting is. Spikes and fire traps hurt
+land predators. Venom: poison ticks until it wears off; salve (H) or tea (F) cures. Loot: raw meat (Roast meat, 45).
+
+
 - **Client:** Three.js + Vite. Terrain chunks 16×16×64 meshed in a Web Worker (surface nets). Pieces as instanced meshes. Bigfoot post-processing and quality presets.
 - **Server:** one Durable Object per world:
   - The authority for the world: orders and validates edits, sends the world to joining players.

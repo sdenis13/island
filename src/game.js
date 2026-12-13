@@ -52,6 +52,16 @@ export const GATHER = {
   brighamia: { hits: 1, give: { specBrighamia: 1 }, name: 'Brighamia', verb: 'collect the seed pod of the' },
   moonflower: { hits: 1, give: { specMoon: 1 }, name: 'moonflower', verb: 'pick the' },
 };
+const PRED_SOUND = { croc: 'hiss', komodo: 'hiss', viper: 'hiss', boar: 'grunt', cassowary: 'boom', coconut: 'click', hammerhead: 'danger', tiger: 'danger' };
+const PRED_TIP = {
+  croc: 'Get away from the water: it is slow on land and gives up once you are well clear.',
+  komodo: 'Sprint (Shift): it is quicker than walking, and its bite is venomous.',
+  boar: 'It charges in bursts and soon gives up. Sprint away or stand behind something.',
+  cassowary: 'Faster than you, but it tires quickly. Keep running, or get behind a wall.',
+  hammerhead: 'Get out of the water!', tiger: 'Get out of the water, now!',
+  coconut: 'Slow, but that claw hurts. Just walk away.',
+  viper: 'Venomous! Step back: it won\'t follow far.',
+};
 const POLLINATE_MS = DAY_LENGTH * 1000 / 2; // a hand-pollinated Brighamia sets its seed pod in half a day
 const RARE = {
   rafflesia: 'A Rafflesia! The biggest flower in the world, and it smells of rotting meat.',
@@ -264,7 +274,7 @@ export class Game {
     net.on('msg', (msg, from) => {
       if (msg.t === 'p' && Array.isArray(msg.p) && msg.p.length === 3) this.avatars.push(from, net.peers.get(from), msg);
       else if (msg.t === 'mobs' && from === net.hostId && !net.isHost && Array.isArray(msg.m)) this.mobs.applyState(msg.m);
-      else if (msg.t === 'hurt' && from === net.hostId && typeof msg.dmg === 'number') this.hurt(Math.min(50, msg.dmg), msg.from, msg.by ? 'seafolk' : undefined);
+      else if (msg.t === 'hurt' && from === net.hostId && typeof msg.dmg === 'number') this.bitten(Math.min(50, msg.dmg), msg.from, msg.by, msg.venom);
       else if (msg.t === 'hit' && net.isHost && typeof msg.id === 'string' && typeof msg.dmg === 'number') this.hostHit(msg.id, Math.min(40, msg.dmg), from);
       else if (msg.t === 'kill' && from === net.hostId) this.onKill(msg.id, msg.type, msg.by);
       else if (msg.t === 'raid' && from === net.hostId) this.announceRaid(msg.name);
@@ -384,6 +394,16 @@ export class Game {
     this.spear = g; this.camera.add(g);
   }
   // ----- survival -----
+  // A creature hit us: the sea-folk (who take back a rare plant if they kill you) or a predator (some are venomous).
+  bitten(dmg, from, by, venom) {
+    const pred = MOB[by]?.predator;
+    if (pred && venom && Number.isFinite(venom.dps)) {
+      const was = this.poison;
+      this.poison = { dps: Math.min(4, venom.dps), t: Math.min(20, venom.t), by };
+      if (!was) this.hud.toast(`Venom! You're poisoned. Herbal salve or hibiscus tea will cure it (H / F)`, 4);
+    }
+    this.hurt(dmg, from, pred ? `animal:${by}` : by ? 'seafolk' : undefined);
+  }
   hurt(dmg, from, why) {
     if (this.dead || this.creative || dmg <= 0) return;
     this.hp -= dmg;
@@ -393,7 +413,8 @@ export class Game {
       const d = new THREE.Vector3(this.player.pos.x - from[0], 0, this.player.pos.z - from[1]).normalize();
       if (!this.ride) { this.player.vel.addScaledVector(d, 5); this.player.vel.y = Math.max(this.player.vel.y, 2.5); }
     }
-    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : 'The conch maidens got you', why);
+    const beast = why?.startsWith('animal:') ? MOB[why.slice(7)]?.name : null;
+    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : why === 'venom' ? 'The venom got you' : beast ? `${/^[aeiou]/i.test(beast) ? 'An' : 'A'} ${beast} got you` : 'The conch maidens got you', why);
   }
   die(reason, why) {
     this.hp = 0; this.dead = true; this.deathT = 4;
@@ -424,6 +445,10 @@ export class Game {
     this.saveNow(true);
   }
   eat() {
+    if (this.poison && this.inv.tea > 0) { // tea first when poisoned: it cures
+      this.inv.tea--; this.invChanged = true; this.food = Math.min(100, this.food + FOOD.tea); this.hp = Math.min(100, this.hp + 10);
+      this.poison = null; this.audio.play('eat'); this.hud.toast('Hibiscus tea: the venom is gone', 2); return;
+    }
     if (this.food >= 98) { this.hud.toast('You are full', 1.2); return; }
     const best = Object.keys(FOOD).find((k) => this.inv[k] > 0);
     if (!best) { this.hud.toast('No food: coconuts from palms, fish and crabs with a spear', 2.5); return; }
@@ -434,7 +459,7 @@ export class Game {
     this.hud.toast(`Ate ${ITEMS[best].toLowerCase()}`, 1.2);
   }
   bandage() {
-    if (this.inv.salve > 0 && this.hp < 100) { this.inv.salve--; this.invChanged = true; this.hp = Math.min(100, this.hp + 60); this.hud.toast('Herbal salve: +60 health', 1.2); return; }
+    if (this.inv.salve > 0 && (this.hp < 100 || this.poison)) { this.inv.salve--; this.invChanged = true; this.hp = Math.min(100, this.hp + 60); this.hud.toast(this.poison ? 'Herbal salve: +60 health, and the venom is gone' : 'Herbal salve: +60 health', 1.5); this.poison = null; return; }
     if (this.inv.bandage < 1) { this.hud.toast('Craft bandages (Tab): fibre + resin', 2); return; }
     if (this.hp >= 100) return;
     this.inv.bandage--; this.invChanged = true; this.hp = Math.min(100, this.hp + 35);
@@ -444,8 +469,16 @@ export class Game {
     if (this.dead) {
       this.deathT -= dt;
       if (this.deathT <= 0) this.respawn();
+      this.poison = null;
       return;
     }
+    if (this.poison) { // venom: a little damage every moment until it wears off or you cure it
+      this.poison.t -= dt;
+      this.hp -= this.poison.dps * dt;
+      if (this.hp <= 0) this.hurt(1, null, 'venom');
+      if (this.poison && this.poison.t <= 0) { this.poison = null; this.hud.toast('The venom has worn off', 1.5); }
+    }
+    this.hud.setPoison?.(!!this.poison);
     this.food = Math.max(0, this.food - dt * (100 / (HUNGER_MINUTES * 60)));
     if (this.food <= 0) this.hurt(dt * 1.2, null, 'hunger');
     else if (this.food > 50 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * 0.5);
@@ -469,7 +502,7 @@ export class Game {
     const m = this.mobs.list.get(id);
     if (m) this.mobs.kill(id);
     if (by === this.net.id) {
-      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : MOB[type]?.bird ? { birdRaw: 1, feather: type === 'fowl' ? 2 : 1 } : {};
+      const loot = type === 'crab' ? { crabRaw: 1 } : type === 'fish' ? { fishRaw: 1 } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : MOB[type]?.bird ? { birdRaw: 1, feather: type === 'fowl' ? 2 : 1 } : MOB[type]?.predator ? { ...MOB[type].loot } : {};
       for (const [k, n] of Object.entries(loot)) this.inv[k] += n;
       this.invChanged = true;
       if (Object.keys(loot).length) this.hud.toast(Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.4);
@@ -479,8 +512,8 @@ export class Game {
   updateMobs(dt) {
     const net = this.net;
     if (net.isHost) {
-      const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride, spec: this.ending ? 0 : this.specimenCount() }];
-      for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit, spec: this.ending ? 0 : a.spec || 0 });
+      const players = [{ id: net.id, pos: this.player.pos, alive: !this.dead, ride: !!this.ride, spec: this.ending ? 0 : this.specimenCount(), water: this.player.swimming || this.player.pos.y < SEA - 0.6 }];
+      for (const [id, a] of this.avatars.list) if (a.root.visible || a.dead) players.push({ id, pos: a.pos, alive: !a.dead && a.buf.length > 0, ride: !!a.sit, spec: this.ending ? 0 : a.spec || 0, water: a.pos.y < SEA - 0.6 });
       const fires = this.camp.litFires().map((f) => f.pos); // only burning fires keep them off
       const night = this.sky.state.night;
       if (night > 0.6 && !this.raidNight) { this.raidNight = true; if (!this.ending) this.maybeRaid(players); }
@@ -488,7 +521,7 @@ export class Game {
       const events = this.mobs.simulate(dt, players, fires, night, net.id);
       for (const e of events) {
         if (e.kill) { net.send({ t: 'kill', id: e.kill, type: e.type, by: null }); this.onKill(e.kill, e.type, null); continue; }
-        if (e.to === net.id) this.hurt(e.dmg, e.from, e.by ? 'seafolk' : undefined); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from, by: e.by }, e.to);
+        if (e.to === net.id) this.bitten(e.dmg, e.from, e.by, e.venom); else net.send({ t: 'hurt', dmg: e.dmg, from: e.from, by: e.by, venom: e.venom }, e.to);
       }
       this.pieceDmgT -= dt;
       if (this.pieceDmgT <= 0) { this.pieceDmgT = 0.5; this.flushPieceDamage(); }
@@ -496,6 +529,21 @@ export class Game {
       if (this.mobSendT <= 0) { this.mobSendT = 0.1; net.send({ t: 'mobs', m: this.mobs.state() }); }
     }
     this.mobs.render(dt, this.time, net.isHost);
+    // a predator turning on someone: everyone nearby hears it, and the first time you meet each kind, a warning
+    for (const m of this.mobs.list.values()) {
+      const def = MOB[m.type];
+      if (!def.predator) continue;
+      const angry = m.fly > 0;
+      if (angry && !m.wasAngry) {
+        const d = m.pos.distanceTo(this.player.pos);
+        if (d < 40) this.audio.play(PRED_SOUND[m.type] || 'growl', m.pos.clone());
+        if (d < 30 && !(this.metPred ||= new Set()).has(m.type)) {
+          this.metPred.add(m.type);
+          this.hud.toast(`${def.name[0].toUpperCase() + def.name.slice(1)}! ${PRED_TIP[m.type] || 'Run: it gives up if you get far enough away.'}`, 4.5);
+        }
+      }
+      m.wasAngry = angry;
+    }
   }
   attack(dir, weapon) {
     if (this.attackCool > 0) return;

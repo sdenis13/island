@@ -198,3 +198,5 @@ summary { cursor: pointer; }
 #craft .r-group { grid-column: 1 / -1; margin: 10px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: #9fd0c8; border-bottom: 1px solid rgba(159,208,200,0.25); padding-bottom: 4px; }
 #craft .r-group:first-child { margin-top: 0; }
 .recipe.can { border-color: rgba(126, 212, 106, 0.45); }
+#bar-hp.poisoned { background: linear-gradient(90deg, #4a9a2a, #8ad04a) !important; animation: poisonPulse 1s ease-in-out infinite; }
+@keyframes poisonPulse { 50% { filter: brightness(1.35); } }

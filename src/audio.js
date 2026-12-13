@@ -180,6 +180,12 @@ export class Audio3D {
       case 'reel': { const o = this.out(null, 1, 0.08); this.noise(o, t, 0.05, { type: 'bandpass', f0: 4000, f1: 3500, q: 4, peak: 0.7, a: 0.002 }); break; }
       case 'snap': { const o = this.out(null, 1, 0.3); this.tone(o, t, 0.08, { type: 'square', f0: 1800, f1: 300, peak: 0.4, a: 0.001 }); break; }
       case 'flush': { const o = this.out(pos, 7, 0.35); for (let i = 0; i < 5; i++) this.noise(o, t + i * 0.06, 0.07, { type: 'bandpass', f0: 1100, f1: 700, q: 1.2, peak: 0.7, a: 0.004 }); break; }
+      case 'hiss': { const o = this.out(pos, 10, 0.45); this.noise(o, t, 0.9, { type: 'highpass', f0: 3000, f1: 2500, peak: 0.6, a: 0.08 }); break; }
+      case 'grunt': { const o = this.out(pos, 12, 0.6); for (let i = 0; i < 3; i++) this.tone(o, t + i * 0.16, 0.12, { type: 'sawtooth', f0: 120, f1: 70, peak: 0.45, a: 0.01 }); break; }
+      case 'boom': { const o = this.out(pos, 16, 0.7); this.tone(o, t, 0.9, { type: 'sine', f0: 70, f1: 45, peak: 0.9, a: 0.1 }); break; }
+      case 'click': { const o = this.out(pos, 6, 0.4); for (let i = 0; i < 4; i++) this.noise(o, t + i * 0.07, 0.03, { type: 'bandpass', f0: 2500, f1: 2000, q: 5, peak: 0.8, a: 0.002 }); break; }
+      case 'growl': { const o = this.out(pos, 12, 0.6); this.tone(o, t, 0.7, { type: 'sawtooth', f0: 90, f1: 60, peak: 0.4, a: 0.1 }); break; }
+      case 'danger': { const o = this.out(null, 1, 0.3); this.tone(o, t, 0.5, { type: 'sine', f0: 220, f1: 207, peak: 0.5, a: 0.05 }); this.tone(o, t + 0.35, 0.6, { type: 'sine', f0: 233, f1: 220, peak: 0.5, a: 0.05 }); break; }
       case 'join': { const o = this.out(null, 1, 0.12); this.tone(o, t, 0.15, { f0: 660, peak: 0.4 }); this.tone(o, t + 0.12, 0.25, { f0: 990, peak: 0.35 }); break; }
     }
   }

@@ -22,7 +22,7 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid',
   'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
   'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia',
-  'rod', 'birdRaw', 'birdCooked', 'feather']; // must match src/crafting.js
+  'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked']; // must match src/crafting.js
 // Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
 const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
 const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.

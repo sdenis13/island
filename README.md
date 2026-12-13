@@ -62,6 +62,12 @@ and structural support with collapses from milestone 5.
   every catch; feathers (a lure) bring bites sooner. Fish traps in shallow water catch fish while you're away.
 - **Birds:** junglefowl, pigeons and sandpipers peck about by day and run or fly off when you come near. Spear one, or
   set a bird trap (baited with berries) on land. Roast the meat at a fire; birds also give feathers.
+- **Predators:** saltwater crocodiles in the Mangrove Swamp (fast in the water, slow ashore), Komodo dragons on
+  Jungle Island (venomous), wild boar on Rocky Isle, cassowaries on Volcano Island (faster than you, but they tire),
+  coconut crabs on the Wreck Islets, hammerhead and tiger sharks in the sea (most of all round the Coral Atoll; they
+  only go for swimmers), and venomous pit vipers on any island. Get too close and they come for you; they give up when
+  you get far enough away, tire, stray too far from home, or you stand by a burning fire. Salve or tea cures venom.
+  Kill them with the spear for raw meat (roast it at a fire).
 - **Chest:** shared storage for everyone in the world (E; click moves one, Shift+click moves all).
 - **Survival:** health, food (empties in about 45 minutes) and air when diving. Long falls hurt. Food: coconuts from palms,
   and crabs (beaches) and fish (shallow water) caught with the spear; cook them at a campfire to fill up much more.
@@ -153,6 +159,7 @@ node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passe
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, soil in pieces, refunds, support, terrain holes
 node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
+node tests/predators.mjs # who lives where, chasing and giving up (outrun, tired, fire), sharks and swimmers, venom and cures, loot
 node tests/camp.mjs     # fire (bow drill, skill, fuel, torches), the shared chest, fish and bird traps, the rod, birds, online sharing
 node tests/story.mjs    # the six plants and their catches, the Wardian case, the diary, shells and songs, tougher nights, theft, brewing, the ending online
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
@@ -188,6 +195,7 @@ src/landmarks.js      the shipwreck and the volcano's lava and smoke
 src/mobs.js           conch maidens, the Matriarch, crabs and fish: host simulation, smoothing for others, attacks
 src/camp.js           campfires (lighting mini-game, fuel), torches, the shared chest, fish and bird traps
 src/fishing.js        the fishing rod: cast, bite, reel
+src/predators.js      predators: models, chase-and-give-up AI, water movement, where they live
 src/story.js          the story: the six species, Mara's letter, the endings, where the plants grow
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags

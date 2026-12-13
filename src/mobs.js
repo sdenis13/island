@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { SEA } from './gen.js';
 import { mulberry32 } from './noise.js';
 import { PIECES } from './pieces.js';
+import { PREDATORS, predatorMesh, predatorStep, spawnPredators, waterMove, renderPredator } from './predators.js';
 
 export const MOB = {
   crawler: { name: 'conch maiden', hp: 45, speed: 3.0, radius: 0.7, height: 1.9, dmg: 12, breaks: 8, song: 1.1 },
@@ -18,6 +19,7 @@ export const MOB = {
   piper: { name: 'sandpiper', hp: 4, speed: 1.5, radius: 0.2, height: 0.3, flee: 6.5, bird: true, flies: true },
 };
 export const BIRDS = ['fowl', 'pigeon', 'piper'];
+for (const [k, d] of Object.entries(PREDATORS)) MOB[k] = { ...d, predator: true }; // src/predators.js
 const SEAFOLK = { crawler: true, brute: true };
 // Damage to a conch maiden depends on her shell: shut tight she barely feels it; singing (about to strike) she is open.
 export const SHELL = { closed: 0.15, walking: 0.6, singing: 1.6 };
@@ -163,7 +165,7 @@ export class Mobs {
   }
   make(id, type, x, y, z) {
     const m = { id, type, pos: new THREE.Vector3(x, y, z), yaw: this.rand() * 6.28, hp: MOB[type].hp, anim: 0, buf: [], phase: this.rand() * 6, cool: 0, wind: 0, flash: 0, target: null, wander: null, flee: 0 };
-    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : MOB[type].bird ? birdMesh(type) : fishMesh(this.rand);
+    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : MOB[type].bird ? birdMesh(type) : MOB[type].predator ? predatorMesh(type) : fishMesh(this.rand);
     m.fly = 0; m.peck = 0;
     m.closed = 0;
     this.scene.add(m.mesh);
@@ -221,6 +223,11 @@ export class Mobs {
       if (nd > 95 || ((m.type === 'crawler' || m.type === 'brute') && night < 0.25 && m.pos.y < SEA - 1.2)) { this.remove(m.id); continue; }
       m.cool -= dt; m.flash = Math.max(0, m.flash - dt * 3);
       let goal = null, speed = def.speed;
+      if (def.predator) { // src/predators.js
+        if (!def.water) this.traps(m, dt, events);
+        if (this.list.has(m.id)) predatorStep(this, m, def, dt, players, fires, events);
+        continue;
+      }
       if (SEAFOLK[m.type]) {
         m.closed = Math.max(0, m.closed - dt);
         if (this.mode === 'accord') { this.friendly(m, dt, night, nearest, nd); continue; }
@@ -380,6 +387,8 @@ export class Mobs {
       const s = Math.min(speed * dt, d);
       const tryMove = (yaw) => {
         const nx = m.pos.x - Math.sin(yaw) * s, nz = m.pos.z - Math.cos(yaw) * s;
+        const wm = waterMove(this, m, nx, nz); // sharks and crocodiles in the water
+        if (wm !== null) return wm;
         if (m.type === 'fish') {
           const floor = this.gen.height(nx, nz);
           if (floor > SEA - 1.2) return false; // stay in the water
@@ -391,6 +400,7 @@ export class Mobs {
         if (gy > m.pos.y + 0.65) return false;
         if (m.type === 'crab' && gy < SEA - 0.3) return false; // crabs stay on the beach
         if (MOB[m.type].bird && gy < SEA - 0.05) return false; // birds don't wade
+        if (MOB[m.type].predator && !MOB[m.type].water && gy < SEA - 0.4) return false; // land predators stay out of the sea
         m.pos.x = nx; m.pos.z = nz; m.pos.y = gy;
         return true;
       };
@@ -435,6 +445,7 @@ export class Mobs {
         if (s) { this.make(id(), 'crawler', s.x, s.h, s.z); crawlers++; }
       }
     }
+    spawnPredators(this, players, () => `${hostId}-${++this.seq}`); // src/predators.js
   }
   // A raid: crawlers and a brute gather out at sea (or the edge of the jungle) beyond the base's weakest point.
   startRaid(player, piece, count, hostId) {
@@ -465,8 +476,9 @@ export class Mobs {
       if (this.mode === 'accord') return false; // friends now
       if (!raw) dmg *= m.closed > 0 ? SHELL.closed : m.wind > 0 ? SHELL.singing : SHELL.walking;
     }
+    if (MOB[m.type].predator) { dmg *= MOB[m.type].armour || 1; m.provoked = true; } // tough hides; and now it's angry
     m.hp -= dmg; m.flash = 1;
-    if (!SEAFOLK[m.type]) { m.flee = 2; }
+    if (!SEAFOLK[m.type] && !MOB[m.type].predator) { m.flee = 2; }
     if (m.hp <= 0) { this.kill(id); return true; }
     if (SEAFOLK[m.type] && !raw) { m.closed = m.type === 'brute' ? 1.4 : 2.2; m.wind = 0; } // pulls into her shell
     return false;
@@ -535,6 +547,7 @@ export class Mobs {
       if (g.userData.legs) g.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(m.phase + i * 1.7) * (m.moving ? 0.6 : 0.1); });
       if (g.userData.tail) { g.userData.tail.rotation.y = Math.sin(m.phase * 0.8) * 0.5; g.position.y += Math.sin(time * 2 + m.phase) * 0.03; }
       if (g.userData.bird) this.renderBird(m, g, dt, time);
+      if (g.userData.pred) renderPredator(m, g, dt, time);
       if (SEAFOLK[m.type]) this.renderSeafolk(m, g, dt, time);
       else g.userData.skin.emissive?.setRGB(m.flash * 0.9, 0, 0);
     }
