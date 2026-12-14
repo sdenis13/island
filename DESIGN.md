@@ -185,6 +185,34 @@ land predators. Venom: poison ticks until it wears off; salve (H) or tea (F) cur
 - **Host client** (as in Bigfoot, with host migration) runs creatures, raids, structural-collapse checks and sends the results as edits.
 - **Free-tier budget:** Workers Free allows 100,000 SQLite rows written and 5 million rows read per day, and 5 GB of storage per account in total. A busy evening of building is a few thousand writes, so a group fits easily if writes stay batched. Also check how WebSocket messages count towards the 100,000 Worker requests per day.
 
+## Diving, salvage and electricity (built Dec 2026)
+
+- **Loot** is vegetation (ids, the server's `cut` table, back after 45 min): `lootbox` on beaches (y 0.7-2.6), `seachest`
+  on the sea floor near islands (y -2.5 to -16; more round the Wreck Islets), `cargo` and `locker` in the sunken tender.
+  These are added in their own pass at the end of each cell, so older item ids don't move. The opener rolls the contents
+  (src/diving.js `rollLoot`); the server only makes sure each box opens once.
+- **The sunken tender:** fixed per world, on the slope 9-13.5 m deep off the biggest Wreck Islet (`tenderSite`). Its
+  dive locker gives a dive set to anyone who doesn't carry one (so one per player); 4 machinery crates (2 parts + 2 copper).
+- **Dive set:** `inv.scuba`, tank air saved per player (`tank`, 0-180 s). Underwater with air you breathe from the tank and
+  hover at your depth (`player.neutral`); fins x1.5 swim and dive speed; mask: underwater fog 62 m instead of 30.
+- **Fish:** reef fish (1 raw fish), snapper (2; shy: darts at 4.8 m), grouper (3; slow, 20 hp, 6-19 m deep). Not
+  sprinting halves the distance they keep (`quiet`, sent with your position). Each swims at its own depth.
+- **Speargun:** slot 3 again swaps spear/speargun (`spearGun`). Bolts fly 22 m/s underwater with drag (about 15 m), 30 m/s
+  with gravity in air, 30 damage; the shooter's game hits creatures (host applies damage), friends see the bolt. Spent
+  bolts sink and are picked up by touching them (10 min).
+- **Electricity:** pieces with `elec` (windmill = source, battery = store, compressor = use, lamp = light, cable). Pieces
+  that touch (the building adjacency) are wired; a network is a connected group (`Power.rebuild` on every build change).
+  Wind is a smooth function of the world clock (sum of slow sines; below 0.12 it's calm), the same for everyone, so no
+  messages are needed for it. Windmill output = wind x (1 + height/30, 0.8-1.6) units/s. Battery: `rec.e` charge as of
+  `rec.c`; anyone works out its charge now by stepping the network forward in 10 s steps (production shared between its
+  batteries, lamps drawing 0.05/s each at night), up to 6 h back. The compressor draws up to 2 units/s (wind first, then
+  batteries); 1 unit = 2 s of air. Drawn charge is written back every 2 s (op `power`, server checks 0-200 and the time).
+  Cable is laid like furniture but keeps coming while you have some (`repeat`); machines have a copper terminal to snap
+  to. Machines are always metal and drawn plain (no plates). Lamp lights are only created once a lamp lights up.
+- **Quest trail** (src/quests.js): 28 steps, each with a how-to (keys, recipes), a check (world state, your pack, or
+  counters of what you did since the step began) and an optional marker target. Shared per world: the server keeps
+  `meta.quest = { s }`, accepts `{ t: 'quest', s }` only for the current step and moves everyone on.
+
 ## Milestones
 1. ✅ **Islands you can walk and dig** (done, Dec 2026): Home Island, Jungle Island, Rocky Isle and two sandbars from a seed (the world code), smooth voxel terrain with cube digging, ocean with shallows and surf, day/night, walking, swimming, diving, dig and fill, map. Multiplayer: see friends, shared digging, and digging is already **saved in the Durable Object** (pulled forward from milestone 2). Not yet: saved player positions (everyone spawns on the home beach), trees can't be cut, sound is basic.
 2. ✅ **Snap building core** (done, Dec 2026): plank, beam, pole, floor (boards), wall (boards), triangle; three wood colours; snap points and snap lines (0.25 m steps), turn/tilt/twist in 15° (or 5°/45°/90°) steps, cut to length 0.5–4 m, choosable joint point, green/red ghost, remove, copy a piece (middle click). You can stand on pieces and walls block you. Shared live and saved in the Durable Object (one row per piece, 30,000 pieces per world). How snapping works: pieces join at their core (centre line / centre plane), so joints always line up and thicknesses overlap at the joint; with nothing to snap to, a piece rests on the surface you aim at. Not yet: free placement mode without snapping, copy/paste/mirror/blueprints (milestone 6), structural support (milestone 5), building costs resources (milestone 3).

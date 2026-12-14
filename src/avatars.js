@@ -67,6 +67,11 @@ export class Avatars {
   push(id, name, msg) {
     const a = this.ensure(id, name);
     a.buf.push({ t: performance.now(), x: msg.p[0], y: msg.p[1], z: msg.p[2], yaw: msg.y, swim: msg.s === 1, sit: msg.s === 2 });
+    a.quiet = !!msg.q;
+    if (!!msg.sc !== !!a.tank) { // a dive set: a yellow tank on the back
+      if (msg.sc) { a.tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 3, 8), mat(0xe8c020)); a.tank.position.set(0, 1.1, 0.32); a.body.add(a.tank); }
+      else { a.body.remove(a.tank); a.tank = null; }
+    }
     a.torch = !!msg.l; a.dead = !!msg.d; a.spec = Number.isInteger(msg.k) ? Math.max(0, Math.min(6, msg.k)) : 0;
     if (a.buf.length > 20) a.buf.shift();
   }

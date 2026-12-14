@@ -137,7 +137,7 @@ export class Camp {
       if (!was && this.isLit(pc) && pc.p.distanceTo(g.player.pos) < 30) g.audio.play('ignite', pc.p.clone());
     } else if (op.op === 'compost') {
       Object.assign(pc.rec, { lv: op.lv, cp: op.cp, c: op.c });
-      if (mine) { g.inv.leaves = Math.max(0, (g.inv.leaves || 0) - op.n); g.invChanged = true; g.audio.play('place', pc.p.clone()); }
+      if (mine) { g.inv.leaves = Math.max(0, (g.inv.leaves || 0) - op.n); g.invChanged = true; g.audio.play('place', pc.p.clone()); g.quests?.count('compost'); }
     } else if (op.op === 'collect') {
       pc.rec.c = op.c;
       if (op.lv !== undefined) { pc.rec.lv = op.lv; pc.rec.cp = op.cp; }
@@ -178,6 +178,7 @@ export class Camp {
       if (TRAPS[op.pc.t]) op.pc.c = now;
       if (op.pc.t === 'chest') op.pc.items = {};
       if (op.pc.t === 'compost') { op.pc.lv = 0; op.pc.cp = 0; op.pc.c = now; }
+      if (op.pc.t === 'battery') { op.pc.e = 0; op.pc.c = now; } // a new battery starts flat
     }
     if (op.op === 'del') {
       const gone = this.game.build.pieces.get(op.id);

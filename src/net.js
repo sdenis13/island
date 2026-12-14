@@ -35,6 +35,7 @@ export class Net {
             this.vehicles = msg.vehicles || [];
             this.seats = msg.seats || {};
             this.ending = msg.ending || null; // the story's ending, if someone has brewed the draught
+            this.quest = msg.quest || null;   // how far along the shared quest trail this world is
             this.peers.clear();
             for (const p of msg.peers) this.peers.set(p.id, p.name);
             this.peers.set(this.id, name);
@@ -49,6 +50,7 @@ export class Net {
           case 'plant': this.emit('plant', msg, false, msg.from); return;
           case 'notice': this.emit('notice', msg.text); return;
           case 'ending': this.emit('ending', msg.ending, msg.from); return;
+          case 'quest': this.emit('quest', msg.q, msg.done, msg.from); return;
           case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
           case 'veh': this.emit('veh', msg, msg.from); return;
           case 'seats': this.emit('seats', msg.seats); return;
@@ -104,6 +106,11 @@ export class Net {
   sendBrew(ending) {
     if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('ending', { e: ending, by: this.peers.get(this.id) || 'you', at: this.now() }, this.id)); return; }
     this.ws.send(JSON.stringify({ t: 'brew', ending }));
+  }
+  // The quest trail: step s is done (the server moves everyone on, once). Offline: straight back to us.
+  sendQuest(s) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('quest', { s: s + 1, by: this.peers.get(this.id) || 'you', at: this.now() }, s, this.id)); return; }
+    this.ws.send(JSON.stringify({ t: 'quest', s }));
   }
   // Gardening: { op: 'add', pl } / { op: 'reap', id } / { op: 'del', id }. Echoed to everyone, us included.
   sendPlant(op) {

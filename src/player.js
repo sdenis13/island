@@ -96,7 +96,8 @@ export class Player {
     if (!this.swimming && depth > 1.25) this.swimming = true;
     else if (this.swimming && depth < 1.0 && this.onGround) this.swimming = false;
 
-    const target = this.swimming ? (sprint ? 4.2 : 2.8) : (sprint ? 7.2 : 4.5);
+    const fin = this.fins && this.swimming ? 1.5 : 1; // a dive set's fins
+    const target = this.swimming ? (sprint ? 4.2 : 2.8) * fin : (sprint ? 7.2 : 4.5);
     const accel = this.onGround || this.swimming ? 12 : 3;
     this.vel.x += (wx * target - this.vel.x) * Math.min(1, accel * dt);
     this.vel.z += (wz * target - this.vel.z) * Math.min(1, accel * dt);
@@ -106,8 +107,9 @@ export class Player {
       const dive = inp.isDown('KeyC') || inp.isDown('ControlLeft');
       const rise = inp.isDown('Space');
       const floatY = SEA - 1.45; // eyes just above the water
-      if (dive) this.vel.y += (-3 - this.vel.y) * Math.min(1, 4 * dt);
-      else if (rise) this.vel.y += (3 - this.vel.y) * Math.min(1, 4 * dt);
+      if (dive) this.vel.y += (-3 * fin - this.vel.y) * Math.min(1, 4 * dt);
+      else if (rise) this.vel.y += (3 * fin - this.vel.y) * Math.min(1, 4 * dt);
+      else if (this.neutral && this.pos.y < floatY - 0.8) this.vel.y += (0 - this.vel.y) * Math.min(1, 3 * dt); // diving with a tank: you stay at your depth
       else this.vel.y += ((floatY - this.pos.y) * 2.5 - this.vel.y) * Math.min(1, 3 * dt);
       if (rise && this.pos.y > floatY - 0.1 && this.nearShoreLedge()) this.vel.y = 5.5; // climb out onto a ledge
     } else {

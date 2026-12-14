@@ -6,6 +6,9 @@ import { CROPS, CROP_KEYS } from './garden.js';
 import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
 import { MOB, SHELL } from './mobs.js';
 import { SPECIES, INTRO, ENDINGS } from './story.js';
+import { QUESTS } from './quests.js';
+import { TANK_MAX } from './diving.js';
+import { BATTERY_CAP, AIR_PER_UNIT, LAMP_DRAW } from './power.js';
 
 const ISLAND_NAMES = { jungle: 'Jungle Island', mangrove: 'Mangrove Swamp', volcano: 'Volcano Island', rocky: 'Rocky Isle', atoll: 'Coral Atoll', wreck: 'Wreck Islets' };
 // Mara's ink sketches (simple line drawings)
@@ -32,7 +35,7 @@ const ISLANDS = [
   ['Mangrove Swamp', 'Shallow mud and mangrove trees: the place for resin, and for mangrove seedlings.'],
   ['Coral Atoll', 'A ring of sand around a lagoon full of coral, rays and turtles.'],
   ['Volcano Island', 'Black rock and obsidian around a smoking crater. The far east of the map.'],
-  ['Wreck Islets', 'Three tiny islets around an old wreck. Salvage crates give cloth and iron.'],
+  ['Wreck Islets', 'Three tiny islets around an old wreck. Salvage crates give cloth and iron. Mara\'s tender lies sunk off the biggest one.'],
 ];
 
 export class Guide {
@@ -43,7 +46,9 @@ export class Guide {
       ['The wreck', () => this.diaryIntro(), 'diary'],
       ...SPECIES.map((sp) => [sp.name, () => this.speciesPage(sp), 'diary', sp]),
       ['The draught', () => this.draughtPage(), 'diary'],
+      ['The tender', () => this.tenderPage(), 'diary'],
       ['Washed ashore', () => this.start()],
+      ['Quest trail', () => this.questPage()],
       ['Gathering', () => this.gathering()],
       ['Crafting', () => this.crafting()],
       ['Building', () => this.building()],
@@ -52,6 +57,8 @@ export class Guide {
       ['Food & health', () => this.food()],
       ['Fire, fish & fowl', () => this.camp()],
       ['Predators', () => this.predators()],
+      ['Diving & salvage', () => this.diving()],
+      ['Electricity', () => this.electricity()],
       ['Sea & islands', () => this.sea()],
       ['Controls', () => this.controls()],
     ];
@@ -72,7 +79,7 @@ export class Guide {
   render() {
     const [title, fn] = this.pages[this.page];
     this.el.innerHTML = `<div class="book">
-      <div class="book-tabs"><div class="tab-group">Mara's diary</div>${this.pages.map(([t, , grp, sp], i) => `${i === 8 ? '<div class="tab-group">Field notes</div>' : ''}<button data-page="${i}" class="${i === this.page ? 'on' : ''}${grp ? ' diary' : ''}">${t}${sp && this.found(sp) ? ' <span class="tick">✓</span>' : ''}</button>`).join('')}</div>
+      <div class="book-tabs"><div class="tab-group">Mara's diary</div>${this.pages.map(([t, , grp, sp], i) => `${i === this.pages.findIndex((p) => !p[2]) ? '<div class="tab-group">Field notes</div>' : ''}<button data-page="${i}" class="${i === this.page ? 'on' : ''}${grp ? ' diary' : ''}">${t}${sp && this.found(sp) ? ' <span class="tick">✓</span>' : ''}</button>`).join('')}</div>
       <div class="book-page"><div class="book-head"><h2>${title}</h2><span class="book-num">${this.page + 1} / ${this.pages.length}</span><button class="book-x" data-close title="Close (I)">×</button></div>
       <div class="book-body">${fn()}</div>
       <div class="book-foot">${key('←')} ${key('→')} turn pages · ${key('I')} or ${key('Esc')} close</div></div></div>`;
@@ -105,6 +112,40 @@ export class Guide {
     return `<p>With all six rare plants, brew the draught over a campfire (${key('Tab')}: <b>The draught</b>). Then you choose what to do with it, and it decides for everyone in this world:</p>
       ${Object.values(ENDINGS).map((e) => `<h3>${e.name}</h3><p>${e.choose}</p>`).join('')}
       <p class="note">Until then the sea-folk keep coming. A few each night with none of the plants on you; more for every one you carry, and a raid on even a small camp. If they kill you, they take one back.</p>`;
+  }
+  tenderPage() {
+    const g = this.game, has = g.inv.scuba > 0;
+    return `<div class="letter"><p>The <i>Wardian</i> carried a little steam tender for going ashore: our diving gear was aboard her, and the spare machinery for the condenser, crated in her hold. When the storm broke she tore loose from the davits and went down off the largest of the Wreck Islets, on the slope where the water turns from green to blue. Not deep: ten metres, perhaps a little more.</p>
+      <p>The dive locker is up in her bow. There is a set for everyone: tank, mask and fins. Mind the regulator, it sticks. A compressor will fill the tanks again, if you can find the power to run one.</p><p class="sig">M. E.</p></div>
+      <p class="note">${has ? 'You have your dive set.' : 'Dive to the tender (follow the quest marker) and press E at the dive locker.'} Underwater a full tank gives ${TANK_MAX / 60} minutes of air.</p>`;
+  }
+  questPage() {
+    const q = this.game.quests, rows = QUESTS.map((st, i) => [i < q.s ? '✓' : i === q.s ? '▶' : '', `<b>${st.title}</b>`]);
+    return `<p>The quest trail (top right) walks you through island life one step at a time: what to do, how, and a marker showing where. It's shared by everyone in this world: when anyone finishes a step, it's done for all. ${key('J')} folds it up.</p>
+      ${table(['', 'Step'], rows)}`;
+  }
+  diving() {
+    return `<h3>Free diving</h3><p>Hold ${key('C')} to dive and ${key('Space')} to rise. The blue <b>air</b> bar empties in about 25 seconds; when it's gone you start drowning. It fills again quickly at the surface.</p>
+    <h3>Loot</h3><ul>
+      <li><b>Washed-up boxes</b> (a crate and a barrel) lie on the beaches: food, rope, cloth, sometimes copper wire.</li>
+      <li><b>Sunken chests</b> lie on the sea floor near the islands, 3 to 16 m down: iron, copper wire, machine parts, bolts, medicine, tinned food.</li>
+      <li>Look at one and press ${key('E')} (or hit it with the axe). They wash up again after about 45 minutes.</li></ul>
+    <h3>The sunken tender</h3><p>Mara's tender lies about 10 m down off the biggest Wreck Islet. Its <b>dive locker</b> (in the bow) gives every castaway one <b>dive set</b>; the <b>machinery crates</b> in its hold give machine parts and copper wire.</p>
+    <h3>The dive set</h3><ul>
+      <li><b>Tank:</b> underwater you breathe from it (the yellow tank bar) for ${TANK_MAX / 60} minutes. Refill it at an <b>air compressor</b> (see Electricity).</li>
+      <li><b>Fins:</b> half as fast again, swimming and diving. <b>Mask:</b> you see twice as far underwater.</li></ul>
+    <h3>Hunting underwater</h3><p>The spear works underwater too, and the <b>speargun</b> (workbench) shoots bolts about 15 m. Press ${key('3')} again to swap between them. Swim or walk over a bolt to get it back.</p>
+    ${table(['Fish', 'Where', 'Raw fish', 'Notes'], [['Reef fish', 'Shallows, 2–9 m', MOB.fish.loot, 'Quick to dart off'], ['Snapper', 'Open water, 3–14 m', MOB.snapper.loot, 'Very shy: the speargun'], ['Grouper', 'Near the bottom, 6–19 m', MOB.grouper.loot, 'Big and slow: let you close']])}
+    <p class="note">Fish let you come nearer if you don't sprint. Sharks hunt in the deep water, and the reef sharks off the Coral Atoll are the worst.</p>`;
+  }
+  electricity() {
+    return `<p>Everything is built at a <b>workbench</b> (${key('Tab')} → Electricity) and placed like furniture. Machines that touch are wired together; <b>cable</b> joins the rest. Each machine has a terminal: a copper stud low on one side.</p>
+    ${table(['Machine', 'What it does', 'Costs'], ['windmill', 'battery', 'compressor', 'lamp', 'cable'].map((t) => [`<b>${PIECES[t].name}</b>`, { windmill: 'Makes power when the wind blows (more up high): up to about 1.6 units a second.', battery: `Stores ${BATTERY_CAP} units for calm spells and nights.`, compressor: `Fills your dive tank (${key('E')}): 1 unit gives ${AIR_PER_UNIT} s of air, at up to 2 units a second.`, lamp: `Lights up at dusk when it has power (${LAMP_DRAW} units a second).`, cable: 'Carries power. Each length is up to 4 m.' }[t], list(PIECES[t].craft)]))}
+    <h3>Laying cable</h3><ol><li>Craft cable at the workbench (1 copper wire + 1 resin make 3 lengths).</li>
+      <li>${key('Tab')} → <b>Lay cable</b>. Aim at a machine's copper terminal: the cable's end snaps onto it. ${key('Shift')}+wheel sets the length, the wheel turns it.</li>
+      <li>Keep clicking: each new length snaps onto the end of the last. You keep laying until you press ${key('Esc')} or a hotbar key.</li>
+      <li>Look at any machine or cable to see what it's connected to.</li></ol>
+    <p class="note">The wind is the same for everyone and changes slowly; look at a windmill to see how it's blowing. Copper wire and machine parts come from the sunken tender, sunken chests and (copper) washed-up boxes.</p>`;
   }
   start() {
     return `<p>You've washed up on an archipelago with nothing but an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
@@ -243,7 +284,8 @@ export class Guide {
     const rows = [
       ['Move / sprint / jump', `${key('W')}${key('A')}${key('S')}${key('D')} · ${key('Shift')} · ${key('Space')}`],
       ['Swim up / dive', `${key('Space')} · ${key('C')}`],
-      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} spear · ${key('4')}–${key('9')} building pieces · ${key('0')} door`],
+      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} spear (again: speargun) · ${key('4')}–${key('9')} building pieces · ${key('0')} door`],
+      ['Quest trail: fold / unfold', key('J')],
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],
       ['Crafting', key('Tab')],

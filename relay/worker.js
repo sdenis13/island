@@ -9,7 +9,7 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost', 'windmill', 'cable', 'battery', 'compressor', 'lamp']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
 const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
 const TYPE_HP = { spikes: 150, firetrap: 250 };
@@ -22,7 +22,8 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'rafflesia', 'orchid',
   'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
   'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia',
-  'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked', 'leaves', 'compost']; // must match src/crafting.js
+  'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked', 'leaves', 'compost',
+  'scuba', 'speargun', 'bolt', 'copper', 'parts', 'cable', 'tinned']; // must match src/crafting.js
 // Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
 const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
 const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.
@@ -38,6 +39,10 @@ function settleCompost(pc, now) { // (pc.q is the piece's rotation: the heap kee
   }
   if (pc.lv < COMPOST.leaves || pc.cp >= COMPOST.maxReady) pc.c = now; // nothing rotting: the clock starts when leaves go in
 }
+// Electricity: a battery stores up to this much charge (units). Must match src/power.js.
+const BATTERY_CAP = 200;
+const TANK_MAX = 180; // seconds of air in a full dive tank. Must match src/diving.js.
+const QUEST_STEPS = 40; // more than there are steps (src/quests.js): the trail ends there
 const SPECIES_IDS = ['rafflesia', 'ghost', 'silver', 'brighamia', 'moon', 'camellia']; // must match src/story.js
 // Gardening: minutes to ripen, which plants fruit again after harvest, which can go straight into the ground. Must match src/garden.js.
 const CROP_GROW = { palm: 20, jungle: 30, mangrove: 25, banana: 12, bush: 8, rafflesia: 40, hibiscus: 6, frangipani: 6, fern: 5, mushroom: 6, wildflower: 4, morningglory: 5, orchid: 20 };
@@ -148,7 +153,7 @@ export class World extends DurableObject {
     const here = new Set(existing.map((ws) => this.info(ws).id));
     for (const [vid, seats] of this.seats) this.seats.set(vid, seats.map((pid) => (pid && here.has(pid) ? pid : null)));
     server.send(JSON.stringify({
-      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'),
+      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'), quest: this.getMeta('quest'),
       peers: existing.map((ws) => { const a = this.info(ws); return { id: a.id, name: a.name }; }),
     }));
     // Send the saved terrain edits in batches, then a marker so the client knows the world is complete.
@@ -196,6 +201,15 @@ export class World extends DurableObject {
       const ending = JSON.stringify({ e: msg.ending, by: me.name, at: Date.now() });
       this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'ending', ending);
       const out = JSON.stringify({ t: 'ending', ending: JSON.parse(ending), from: me.id });
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
+    if (msg.t === 'quest') { // the shared quest trail: a step is done for everyone, once, in order
+      const cur = this.getMeta('quest') || { s: 0 };
+      if (!Number.isInteger(msg.s) || msg.s !== cur.s || cur.s >= QUEST_STEPS) return;
+      const next = { s: cur.s + 1, by: me.name, at: Date.now() };
+      this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'quest', JSON.stringify(next));
+      const out = JSON.stringify({ t: 'quest', q: next, done: cur.s, from: me.id });
       for (const p of this.peers()) p.send(out);
       return;
     }
@@ -278,7 +292,7 @@ export class World extends DurableObject {
       for (const p of this.peers()) p.send(out);
       return;
     }
-    if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest' || msg.op === 'compost') { this.camp(ws, me, msg); return; }
+    if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest' || msg.op === 'compost' || msg.op === 'power') { this.camp(ws, me, msg); return; }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
       const gone = this.pieces.get(msg.id);
@@ -306,6 +320,7 @@ export class World extends DurableObject {
     if (TRAPS[rec.t]) rec.c = Date.now();   // traps start catching from when they're set
     if (rec.t === 'chest') rec.items = {};
     if (rec.t === 'compost') { rec.lv = 0; rec.cp = 0; rec.c = Date.now(); }
+    if (rec.t === 'battery') { rec.e = 0; rec.c = Date.now(); } // a new battery starts flat
     this.pieces.set(rec.id, rec);
     this.sql.exec('INSERT INTO pieces (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
     const out = JSON.stringify({ t: 'build', op: 'add', pc: rec, from: me.id });
@@ -351,6 +366,11 @@ export class World extends DurableObject {
       if (n < 1) return;
       pc.c = now; save();
       send({ op: 'collect', c: now, n, k: tr.item });
+    } else if (msg.op === 'power') { // a battery's charge, worked out by the players' games (wind is the same for everyone)
+      if (pc.t !== 'battery' || typeof msg.e !== 'number' || !Number.isFinite(msg.e) || msg.e < 0 || msg.e > BATTERY_CAP) return;
+      if (typeof msg.c !== 'number' || Math.abs(msg.c - now) > 60000) return;
+      pc.e = Math.round(msg.e * 100) / 100; pc.c = Math.round(msg.c); save();
+      send({ op: 'power', e: pc.e, c: pc.c });
     } else if (msg.op === 'chest') {
       const k = msg.k, n = msg.n;
       if (pc.t !== 'chest' || !RESOURCES.includes(k) || !Number.isInteger(n) || n === 0 || Math.abs(n) > CHEST_MAX) return;
@@ -441,6 +461,7 @@ export class World extends DurableObject {
       if (st.pol && typeof st.pol === 'object') for (const [k, v] of Object.entries(st.pol).slice(0, 20)) if (/^-?\d{1,3},-?\d{1,3},\d{1,4}$/.test(k) && Number.isFinite(v)) pol[k] = Math.round(v);
       rec.story = { found, pol, read: !!st.read };
     }
+    if (Number.isFinite(msg.tank)) rec.tank = Math.max(0, Math.min(TANK_MAX, Math.round(msg.tank))); // air left in the dive tank
     // skills that grow with practice (0..10)
     if (msg.skills && typeof msg.skills === 'object') {
       rec.skills = {};

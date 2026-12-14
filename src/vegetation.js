@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
 import { patchWind } from './shaders.js';
 import { storySpots, rafflesiaBlooming } from './story.js';
+import { diveSpots } from './diving.js';
 
 // Smooth normals with a crease: faces that meet at a gentle angle are shaded as one round surface, sharper corners
 // (a crate's edges, a leaf's fold) stay crisp. Works on non-indexed geometry, matching corners by position.
@@ -172,6 +173,45 @@ function crateGeometry() {
   const parts = [];
   parts.push(vcol(strip2(new THREE.BoxGeometry(0.9, 0.7, 0.7).translate(0, 0.35, 0)), (c, x, y, z) => lin(c, 0.55, 0.42, 0.28)));
   for (const y of [0.08, 0.62]) for (const z of [-0.36, 0.36]) parts.push(vcol(strip2(new THREE.BoxGeometry(0.94, 0.08, 0.03).translate(0, y, z)), (c) => lin(c, 0.4, 0.3, 0.2)));
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+// Loot: a crate and a barrel washed up together; a barnacled chest on the sea floor; the tender's machinery crates
+// and its dive locker (src/diving.js).
+function lootboxGeometry() {
+  const parts = [];
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.62, 0.46, 0.5).translate(0, 0.23, 0)), (c, x, y) => lin(c, 0.62 + y * 0.1, 0.5 + y * 0.08, 0.34)));
+  for (const x of [-0.29, 0.29]) parts.push(vcol(strip2(new THREE.BoxGeometry(0.05, 0.48, 0.52).translate(x, 0.24, 0)), (c) => lin(c, 0.42, 0.32, 0.22)));
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.64, 0.03, 0.06).translate(0, 0.47, 0)), (c) => lin(c, 0.75, 0.66, 0.42))); // rope
+  const barrel = new THREE.CylinderGeometry(0.2, 0.2, 0.55, 12, 1).rotateZ(Math.PI / 2).translate(0.15, 0.2, 0.45);
+  parts.push(vcol(strip2(barrel), (c, x) => lin(c, Math.abs(Math.abs(x - 0.15) - 0.18) < 0.03 ? 0.25 : 0.5, Math.abs(Math.abs(x - 0.15) - 0.18) < 0.03 ? 0.25 : 0.36, 0.24)));
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+function seachestGeometry() {
+  const parts = [];
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.8, 0.36, 0.5).translate(0, 0.18, 0)), (c, x, y) => lin(c, 0.34, 0.27 + y * 0.1, 0.2)));
+  parts.push(vcol(strip2(new THREE.CylinderGeometry(0.25, 0.25, 0.8, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.6, 1).translate(0, 0.36, 0)), (c, x, y) => lin(c, 0.3, 0.36 + (y - 0.36) * 0.6, 0.24))); // weedy green lid
+  for (const x of [-0.3, 0, 0.3]) parts.push(vcol(strip2(new THREE.BoxGeometry(0.05, 0.53, 0.53).translate(x, 0.26, 0)), (c) => lin(c, 0.62, 0.5, 0.22))); // brass bands
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, b = new THREE.IcosahedronGeometry(0.05, 0).translate(Math.cos(a) * 0.36, 0.08 + (i % 3) * 0.12, Math.sin(a) > 0 ? 0.26 : -0.26); parts.push(vcol(strip2(b), (c) => lin(c, 0.82, 0.8, 0.72))); } // barnacles
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+function cargoGeometry() {
+  const parts = [];
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.95, 0.75, 0.75).translate(0, 0.375, 0)), (c, x, y) => lin(c, 0.32, 0.38 + y * 0.05, 0.3)));
+  for (const [x, z] of [[-0.47, -0.37], [0.47, -0.37], [0.47, 0.37], [-0.47, 0.37]]) parts.push(vcol(strip2(new THREE.BoxGeometry(0.06, 0.77, 0.06).translate(x, 0.385, z)), (c) => lin(c, 0.5, 0.36, 0.26))); // rusty corners
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.5, 0.12, 0.02).translate(0, 0.45, 0.38)), (c) => lin(c, 0.85, 0.72, 0.2))); // stencil
+  const g = merge(parts); g.computeVertexNormals();
+  return g;
+}
+function lockerGeometry() {
+  const parts = [];
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.62, 1.8, 0.5).translate(0, 0.9, 0)), (c, x, y) => lin(c, 0.34 + Math.sin(y * 9 + x * 5) * 0.04, 0.4, 0.42)));
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.02, 1.7, 0.02).translate(0, 0.9, 0.26)), (c) => lin(c, 0.18, 0.2, 0.22))); // door seam
+  for (let i = 0; i < 4; i++) parts.push(vcol(strip2(new THREE.BoxGeometry(0.22, 0.02, 0.02).translate(-0.15, 1.5 + i * 0.06, 0.26)), (c) => lin(c, 0.15, 0.16, 0.18))); // vents
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.04, 0.16, 0.04).translate(0.08, 1.0, 0.27)), (c) => lin(c, 0.7, 0.62, 0.3))); // handle
+  parts.push(vcol(strip2(new THREE.BoxGeometry(0.64, 0.3, 0.52).translate(0, 0.15, 0)), (c) => lin(c, 0.55, 0.35, 0.22))); // rust at the foot
   const g = merge(parts); g.computeVertexNormals();
   return g;
 }
@@ -499,6 +539,8 @@ function grassGeometry(rand) {
   return out;
 }
 
+// Loot boxes for picking and bumping into: [pick radius, centre height, collider height].
+const BOXES = { lootbox: [0.6, 0.3, 0.6], seachest: [0.6, 0.3, 0.6], cargo: [0.75, 0.4, 0.8], locker: [0.6, 0.9, 1.9] };
 // now(): shared world clock in ms (for regrowth of cut trees).
 export const REGROW_MS = 45 * 60 * 1000;
 export function createVegetation(scene, gen, terrain, q, now = () => Date.now()) {
@@ -520,6 +562,10 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     rafbud: { geo: rafflesiaBudGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: 60, dist: Math.min(q.treeDist, 150), shadow: false },
     ghostorchid: { geo: ghostOrchidGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.25, emissive: 0xc8ffe8, emissiveIntensity: 0 }), max: 60, dist: 80, shadow: false },
     silversword: { geo: silverswordGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.02, start: 0.8, freq: 1.4 }), max: 20, dist: Math.min(q.treeDist, 160), shadow: true },
+    lootbox: { geo: lootboxGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: 200, dist: Math.min(q.treeDist, 150), shadow: true, r: 0.45 },
+    seachest: { geo: seachestGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: 150, dist: 110, shadow: false, r: 0.45 },
+    cargo: { geo: cargoGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: 10, dist: 110, shadow: false, r: 0.5 },
+    locker: { geo: lockerGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: 2, dist: 110, shadow: false, r: 0.4 },
     camellia: { geo: camelliaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.02, start: 0.3, freq: 1.4 }), max: 10, dist: Math.min(q.treeDist, 160), shadow: true, r: 0.6 },
     brighamia: { geo: brighamiaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { amp: 0.02, start: 0.9, freq: 1.4 }), max: 20, dist: Math.min(q.treeDist, 160), shadow: true, r: 0.22 },
     moonflower: { geo: moonflowerGeometry(rand, true), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0xfffff0, emissiveIntensity: 0.25 }), max: 30, dist: 90, shadow: false },
@@ -559,7 +605,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     }
   }
 
-  const spots = storySpots(gen);
+  const spots = storySpots(gen), dives = diveSpots(gen);
   let dayIndex = () => 0, nightOpen = false, lastDay = -1;
   // What an item looks like right now: a Rafflesia that isn't in bloom today is a bud; moonflowers open only at night.
   const looks = (it) => it.kind === 'rafflesia' && !it.planted && !rafflesiaBlooming(it.id, dayIndex()) ? 'rafbud' : it.kind === 'moonflower' && !nightOpen ? 'moonbud' : it.kind;
@@ -678,6 +724,22 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
         items.push({ kind: 'ghostorchid', x: it.x + Math.cos(a) * r, z: it.z + Math.sin(a) * r, y: it.y + 2.2 * it.s, s: 1.1, rot: -a + Math.PI / 2, parentRef: it });
       }
     }
+    // Loot (its own random numbers, added last so the ids above stay the same): boxes washed up on the beaches and
+    // chests on the sea floor near the islands; and the sunken tender's dive locker and machinery crates.
+    const islL = gen.islandAt(x0 + CELL / 2, z0 + CELL / 2, -0.7);
+    if (islL) {
+      const r5 = mulberry32((gen.seed ^ (cx * 2654435761) ^ (cz * 97531) ^ 0x10075) >>> 0);
+      const sl = (x, z) => Math.abs(gen.height(x + 1, z) - gen.height(x - 1, z)) + Math.abs(gen.height(x, z + 1) - gen.height(x, z - 1));
+      for (let i = 0; i < 2; i++) {
+        const x = x0 + r5() * CELL, z = z0 + r5() * CELL, y = gen.height(x, z), roll = r5(), rot = r5() * Math.PI * 2;
+        if (y > 0.7 && y < 2.6 && roll < 0.16 && sl(x, z) < 0.8) items.push({ kind: 'lootbox', x, z, y: y + 0.12, s: 1, rot });
+      }
+      for (let i = 0; i < 3; i++) {
+        const x = x0 + r5() * CELL, z = z0 + r5() * CELL, y = gen.height(x, z), roll = r5(), rot = r5() * Math.PI * 2;
+        if (y < -2.5 && y > -16 && roll < (islL.type === 'wreck' ? 0.4 : 0.16) && sl(x, z) < 1.8) items.push({ kind: 'seachest', x, z, y: y + 0.12, s: 1, rot });
+      }
+    }
+    for (const sp of dives) if (Math.floor(sp.x / CELL) === cx && Math.floor(sp.z / CELL) === cz) items.push({ ...sp });
     items.forEach((it, i) => { it.id = `${key},${i}`; });
     cells.set(key, items);
     return items;
@@ -732,7 +794,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
   const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true, rafflesia: true, orchid: true, banana: true,
     hibiscus: true, frangipani: true, wildflower: true, morningglory: true, fern: true, mushroom: true,
-    ghostorchid: true, silversword: true, brighamia: true, moonflower: true, camellia: true };
+    ghostorchid: true, silversword: true, brighamia: true, moonflower: true, camellia: true, lootbox: true, seachest: true, cargo: true, locker: true };
   function rebuild(px, pz) {
     for (const k of Object.values(kinds)) { if (k.mesh) k.mesh.count = 0; if (k.near) k.near.count = 0; }
     colliders.length = 0; nearItems.length = 0;
@@ -756,7 +818,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           const target = k.near && d < SHADOW_DIST && k.near.count < k.near.instanceMatrix.count ? k.near : k.mesh;
           if (target.instanceColor) target.setColorAt(target.count, tintOf(it));
           target.setMatrixAt(target.count++, m);
-          if (k.r && d < 60) colliders.push({ x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : 8 });
+          if (k.r && d < 60) colliders.push({ x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : BOXES[it.kind] ? BOXES[it.kind][2] : 8 });
         }
       }
     }
@@ -795,6 +857,11 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           const t0 = (-b - Math.sqrt(disc)) / (2 * a), y = origin.y + dir.y * t0;
           if (t0 > 0 && y > it.y - 0.3 && y < it.y + 4 * it.s) t = t0;
         }
+      } else if (BOXES[it.kind]) { // loot: a sphere around the box
+        const [r, cy] = BOXES[it.kind];
+        _o.set(it.x, it.y - 0.15 + cy, it.z).sub(origin);
+        const tc = _o.dot(dir), d2 = _o.lengthSq() - tc * tc;
+        if (tc > 0 && d2 < r * r) t = tc - Math.sqrt(r * r - d2);
       } else {
         const big = it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian';
         const small = SMALL[it.kind];

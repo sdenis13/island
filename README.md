@@ -6,7 +6,8 @@ Every world is saved online, so friends can drop in any time with a link. No dow
 Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, day/night, swimming, shared and saved
 worlds), **milestone 2** (building with snapping pieces), **milestone 3** (gathering, crafting, workbench, rafts, the full
 archipelago), **milestone 4** (health, hunger, food and cooking, night crawlers, spear combat, campfires, beds),
-and structural support with collapses from milestone 5.
+and structural support with collapses from milestone 5. Since then: camp life, predators, the story, diving and salvage,
+electricity (windmills, cable, batteries, an air compressor, lamps) and a shared quest trail.
 
 ## How to play
 
@@ -97,7 +98,24 @@ and structural support with collapses from milestone 5.
   grows a palm, hardwood trees drop tree seeds, bushes give cuttings, banana plants give suckers, and flowers, ferns, mushrooms,
   orchids and even the Rafflesia can be replanted. Trees, bananas, berry bushes and the Rafflesia also grow in the ground (**P**).
   Plants grow in real time, even while nobody plays; **E** harvests, **Shift+E** digs up.
-- **Survival guide:** press **I** for a book covering gathering, crafting, building, defence, gardening, food, the islands and controls.
+- **Quest trail** (top right; **J** folds it): one step at a time, from picking up driftwood and lighting a fire to
+  building a windmill and diving with scuba. Each step says what to do and how (which keys, which recipe), and a marker
+  (on screen and on the map, M) shows where to go. It's shared: when anyone finishes a step, it's done for everyone in
+  the world, and the server keeps the step.
+- **Loot:** washed-up boxes (a crate and a barrel) on the beaches and sunken chests on the sea floor near the islands
+  (3-16 m down) hold food, rope, cloth, iron, copper wire, machine parts, bolts and medicine. **E** opens them (the axe
+  works too); they wash up again after about 45 minutes.
+- **Diving:** hold C to dive; free diving gives you about 25 s of air. Mara's **sunken tender** lies about 10 m down off the
+  biggest Wreck Islet: its dive locker gives every player one **dive set** (tank, mask and fins: 3 minutes of air, faster
+  swimming, you see twice as far and hover at your depth), and its hold has machinery crates (machine parts, copper wire).
+  Fish let you closer if you don't sprint: reef fish, shy **snappers** and big, slow **groupers**. The spear works
+  underwater; the **speargun** (workbench; press 3 again to swap) shoots bolts about 15 m, and you get them back by
+  swimming over them.
+- **Electricity** (workbench): a **windmill** makes power when the wind blows (more up high), **cable** carries it
+  (Tab → Lay cable: ends snap onto the machines' copper terminals and onto each other, Shift+wheel sets the length), a
+  **battery** stores 200 units, the **air compressor** refills your dive tank (E; 90 units for a full tank) and
+  **electric lamps** light up at night. The wind is the same for everyone; look at a machine to see what it's wired to.
+- **Survival guide:** press **I** for a book covering gathering, crafting, building, defence, gardening, food, diving, electricity, the islands and controls.
 - **Nature:** flowers, ferns, banana plants (food), glowing mushrooms, orchids high on jungle trees and, if you're lucky,
   a huge rare Rafflesia in the jungle. Reefs have coral and seagrass; watch for manta and eagle rays, turtles, dolphins,
   hornbills, fireflies, and the odd whale.
@@ -168,6 +186,7 @@ node tests/story.mjs    # the six plants and their catches, the camellia on the 
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
+node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo), the dive set, spear and speargun underwater, windmill/cable/battery/compressor/lamp, the quest trail offline and shared online
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 
@@ -194,11 +213,14 @@ src/pieces.js         building piece types: sizes, snap points/lines, joint poin
 src/building.js       placed pieces (storage, instanced drawing, collisions) and the build tool (snapping, ghost)
 src/crafting.js       items, recipes and the crafting menu
 src/vehicles.js       rafts: paddling, smoothing for other players, seats
-src/landmarks.js      the shipwreck and the volcano's lava and smoke
+src/landmarks.js      the shipwreck, the sunken tender, and the volcano's lava and smoke
 src/mobs.js           conch maidens, the Matriarch, crabs and fish: host simulation, smoothing for others, attacks
 src/camp.js           campfires (lighting mini-game, fuel), torches, the shared chest, fish and bird traps
 src/fishing.js        the fishing rod: cast, bite, reel
 src/predators.js      predators: models, chase-and-give-up AI, water movement, where they live
+src/diving.js         the dive set and its air, the speargun and bolts, loot boxes and what's in them, the sunken tender
+src/power.js          electricity: wind, networks of touching machines and cable, battery charge, the compressor, lamps
+src/quests.js         the shared quest trail: steps, how-to text, checks, the on-screen marker
 src/story.js          the story: the six species, Mara's letter, the endings, where the plants grow
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags

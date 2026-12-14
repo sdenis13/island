@@ -12,7 +12,10 @@ export const MOB = {
   crawler: { name: 'conch maiden', hp: 45, speed: 3.0, radius: 0.7, height: 1.9, dmg: 12, breaks: 8, song: 1.1 },
   brute: { name: 'Matriarch', hp: 160, speed: 2.3, radius: 1.2, height: 3.0, dmg: 25, breaks: 30, song: 1.4 },   // leads raids, smashes walls
   crab: { name: 'crab', hp: 5, speed: 2.6, radius: 0.3, height: 0.3 },
-  fish: { name: 'fish', hp: 5, speed: 1.8, radius: 0.3, height: 0.25 },
+  // fish: `wary` is how close you can get before they dart off (less if you move slowly), `loot` raw fish each
+  fish: { name: 'reef fish', hp: 5, speed: 1.8, radius: 0.3, height: 0.25, fish: true, wary: 3, dart: 2.2, loot: 1 },
+  grouper: { name: 'grouper', hp: 20, speed: 1.0, radius: 0.55, height: 0.5, fish: true, wary: 2.2, dart: 1.7, loot: 3, size: 2.6 },
+  snapper: { name: 'snapper', hp: 10, speed: 2.2, radius: 0.35, height: 0.3, fish: true, wary: 4.8, dart: 2.4, loot: 2, size: 1.5 },
   // birds: peck about by day, run or fly off when you come near. The spear (or a bird trap) gets you their meat.
   fowl: { name: 'junglefowl', hp: 8, speed: 1.1, run: 5.2, radius: 0.3, height: 0.5, flee: 4.5, bird: true },
   pigeon: { name: 'pigeon', hp: 5, speed: 0.8, radius: 0.25, height: 0.35, flee: 5.5, bird: true, flies: true },
@@ -144,13 +147,20 @@ function birdMesh(type) {
   g.scale.setScalar(C.size * 1.15);
   return g;
 }
-function fishMesh(rand) {
+function fishMesh(rand, type = 'fish') {
   const g = new THREE.Group();
-  const c = [lin(0.95, 0.65, 0.15), lin(0.3, 0.6, 0.95), lin(0.9, 0.35, 0.45)][Math.floor(rand() * 3)];
+  const c = type === 'grouper' ? lin(0.42, 0.36, 0.28) : type === 'snapper' ? lin(0.92, 0.32, 0.26) : [lin(0.95, 0.65, 0.15), lin(0.3, 0.6, 0.95), lin(0.9, 0.35, 0.45)][Math.floor(rand() * 3)];
   const skin = new THREE.MeshLambertMaterial({ color: c, flatShading: false });
   const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), skin); body.scale.set(0.55, 0.8, 1.6); g.add(body);
   const tail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 3).rotateX(-Math.PI / 2), skin); tail.position.z = 0.3; g.add(tail);
   g.userData.tail = tail; g.userData.skin = skin;
+  if (type === 'grouper') { // heavy, blotchy, big-mouthed
+    const lip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 1), new THREE.MeshLambertMaterial({ color: lin(0.3, 0.25, 0.2) })); lip.position.set(0, -0.02, -0.25); lip.scale.set(1.3, 0.6, 0.6); g.add(lip);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 3), skin); fin.position.set(0, 0.13, 0); g.add(fin);
+  } else if (type === 'snapper') {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 3), skin); fin.position.set(0, 0.12, 0.02); fin.rotation.x = 0.4; g.add(fin);
+  }
+  if (MOB[type]?.size) g.scale.setScalar(MOB[type].size);
   return g;
 }
 
@@ -165,7 +175,7 @@ export class Mobs {
   }
   make(id, type, x, y, z) {
     const m = { id, type, pos: new THREE.Vector3(x, y, z), yaw: this.rand() * 6.28, hp: MOB[type].hp, anim: 0, buf: [], phase: this.rand() * 6, cool: 0, wind: 0, flash: 0, target: null, wander: null, flee: 0 };
-    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : MOB[type].bird ? birdMesh(type) : MOB[type].predator ? predatorMesh(type) : fishMesh(this.rand);
+    m.mesh = type === 'crawler' ? conchMesh(false) : type === 'brute' ? conchMesh(true) : type === 'crab' ? crabMesh() : MOB[type].bird ? birdMesh(type) : MOB[type].predator ? predatorMesh(type) : fishMesh(this.rand, type);
     m.fly = 0; m.peck = 0;
     m.closed = 0;
     this.scene.add(m.mesh);
@@ -286,9 +296,11 @@ export class Mobs {
         if (night > 0.6 && nd > 30 && !m.fly) { this.remove(m.id); continue; } // gone to roost (out of sight)
         if (this.birdStep(m, def, dt, nearest, nd)) continue;
         goal = m.goal; speed = m.run > 0 ? def.run || def.speed : def.speed;
-      } else if (m.type === 'fish') {
-        if (nearest && nd < 3) { m.flee = 1; m.fleeFrom = nearest.pos.clone(); }
-        if (m.flee > 0) { m.flee -= dt; goal = m.pos.clone().add(m.pos.clone().sub(m.fleeFrom).setY(0).normalize().multiplyScalar(3)); speed *= 2.2; }
+      } else if (def.fish) {
+        // they dart off when you come close: less close if you're quick (move slowly and they let you nearer)
+        const wary = def.wary * (nearest?.quiet ? 0.55 : 1);
+        if (nearest && nd < wary) { m.flee = 1; m.fleeFrom = nearest.pos.clone(); }
+        if (m.flee > 0) { m.flee -= dt; goal = m.pos.clone().add(m.pos.clone().sub(m.fleeFrom).setY(0).normalize().multiplyScalar(3)); speed *= def.dart; }
         else goal = this.wanderGoal(m, 6);
       }
       this.step(m, goal, speed, dt);
@@ -389,10 +401,12 @@ export class Mobs {
         const nx = m.pos.x - Math.sin(yaw) * s, nz = m.pos.z - Math.cos(yaw) * s;
         const wm = waterMove(this, m, nx, nz); // sharks and crocodiles in the water
         if (wm !== null) return wm;
-        if (m.type === 'fish') {
+        if (MOB[m.type].fish) {
           const floor = this.gen.height(nx, nz);
           if (floor > SEA - 1.2) return false; // stay in the water
-          m.pos.x = nx; m.pos.z = nz; m.pos.y = Math.max(floor + 0.5, Math.min(SEA - 0.6, (floor + SEA) / 2));
+          if (m.dk === undefined) m.dk = 0.2 + this.rand() * 0.6; // each swims at its own depth (part way to the bottom)
+          const want = Math.max(floor + 0.4 + MOB[m.type].height, Math.min(SEA - 0.6, SEA + (floor - SEA) * m.dk));
+          m.pos.x = nx; m.pos.z = nz; m.pos.y += (want - m.pos.y) * Math.min(1, dt * 1.5);
           return true;
         }
         if (this.blocked(m, nx, nz, m.pos.y)) return false;
@@ -428,6 +442,9 @@ export class Mobs {
       const id = () => `${hostId}-${++this.seq}`;
       if (count('crab', p, 40) < 4) { const s = tryPlace(15, 38, (h) => h > 0.3 && h < 2.2); if (s) this.make(id(), 'crab', s.x, s.h, s.z); }
       if (count('fish', p, 40) < 6) { const s = tryPlace(8, 38, (h) => h < -1.8 && h > -9); if (s) this.make(id(), 'fish', s.x, (s.h + SEA) / 2, s.z); }
+      // bigger fish further out and deeper: groupers near the bottom, snappers in the open water
+      if (count('grouper', p, 50) < 2) { const s = tryPlace(12, 45, (h) => h < -6 && h > -19); if (s) this.make(id(), 'grouper', s.x, s.h + 1.2, s.z); }
+      if (count('snapper', p, 50) < 3) { const s = tryPlace(10, 45, (h) => h < -3 && h > -14); if (s) this.make(id(), 'snapper', s.x, (s.h + SEA) / 2, s.z); }
       // birds by day, kinds by place: sandpipers on beaches, junglefowl in the woods, pigeons on rocks and hills
       if (night < 0.4 && count('bird', p, 45) < 4) {
         const s = tryPlace(14, 40, (h) => h > 0.5);

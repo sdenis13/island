@@ -169,6 +169,43 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0,
   },
+  // ---- electricity (src/power.js): pieces that touch are wired together; cables carry it between them ----
+  // Each machine has a terminal (a copper stud low on its +x side) for cables to snap onto.
+  windmill: {
+    name: 'Windmill', len: 1, fixed: true, elec: 'source', mat: 'metal', craft: { hard: 6, iron: 4, cloth: 3, parts: 2, copper: 2 },
+    box: () => ({ min: v(-0.55, 0, -0.55), max: v(0.55, 6.2, 0.55) }),
+    features: () => ({ points: [v(0.55, 0.12, 0)], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  cable: {
+    name: 'Cable', len: 2, elec: 'cable', mat: 'metal', craft: { cable: 1 }, repeat: true,
+    box: (l) => ({ min: v(0, -0.03, -0.03), max: v(l, 0.03, 0.03) }),
+    features: (l) => ({ points: [v(0, 0, 0), v(l, 0, 0)], lines: [] }),
+    anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
+    rest: 0.03, walkable: true,
+  },
+  battery: {
+    name: 'Battery', len: 1, fixed: true, elec: 'store', mat: 'metal', craft: { iron: 3, copper: 2, resin: 2, parts: 1 },
+    box: () => ({ min: v(-0.45, 0, -0.3), max: v(0.45, 0.62, 0.3) }),
+    features: () => ({ points: [v(0.45, 0.12, 0)], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  compressor: {
+    name: 'Air compressor', len: 1, fixed: true, elec: 'use', mat: 'metal', craft: { iron: 6, copper: 3, parts: 3, rope: 1 },
+    box: () => ({ min: v(-0.6, 0, -0.35), max: v(0.6, 0.85, 0.35) }),
+    features: () => ({ points: [v(0.6, 0.12, 0)], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  lamp: {
+    name: 'Electric lamp', len: 1, fixed: true, elec: 'light', mat: 'metal', craft: { iron: 1, copper: 1, resin: 1 },
+    box: () => ({ min: v(-0.15, 0, -0.15), max: v(0.15, 2.45, 0.15) }),
+    features: () => ({ points: [v(0.15, 0.12, 0)], lines: [] }),
+    anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
+    rest: 0,
+  },
   // A bird trap: a stick cage propped up over a little bait; a bird walks in, the stick falls.
   birdtrap: {
     name: 'Bird trap', len: 1, fixed: true, craft: { palm: 2, fiber: 4, berries: 1 }, land: true,
@@ -215,6 +252,14 @@ function colorize(geo, shade) {
   geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return geo;
 }
+// Colour a part outright (machines are metal pieces: the vertex colour is relative to the metal's grey).
+function paint(geo, rgb) {
+  const n = geo.attributes.position.count, c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { c[i * 3] = rgb[0]; c[i * 3 + 1] = rgb[1]; c[i * 3 + 2] = rgb[2]; }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return geo;
+}
+const COPPER = [1.9, 0.95, 0.42], RUBBER = [0.22, 0.22, 0.22], STEEL = [1.05, 1.05, 1.05], WHITE = [2.0, 1.95, 1.8], PAINT = [0.5, 1.1, 0.75];
 function strip(geo) { for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k); return geo.index ? geo.toNonIndexed() : geo; }
 let solidBoards = false; // stone and metal pieces are one solid slab (no gaps between boards)
 function boards(count, across, along, thick, axisAcross) {
@@ -338,6 +383,55 @@ function pieceGeometryInner(type) {
       for (let i = 0; i < 7; i++) for (const z of [-0.3, 0.3]) parts.push(colorize(strip(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 3).rotateZ(Math.PI / 2).translate(0, 0.04 + i * 0.06, z)), 0.85)); // log-cabin sides
       for (let i = 0; i < 7; i++) for (const x of [-0.3, 0.3]) parts.push(colorize(strip(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 3).rotateX(Math.PI / 2).translate(x, 0.07 + i * 0.06, 0)), 0.8));
       for (let i = 0; i < 6; i++) parts.push(colorize(strip(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 3).rotateX(Math.PI / 2).translate(-0.25 + i * 0.1, 0.44, 0)), 0.9)); // roof sticks
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'windmill': { // a lattice tower with a nacelle and a tail vane (the rotor turns: src/power.js)
+      const parts = [];
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { // four legs leaning in
+        const leg = new THREE.CylinderGeometry(0.05, 0.06, 5.8, 6).translate(0, 2.9, 0);
+        const tilt = Math.atan2(0.35, 5.8);
+        leg.rotateZ(sx * tilt); leg.rotateX(-sz * tilt); leg.translate(sx * 0.48, 0, sz * 0.48);
+        parts.push(paint(strip(leg), STEEL));
+      }
+      for (let i = 0; i < 5; i++) { // cross braces, smaller going up
+        const y = 0.6 + i * 1.1, w = 0.96 - (y / 5.8) * 0.7;
+        for (const [rx, rz, ry] of [[0, -w / 2, 0], [0, w / 2, 0], [-w / 2, 0, Math.PI / 2], [w / 2, 0, Math.PI / 2]]) parts.push(paint(strip(new THREE.BoxGeometry(w, 0.05, 0.05).rotateY(ry).translate(rx, y, rz)), STEEL));
+      }
+      parts.push(paint(strip(new THREE.BoxGeometry(0.7, 0.08, 0.7).translate(0, 5.75, 0)), STEEL)); // platform
+      parts.push(paint(strip(new THREE.CylinderGeometry(0.22, 0.22, 1.0, 10).rotateX(Math.PI / 2).translate(0, 5.95, 0)), PAINT)); // nacelle
+      parts.push(paint(strip(new THREE.BoxGeometry(0.04, 0.6, 0.9).translate(0, 6.0, 0.95)), WHITE)); // tail vane
+      parts.push(paint(strip(new THREE.BoxGeometry(0.12, 0.12, 0.12).translate(0.5, 0.12, 0)), COPPER)); // terminal
+      parts.push(paint(strip(new THREE.BoxGeometry(0.3, 0.4, 0.2).translate(0.38, 0.35, 0)), PAINT)); // junction box
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'cable': g = paint(strip(new THREE.CylinderGeometry(0.03, 0.03, 1, 6).rotateZ(Math.PI / 2).translate(0.5, 0, 0)), RUBBER); break;
+    case 'battery': {
+      const parts = [paint(strip(new THREE.BoxGeometry(0.9, 0.52, 0.6).translate(0, 0.26, 0)), [0.35, 0.37, 0.4])];
+      parts.push(paint(strip(new THREE.BoxGeometry(0.92, 0.08, 0.62).translate(0, 0.56, 0)), PAINT)); // lid
+      parts.push(paint(strip(new THREE.BoxGeometry(0.5, 0.18, 0.02).translate(0, 0.3, 0.31)), [2.1, 1.65, 0.2])); // label
+      for (const x of [-0.25, 0.25]) parts.push(paint(strip(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 8).translate(x, 0.64, 0)), COPPER)); // posts
+      parts.push(paint(strip(new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(0.43, 0.12, 0)), COPPER)); // terminal
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'compressor': {
+      const parts = [paint(strip(new THREE.BoxGeometry(1.2, 0.08, 0.7).translate(0, 0.04, 0)), STEEL)]; // skid
+      parts.push(paint(strip(new THREE.CylinderGeometry(0.26, 0.26, 1.0, 12).rotateZ(Math.PI / 2).translate(0, 0.34, 0.08)), [2.0, 0.5, 0.35])); // red air tank
+      parts.push(paint(strip(new THREE.CylinderGeometry(0.17, 0.17, 0.4, 10).rotateZ(Math.PI / 2).translate(-0.2, 0.68, -0.1)), PAINT)); // motor
+      parts.push(paint(strip(new THREE.BoxGeometry(0.3, 0.26, 0.3).translate(0.2, 0.7, -0.1)), STEEL)); // pump head
+      parts.push(paint(strip(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12).rotateX(Math.PI / 2).translate(0.2, 0.7, 0.07)), [2.0, 1.95, 1.8])); // gauge
+      parts.push(paint(strip(new THREE.TorusGeometry(0.16, 0.025, 5, 14).rotateY(Math.PI / 2).translate(-0.52, 0.4, 0.2)), RUBBER)); // coiled hose
+      parts.push(paint(strip(new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(0.57, 0.12, 0)), COPPER)); // terminal
+      g = mergeGeometries(parts);
+      break;
+    }
+    case 'lamp': {
+      const parts = [paint(strip(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 10).translate(0, 0.05, 0)), STEEL)];
+      parts.push(paint(strip(new THREE.CylinderGeometry(0.04, 0.05, 2.2, 8).translate(0, 1.15, 0)), PAINT));
+      parts.push(paint(strip(new THREE.CylinderGeometry(0.09, 0.2, 0.18, 12).translate(0, 2.32, 0)), PAINT)); // shade
+      parts.push(paint(strip(new THREE.BoxGeometry(0.08, 0.08, 0.08).translate(0.13, 0.12, 0)), COPPER)); // terminal
       g = mergeGeometries(parts);
       break;
     }

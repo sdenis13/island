@@ -32,6 +32,7 @@
         <summary>How to play</summary>
         <div class="help">
           <p>WASD move · Mouse look · Shift sprint · Space jump / swim up · C dive · M map · Esc menu</p>
+          <p><b>Quest trail</b> (top right, <b>J</b> folds it): step by step, what to do and how, with a marker showing where. Shared by everyone in the world.</p>
           <p><b>1</b> Fishing rod (craft one first): cast with a left click, strike when the float goes under, hold to reel.</p>
           <p><b>2</b> Axe: chop palms (palm wood) and jungle trees (hardwood), break rocks (stone), pick up driftwood on beaches. Trees grow back after 45 minutes.</p>
           <p><b>Tab</b> Crafting: rope, torch, workbench, raft, sail raft, iron tools. <b>E</b> board a raft (Shift+E picks it up), <b>L</b> torch.
@@ -50,6 +51,8 @@
             Pieces need support: overhangs need poles or walls under them, or they fall down. Pieces snap at ends, middles, corners and along edges.
             <b>Wheel</b> turn, <b>Q/E</b> tilt, <b>Z/X</b> twist, <b>Shift+Wheel</b> length, <b>G</b> joint point, <b>T</b> angle step, <b>V</b> material. Each piece comes up at the angle you last used it at (<b>R</b> faces it toward you again).
             <b>Right click</b> removes a piece, <b>middle click</b> copies one.</p>
+          <p><b>Diving:</b> washed-up boxes on the beaches and sunken chests on the sea floor hold food and salvage (E opens them). The speargun (workbench; press 3 again to swap) hunts fish underwater. Mara's sunken tender off the Wreck Islets holds a dive set for everyone (tank, mask, fins) and crates of machine parts.
+            Build a <b>windmill</b>, lay <b>cable</b> to an <b>air compressor</b> to refill your tank (a battery stores power for calm spells; lamps light up at night).</p>
           <p>Swim or wade between the islands. Everything you build is saved for everyone in your world.</p>
         </div>
       </details>
@@ -129,7 +132,10 @@
 
   <!-- In-game HUD -->
   <div id="hud" class="hidden">
+    <div id="mask" class="hidden"></div>
     <div id="crosshair"></div>
+    <div id="quest" class="hidden"></div>
+    <div id="quest-marker" class="hidden"><i></i><span></span></div>
     <div id="top-right"><div id="clock">--:--</div><div id="place"></div></div>
     <div id="toast"></div>
     <div id="target-hint"></div>
@@ -146,6 +152,7 @@
       <div class="bar-row"><span>Health</span><div class="bar"><div id="bar-hp"></div></div></div>
       <div class="bar-row"><span>Food</span><div class="bar"><div id="bar-food"></div></div></div>
       <div class="bar-row hidden" id="bar-breath-row"><span>Air</span><div class="bar"><div id="bar-breath"></div></div></div>
+      <div class="bar-row hidden" id="bar-tank-row"><span>Tank</span><div class="bar"><div id="bar-tank"></div><em id="tank-time"></em></div></div>
     </div>
     <div id="hurt"></div>
     <div id="death" class="hidden"><div><h1>You died</h1><p id="death-reason"></p><p class="muted">Waking up…</p></div></div>

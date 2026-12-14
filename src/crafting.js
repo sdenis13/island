@@ -16,9 +16,11 @@ export const ITEMS = {
   // fishing, birds and fire
   rod: 'Fishing rod', birdRaw: 'Raw bird', birdCooked: 'Roast bird', feather: 'Feathers',
   meatRaw: 'Raw meat', meatCooked: 'Roast meat',
+  // diving, salvage and electricity
+  scuba: 'Dive set', speargun: 'Speargun', bolt: 'Spear bolts', copper: 'Copper wire', parts: 'Machine parts', cable: 'Cable', tinned: 'Tinned food',
 };
 // Food: how much hunger each fills (F eats the best you have).
-export const FOOD = { meatCooked: 45, fishCooked: 35, birdCooked: 32, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
+export const FOOD = { meatCooked: 45, tinned: 30, fishCooked: 35, birdCooked: 32, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
 export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone'];
 export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -50,6 +52,14 @@ export const RECIPES = [
   { id: 'raft', name: 'Raft', needs: { palm: 12, rope: 4 }, gives: { raft: 1 }, bench: true, desc: 'Paddle between islands. Launch it below, near water.' },
   { id: 'sailraft', name: 'Sail raft', needs: { raft: 1, cloth: 3, rope: 2, hard: 2 }, gives: { sailraft: 1 }, bench: true, desc: 'Nearly twice as fast. Cloth is salvaged at the Wreck Islets.' },
   { id: 'ironAxe', name: 'Iron axe', needs: { iron: 4, hard: 2 }, gives: { ironAxe: 1 }, bench: true, max: 1, desc: 'Chops and breaks in half the hits. Iron ore is on Rocky Isle.' },
+  { id: 'speargun', name: 'Speargun', needs: { hard: 2, rope: 2, iron: 2 }, gives: { speargun: 1, bolt: 2 }, bench: true, max: 1, desc: 'Press 3 again to swap the spear for it. Left click shoots a bolt (best underwater, about 15 m); swim or walk over a bolt to get it back.' },
+  { id: 'bolt', name: 'Spear bolts', needs: { iron: 1, hard: 1 }, gives: { bolt: 4 }, bench: true, desc: 'Four bolts for the speargun.' },
+  { id: 'cable', name: 'Cable', needs: { copper: 1, resin: 1 }, gives: { cable: 3 }, bench: true, desc: 'Three lengths of cable (up to 4 m each): copper wire, insulated with resin.' },
+  { id: 'laycable', name: 'Lay cable', needs: { cable: 1 }, place: 'cable', desc: 'Run it from a windmill to the things it powers. Ends snap together and onto the terminals (the copper studs); Shift+wheel sets the length. Keeps going while you have cable.' },
+  { id: 'windmill', name: 'Windmill', needs: { hard: 6, iron: 4, cloth: 3, parts: 2, copper: 2 }, place: 'windmill', bench: true, desc: 'Makes electricity when the wind blows (more up high). Machine parts and copper are salvaged from wrecks and sunken chests.' },
+  { id: 'battery', name: 'Battery', needs: { iron: 3, copper: 2, resin: 2, parts: 1 }, place: 'battery', bench: true, desc: 'Stores 200 units of power from the windmill for calm days and nights.' },
+  { id: 'compressor', name: 'Air compressor', needs: { iron: 6, copper: 3, parts: 3, rope: 1 }, place: 'compressor', bench: true, desc: 'Fills your dive tank (E) using electricity: about 90 units for a full 3 minutes of air.' },
+  { id: 'lamp', name: 'Electric lamp', needs: { iron: 1, copper: 1, resin: 1 }, place: 'lamp', bench: true, desc: 'Comes on at dusk when it has power (a little from the battery all night).' },
   { id: 'spearObs', name: 'Obsidian spear', needs: { spear: 1, obsidian: 2, hard: 1 }, gives: { spearObs: 1 }, bench: true, max: 1, desc: 'Nearly twice the damage. Obsidian is on Volcano Island.' },
 ];
 
@@ -59,7 +69,8 @@ const GROUPS = [
   ['Camp', ['campfire', 'bench', 'bed', 'chest', 'compost', 'garden']],
   ['Cooking (at a fire)', ['meatCooked', 'fishCooked', 'birdCooked', 'crabCooked', 'tea']],
   ['Traps', ['fishtrap', 'birdtrap', 'spikes', 'firetrap']],
-  ['At the workbench', ['raft', 'sailraft', 'ironAxe', 'spearObs']],
+  ['At the workbench', ['raft', 'sailraft', 'ironAxe', 'spearObs', 'speargun', 'bolt']],
+  ['Electricity (workbench)', ['windmill', 'cable', 'laycable', 'battery', 'compressor', 'lamp']],
   ["Mara's draught", ['draught']],
 ];
 const GROUP_OF = {};
@@ -67,7 +78,7 @@ GROUPS.forEach(([, ids], i) => ids.forEach((id) => { GROUP_OF[id] = i; }));
 export function canCraft(r, inv, nearBench, nearFire) {
   if (r.bench && !nearBench) return 'Needs a workbench nearby';
   if (r.fire && !nearFire) return 'Needs a lit campfire nearby';
-  if (r.max && Object.keys(r.gives || {}).some((k) => (inv[k] || 0) >= r.max)) return 'You already have one';
+  if (r.max && (inv[Object.keys(r.gives || {})[0]] || 0) >= r.max) return 'You already have one'; // (the main thing it makes: a speargun comes with bolts)
   for (const [k, n] of Object.entries(r.needs)) if ((inv[k] || 0) < n) return `Needs ${n} ${ITEMS[k].toLowerCase()}`;
   return '';
 }

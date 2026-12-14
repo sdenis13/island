@@ -202,9 +202,9 @@ export class BuildWorld {
   }
   pieceMaterial(t, m) {
     const axis = t === 'pole' ? 'y' : 'x', boards = ['floor', 'wall', 'triangle', 'door'].includes(t);
-    const kind = m === 'stone' || m === 'metal' || m === 'drift' ? m : 'wood';
+    const kind = PIECES[t].elec ? 'plain' : m === 'stone' || m === 'metal' || m === 'drift' ? m : 'wood'; // machines are painted, no plates
     const key = `${axis}|${boards}|${kind}`;
-    if (!this.materials.has(key)) this.materials.set(key, patchPiece(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { axis, boards, kind }));
+    if (!this.materials.has(key)) this.materials.set(key, kind === 'plain' ? new THREE.MeshLambertMaterial({ vertexColors: true }) : patchPiece(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { axis, boards, kind }));
     return this.materials.get(key);
   }
   grow(b, cap) {
@@ -589,7 +589,7 @@ export class BuildTool {
     const p = this.plan;
     const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
     return {
-      id, t: p.t, m: p.m, l: p.l,
+      id, t: p.t, m: PIECES[p.t].mat || p.m, l: p.l, // machines are always metal
       p: p.pos.toArray().map((x) => +x.toFixed(3)),
       q: p.q.toArray().map((x) => +x.toFixed(5)),
       a: p.attach.slice(0, 4),

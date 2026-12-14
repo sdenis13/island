@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { makeGlowTexture } from './shaders.js';
 import { mulberry32 } from './noise.js';
+import { tenderSite } from './diving.js';
 
 const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
@@ -41,6 +42,35 @@ export function createLandmarks(scene, gen) {
     const p = new THREE.Vector3(0, 0, k).applyEuler(wreck.rotation).add(wreck.position);
     colliders.push({ x: p.x, z: p.z, r: 1.3, y: wreck.position.y, h: 3 });
   }
+
+  // ---- the sunken tender: a small steam launch on the slope off the Wreck Islets, open to the sea, its hold
+  // (machinery crates) and dive locker reachable from above (those are vegetation items: src/diving.js) ----
+  const site = tenderSite(gen);
+  const tender = new THREE.Group();
+  const hullM = new THREE.MeshLambertMaterial({ color: lin(0.3, 0.34, 0.3) }), rustM = new THREE.MeshLambertMaterial({ color: lin(0.45, 0.28, 0.18) });
+  const TL = 9;
+  const tkeel = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, TL), dark); tkeel.position.y = 0.1; tender.add(tkeel);
+  for (let i = 0; i < 7; i++) { // ribs: a U along the hull, narrower at the bow
+    const z = -TL / 2 + 0.8 + i * 1.25, w = 2.5 - (i === 0 ? 0.9 : i === 1 ? 0.4 : 0);
+    for (const side of [-1, 1]) {
+      if (side > 0 && i >= 2 && i <= 4) continue; // the side that broke open
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.14), dark);
+      rib.position.set(side * w * 0.5, 0.7, z); rib.rotation.z = -side * 0.18; tender.add(rib);
+    }
+  }
+  for (const side of [-1, 1]) for (let j = 0; j < 4; j++) { // hull plating, gaps where it rusted through
+    const len = side > 0 ? 3.2 : TL - 1 - j * 0.4, z = side > 0 ? (j % 2 ? -2.6 : 2.9) : 0.2;
+    const pl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, len), j % 2 ? rustM : hullM);
+    pl.position.set(side * (1.2 - j * 0.06), 0.25 + j * 0.32, z); pl.rotation.z = -side * 0.18; tender.add(pl);
+  }
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.6, 4, 1, true).rotateX(-Math.PI / 2).rotateZ(Math.PI / 4), hullM);
+  bow.position.set(0, 0.7, -TL / 2 - 0.5); bow.scale.set(1, 0.8, 1); tender.add(bow);
+  const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.4, 12), rustM); boiler.position.set(-0.3, 0.75, -1.3); tender.add(boiler);
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 2.6, 10), dark); funnel.position.set(1.9, 0.35, -1.0); funnel.rotation.z = Math.PI / 2 - 0.2; tender.add(funnel);
+  const prop = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.06, 5, 10), rustM); prop.position.set(0, 0.4, TL / 2 + 0.2); tender.add(prop);
+  tender.position.set(site.x, site.y - 0.25, site.z);
+  tender.rotation.set(0, site.yaw, 0.08);
+  scene.add(tender);
 
   // ---- volcano: glowing lava pool in the crater, and smoke ----
   const c = gen.crater();

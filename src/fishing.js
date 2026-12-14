@@ -142,6 +142,7 @@ export class Fishing {
         const n = this.big ? 2 : 1;
         g.inv.fishRaw += n; g.invChanged = true;
         g.skills.fish = Math.min(10, (g.skills.fish || 0) + (this.big ? 0.75 : 0.5));
+        g.quests?.count('fish');
         g.audio.play('splash', this.spot.clone());
         this.reset();
         g.hud.toast(`${this.big ? 'A big fish! ' : ''}+${n} raw fish  ·  fishing skill ${Math.floor(g.skills.fish)}/10`, 2.5);
