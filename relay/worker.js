@@ -132,11 +132,12 @@ export class World extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     const name = (url.searchParams.get('name') || 'Player').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 16) || 'Player';
+    const pid = /^[a-z0-9]{12}$/.test(url.searchParams.get('pid') || '') ? url.searchParams.get('pid') : '';
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     // Coming back after a dropped connection: the old connection may not have noticed yet. Say goodbye to it, so
-    // nobody sees you twice.
-    for (const ws of this.peers()) if ((this.info(ws).name || '').toLowerCase() === name.toLowerCase()) this.left(ws);
+    // nobody sees you twice. Only the same browser (pid) under the same name: two people can share a name.
+    if (pid) for (const ws of this.peers()) { const a = this.info(ws); if (a.pid === pid && (a.name || '').toLowerCase() === name.toLowerCase()) this.left(ws); }
     const existing = this.peers();
     this.ctx.acceptWebSocket(server);
     if (existing.length >= MAX_PLAYERS) {
@@ -145,7 +146,7 @@ export class World extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
     const id = crypto.randomUUID().slice(0, 8);
-    server.serializeAttachment({ id, name, joined: Date.now() });
+    server.serializeAttachment({ id, name, pid, joined: Date.now() });
     // This player's saved position and inventory (players are recognised by name within a world).
     let saved = null;
     for (const row of this.sql.exec('SELECT data FROM players WHERE name = ?', name.toLowerCase())) saved = JSON.parse(row.data);
@@ -260,11 +261,13 @@ export class World extends DurableObject {
     for (const p of this.peers()) p.send(out);
   }
 
-  rateOk(ws) {
-    const now = Date.now(), r = this.rate.get(ws) || { t: now, n: 0 };
+  // At most `max` messages of a kind per second per player. Kinds are counted apart: a collapse sends a burst of
+  // removals and drops at once, and those mustn't crowd each other (or chopping) out.
+  rateOk(ws, kind = 'build', max = 60) {
+    const now = Date.now(), all = this.rate.get(ws) || {}, r = all[kind] || (all[kind] = { t: now, n: 0 });
     if (now - r.t > 1000) { r.t = now; r.n = 0; }
-    this.rate.set(ws, r);
-    return ++r.n <= 25; // max 25 edit/build messages per second per player
+    this.rate.set(ws, all);
+    return ++r.n <= max;
   }
 
   // Add or remove a building piece: validate, store, broadcast to everyone in order.
@@ -414,7 +417,7 @@ export class World extends DurableObject {
 
   // Gardening. add: plant something (the server stamps the time); reap: harvest a ripe plant; del: dig it up.
   plant(ws, me, msg) {
-    if (!this.rateOk(ws)) return;
+    if (!this.rateOk(ws, 'plant', 25)) return;
     this.load();
     const now = Date.now(), send = (o) => { const out = JSON.stringify({ t: 'plant', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
     if (msg.op === 'add') {
@@ -458,7 +461,7 @@ export class World extends DurableObject {
   // Things on the ground. add: { d: { id, items, p } } (whoever dropped it says what's in it, as with backpacks);
   // take: { id } (the first to ask gets it; everyone is told who).
   drop(ws, me, msg) {
-    if (!this.rateOk(ws)) return;
+    if (!this.rateOk(ws, 'drop', 80)) return;
     const send = (o) => { const out = JSON.stringify({ t: 'drop', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
     if (msg.op === 'add') {
       const d = msg.d, fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
@@ -528,7 +531,7 @@ export class World extends DurableObject {
 
   // A tree, rock or driftwood log was gathered: remember when, and tell everyone.
   gather(ws, me, msg) {
-    if (!this.rateOk(ws)) return;
+    if (!this.rateOk(ws, 'gather', 30)) return;
     if (typeof msg.id !== 'string' || !/^-?\d{1,3},-?\d{1,3},\d{1,4}$/.test(msg.id)) return;
     const now = Date.now();
     for (const row of this.sql.exec('SELECT at FROM cut WHERE id = ?', msg.id)) if (now - row.at < REGROW_MS) return; // already gone

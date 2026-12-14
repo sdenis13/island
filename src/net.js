@@ -19,7 +19,11 @@ export class Net {
   connect(code, name) {
     return new Promise((resolve, reject) => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${proto}://${location.host}/world/${code}?name=${encodeURIComponent(name)}`);
+      // a random id for this browser: coming back after a dropped connection replaces your old connection, but only
+      // yours (two friends who both left their name as "Castaway" are different people)
+      let pid = '';
+      try { pid = localStorage.getItem('island-pid') || ''; if (!/^[a-z0-9]{12}$/.test(pid)) { pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); localStorage.setItem('island-pid', pid); } } catch { /* no storage */ }
+      const ws = new WebSocket(`${proto}://${location.host}/world/${code}?name=${encodeURIComponent(name)}${pid ? `&pid=${pid}` : ''}`);
       this.ws = ws;
       let settled = false;
       const fail = (m) => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error(m)); } };

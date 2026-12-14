@@ -74,7 +74,7 @@ export class Drops {
     this.game.scene.add(mesh);
     this.list.set(d.id, { ...d, p: new THREE.Vector3().fromArray(d.p), mesh, ring });
   }
-  remove(id) { const d = this.list.get(id); if (!d) return; this.game.scene.remove(d.mesh); d.ring.geometry.dispose(); this.list.delete(id); }
+  remove(id) { const d = this.list.get(id); if (!d) return; this.game.scene.remove(d.mesh); d.ring.geometry.dispose(); d.ring.material.dispose(); this.list.delete(id); }
   onDrop(msg) {
     const g = this.game;
     if (msg.op === 'add') { this.add(msg.d); return; }

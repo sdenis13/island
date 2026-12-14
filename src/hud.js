@@ -44,9 +44,9 @@ export class Hud {
     $('bar-breath-row').classList.toggle('hidden', breath >= 0.999);
     $('bars').classList.toggle('low', hp < 30);
   }
-  // The dive tank: frac 0..1 (null: no dive set). Shown underwater, or when it isn't full.
+  // The dive tank: frac 0..1 (null: no dive set). Shown underwater (and while the compressor fills it).
   setTank(frac, secs, under) {
-    const row = $('bar-tank-row'), show = frac !== null && (under || frac < 0.999);
+    const row = $('bar-tank-row'), show = frac !== null && under;
     row.classList.toggle('hidden', !show);
     if (!show) return;
     const w = `${Math.max(0, Math.min(100, frac * 100)).toFixed(0)}%`, el = $('bar-tank');

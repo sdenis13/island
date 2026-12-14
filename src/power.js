@@ -78,7 +78,7 @@ export class Power {
       if (pc.t === 'windmill') { want.add(pc.id); if (!this.rotors.has(pc.id)) this.rotors.set(pc.id, this.makeRotor(pc)); }
       if (pc.t === 'lamp') { want.add(pc.id); if (!this.bulbs.has(pc.id)) this.bulbs.set(pc.id, this.makeBulb(pc)); }
     }
-    for (const map of [this.rotors, this.bulbs]) for (const [id, m] of map) if (!want.has(id)) { this.game.scene.remove(m); map.delete(id); }
+    for (const map of [this.rotors, this.bulbs]) for (const [id, m] of map) if (!want.has(id)) { this.game.scene.remove(m); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); map.delete(id); }
   }
   production(net, ms) { let p = 0; for (const s of net.sources) p += windmillOutput(s, ms); return p; }
   lampDraw(net, ms) { return net.lights.length && nightAt(ms) > 0.5 ? net.lights.length * LAMP_DRAW : 0; }

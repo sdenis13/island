@@ -235,7 +235,7 @@ export class Diving {
     p.neutral = this.has && this.tank > 0;                   // with air in the tank you hover instead of floating up
     const on = this.scubaOn;
     this.maskEl?.classList.toggle('hidden', !(this.has && under));
-    g.hud.setTank?.(this.has ? this.tank / TANK_MAX : null, this.tank, under);
+    g.hud.setTank?.(this.has ? this.tank / TANK_MAX : null, this.tank, under || !!g.power?.fill); // (only underwater, or while you fill it)
     this.gun.visible = g.weaponNow() === 'gun' && g.slotName() === 'spear' && !g.dead && !g.ride && !g.placing;
     this.updateBolts(dt);
     // bubbles: a puff every few seconds while you breathe from the tank

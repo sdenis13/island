@@ -72,7 +72,11 @@ Stairs: 3 m run, 3 m rise, 10 steps, width = length (scaled along z); collision 
 player's knee-height checks ignore stairs so you climb them. Turning: wheel (90° default step), Q = quarter roll around
 the piece's length, E = stand up / lay down (±90° tilt), Z/X = 15° tilt. Removal: the axe hits pieces (35, iron 60) via
 build op `hit` (server: any player, rate-limited, chests must be empty); at 0 the server deletes it (`broke: 1`) and
-the breaker drops its full cost; pieces that fall in a collapse drop half. Drops: server table `drops` (30 min), op
+the breaker drops its full cost; pieces that fall in a collapse drop half. The collapsing client sends the removals ≤ 40/s and
+leaves one pooled pile (half the cost of everything that fell) once the last piece is down. Server rate limits are per kind
+and per socket: build 60/s, gather 30/s, drop 80/s, plant 25/s. Rejoin clean-up: each browser keeps a random player
+id (`island-pid`, sent as `pid`); a new socket replaces an old one only with the same pid *and* name, so two
+strangers both called "Castaway" don't kick each other. Drops: server table `drops` (30 min), op
 `add` from the dropper and `take` (first wins). Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
 of height, so no wall or floor can be skipped.
 

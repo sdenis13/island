@@ -246,7 +246,11 @@ export class Game {
         if (pc && from === net.id && (op.broke || this.collapsing.has(op.id))) { // broken with the axe: all of it; fell down: half
           const k = op.broke ? 1 : 0.5, items = {};
           for (const c of pieceCosts(pc.t, pc.l, pc.m)) { const n = Math.floor(c.n * k); if (n > 0) items[c.res] = (items[c.res] || 0) + n; }
-          this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
+          if (op.broke) this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
+          else { // a collapse: one pile for the lot (not a drop per piece), where the first piece came down
+            this.bag ||= { items: {}, p: (pc.center || pc.p).clone(), t: 0.4 };
+            for (const [kk, n] of Object.entries(items)) this.bag.items[kk] = (this.bag.items[kk] || 0) + n;
+          }
         }
         if (pc && from === net.id) this.collapse(pc.affected);
         this.collapsing.delete(op.id);
@@ -740,10 +744,19 @@ export class Game {
     for (const pc of pieces) {
       if (pc.support > 0 || this.collapsing.has(pc.id) || !this.build.pieces.has(pc.id)) continue;
       this.collapsing.add(pc.id);
-      this.net.sendBuild({ op: 'del', id: pc.id, c: 1 });
+      (this.delQueue ||= []).push(pc.id); // sent a few at a time (see flushCollapse): the server takes so many a second
       n++;
     }
+    this.flushCollapse(0);
     if (n) this.hud.toast(n === 1 ? 'A piece fell down' : `${n} pieces fell down`, 2);
+  }
+  // Send queued collapse removals (at most ~40 a second), and the pile of what fell once it's all down.
+  flushCollapse(dt) {
+    if (this.delQueue?.length) {
+      this.delBudget = Math.min(40, (this.delBudget ?? 40) + dt * 40);
+      while (this.delQueue.length && this.delBudget >= 1) { const id = this.delQueue.shift(); this.delBudget--; if (this.build.pieces.has(id)) this.net.sendBuild({ op: 'del', id, c: 1 }); else this.collapsing.delete(id); }
+    } else this.delBudget = 40;
+    if (this.bag && !this.delQueue?.length) { this.bag.t -= dt; if (this.bag.t <= 0) { this.drops.spawn(this.bag.items, this.bag.p); this.bag = null; } }
   }
   debrisMaterial(m) {
     this.debrisMats ||= {};
@@ -753,7 +766,7 @@ export class Game {
   spawnPieceDebris(pc) {
     const mesh = new THREE.Mesh(this.build.geos[pc.t], this.debrisMaterial(pc.m));
     mesh.position.copy(pc.p); mesh.quaternion.copy(pc.q);
-    if (PIECES[pc.t].axisY) mesh.scale.set(1, pc.l, 1); else mesh.scale.set(pc.l, 1, 1);
+    if (PIECES[pc.t].axisY) mesh.scale.set(1, pc.l, 1); else if (PIECES[pc.t].axisZ) mesh.scale.set(1, 1, pc.l); else mesh.scale.set(pc.l, 1, 1); // (stairs: width)
     mesh.castShadow = true;
     this.scene.add(mesh);
     const r = () => (Math.random() - 0.5);
@@ -959,7 +972,9 @@ export class Game {
     if (building) this.updateBuilding(dt, dir);
     else this.tool.show(null);
     if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
+    this.axePiece = null;
     if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
+    this.showAxeTarget();
     const rodSlot = SLOTS[this.slot] === 'rod' && playing && !this.placing && !this.dead;
     this.fishing.update(dt, dir, rodSlot && this.inv.rod > 0);
     if (rodSlot && !(this.inv.rod > 0) && !this.ride) this.hud.setTargetHint('Craft a fishing rod (Tab): palm wood and fibre');
@@ -969,6 +984,7 @@ export class Game {
     this.power.update(dt);
     this.quests.update(dt);
     this.drops.update(dt);
+    this.flushCollapse(dt);
 
     this.swing = Math.max(0, this.swing - dt * 4);
     const s = Math.sin(this.swing * Math.PI);
@@ -1094,6 +1110,7 @@ export class Game {
     // (a floor on bumpy ground has the ground poking through it: ground right at the piece still counts as the piece)
     if (ph && (!target || ph.distance < hit.distance) && (!ground || ph.distance <= ground.distance + 0.05 || (ph.distance - ground.distance < 1.5 && this.build.nearBox(ph.piece, ground.point, 0.25, 0.8)))) {
       const pc = ph.piece, dmg = this.inv.ironAxe ? 60 : 35, left = Math.ceil(pc.h / dmg);
+      this.axePiece = pc;
       this.hud.setTargetHint(`Left click: break the ${PIECES[pc.t].name.toLowerCase()} (${Math.ceil(pc.h)}/${pc.maxH}, ${left} more hit${left > 1 ? 's' : ''})  ·  it drops what it's made of`);
       if (inp.mouseDown[0] && this.axeCooldown <= 0) {
         this.axeCooldown = 0.5; this.swing = 1;
@@ -1144,6 +1161,18 @@ export class Game {
     const name = { spear: 'Spear', bow: 'Bow', gun: 'Speargun' }[this.weapon];
     this.hud.setSlotLabel(SLOTS.indexOf('spear'), name);
     this.hud.toast(`${name}${this.weapon === 'bow' ? ` (${this.inv.arrow || 0} arrows)` : this.weapon === 'gun' ? ` (${this.inv.bolt || 0} bolts)` : ''}  ·  3: next weapon`, 1.5);
+  }
+  // An outline round the piece the axe would hit.
+  showAxeTarget() {
+    if (!this.axeBox) {
+      this.axeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.85, depthTest: false }));
+      this.axeBox.matrixAutoUpdate = false; this.axeBox.renderOrder = 4; this.scene.add(this.axeBox);
+    }
+    const pc = this.axePiece && this.build.pieces.get(this.axePiece.id);
+    this.axeBox.visible = !!pc;
+    if (!pc) return;
+    const b = pc.box, c = b.min.clone().add(b.max).multiplyScalar(0.5), sz = b.max.clone().sub(b.min).addScalar(0.04);
+    this.axeBox.matrix.compose(c.applyQuaternion(pc.q).add(pc.p), pc.q, sz);
   }
   mobHint(m) {
     const name = MOB[m.type].name;

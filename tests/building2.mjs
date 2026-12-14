@@ -6,8 +6,8 @@
 const { chromium } = await import(process.env.PW || 'playwright');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
-async function open(query, name = 'Tester') {
-  const page = await browser.newPage({ viewport: { width: 900, height: 560 } });
+async function open(query, name = 'Tester', ctx) { // ctx: open in the same browser profile as another page
+  const page = await (ctx || await browser.newContext({ viewport: { width: 900, height: 560 } })).newPage();
   page.on('pageerror', (e) => console.log('ERR', name, e.message));
   await page.goto(`http://localhost:8787/?debug&noloop&name=${name}&${query}`);
   await page.waitForFunction(() => window.__game && window.__game.running, null, { timeout: 120000 });
@@ -216,8 +216,8 @@ const took = await P2.evaluate(async (d) => {
 await P1.waitForTimeout(300);
 const p1left = await P1.evaluate(() => { window.__step(2); return { n: window.__game.drops.list.size, palm: window.__game.inv.palm }; });
 ok(took.palm === took.palm0 + 8 && took.left === 0 && p1left.n === 0 && p1left.palm === 0, `Ben walks over them and gets the wood; they're gone for Ana too (Ben ${took.palm0} -> ${took.palm}, Ana ${p1left.palm})`);
-// rejoining with the same name while the old connection still hangs on: no ghost
-const P3 = await open(`autostart=${code}&time=0.3`, 'Ana');
+// rejoining (same browser, same name) while the old connection still hangs on: no ghost
+const P3 = await open(`autostart=${code}&time=0.3`, 'Ana', P1.context());
 await P2.waitForTimeout(800);
 const names = await P2.evaluate(() => { window.__step(2); return [...window.__game.net.peers.values()]; });
 ok(names.filter((n) => n.toLowerCase() === 'ana').length === 1 && names.length === 2, `Ana comes back (her old connection still open) and Ben sees her once, not twice (${names.join(', ')})`);

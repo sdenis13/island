@@ -440,7 +440,7 @@ export class BuildTool {
     }
     this.marker = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe14a, depthTest: false, transparent: true }));
     this.marker.renderOrder = 4; this.marker.visible = false; scene.add(this.marker);
-    this.removeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xff6a50, transparent: true, opacity: 0.8, depthTest: false }));
+    this.removeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.7, depthTest: false }));
     this.removeBox.matrixAutoUpdate = false; this.removeBox.visible = false; this.removeBox.renderOrder = 4; scene.add(this.removeBox);
     this.plan = null; this.cooldown = 0;
   }
