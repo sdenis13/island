@@ -1,13 +1,13 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp } from './pieces.js';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, GRID, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp } from './pieces.js';
 import { patchPiece } from './shaders.js';
 import { hashString } from './noise.js';
 
 const CELL = 4;                 // spatial hash cell (m)
 const REACH = 6;                // how far you can build
 const SNAP_POINT = 0.35, SNAP_LINE = 0.28;
-const STEPS = [15, 5, 45, 90];  // rotation steps in degrees (T cycles)
+const STEPS = [90, 45, 15, 5];  // turning steps in degrees (T cycles); Z/X tilt in the finer of this and 15
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 const _qOpen = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
 
@@ -115,7 +115,8 @@ export class BuildWorld {
     const b = pc.box, p = new THREE.Vector3();
     const xs = [b.min.x, (b.min.x + b.max.x) / 2, b.max.x], ys = [b.min.y, (b.min.y + b.max.y) / 2, b.max.y], zs = [b.min.z, (b.min.z + b.max.z) / 2, b.max.z];
     for (const x of xs) for (const y of ys) for (const z of zs) {
-      if (PIECES[pc.t].tri && x / pc.l + y / 2 > 1.001) continue;
+      if (PIECES[pc.t].tri && x / pc.l + y / GRID > 1.001) continue;
+      if (PIECES[pc.t].stairs && y > stairTop(x) + 0.001) continue;
       p.set(x, y, z).applyMatrix4(pc.world);
       if (t.density(p.x, p.y, p.z) > -0.12) return true;
     }
@@ -321,8 +322,22 @@ export class BuildWorld {
       if (t2 < tmax) tmax = t2;
       if (tmin > tmax) return null;
     }
+    if (PIECES[pc.t].stairs) { // the steps: walk the ray through the box until it's under the step profile (it may start inside the box)
+      if (o.y <= stairTop(o.x) + 1e-4 && axis < 0) return null; // started inside the solid steps
+      for (let t = tmin; t <= tmax + 1e-6; t += 0.02) {
+        const hx = o.x + d.x * t, hy = o.y + d.y * t;
+        if (hy <= stairTop(hx) + 1e-4) {
+          const n = new THREE.Vector3();
+          if (t === tmin && axis >= 0) n.setComponent(axis, sign); else n.set(0, 1, 0);
+          // a ray going down lands on the step's top exactly
+          if (d.y < -0.5) { const top = stairTop(hx), tt = (o.y - top) / -d.y; if (tt >= 0) return { t: tt, normal: n.set(0, 1, 0) }; }
+          return { t, normal: n };
+        }
+      }
+      return null;
+    }
     if (axis < 0) return null; // started inside
-    if (PIECES[pc.t].tri) { const hx = o.x + d.x * tmin, hy = o.y + d.y * tmin; if (hx / pc.l + hy / 2 > 1.001) return null; }
+    if (PIECES[pc.t].tri) { const hx = o.x + d.x * tmin, hy = o.y + d.y * tmin; if (hx / pc.l + hy / GRID > 1.001) return null; }
     const n = new THREE.Vector3(); n.setComponent(axis, sign);
     return { t: tmin, normal: n };
   }
@@ -337,10 +352,12 @@ export class BuildWorld {
     best.normal = best.normalLocal.clone().applyQuaternion(best.piece.q);
     return best;
   }
-  pointInside(x, y, z, margin = 0, ids) {
+  // noStairs: ignore stairs (the player's knee-height checks: you step up stairs, you don't bump into them)
+  pointInside(x, y, z, margin = 0, ids, noStairs = false) {
     _v.set(x, y, z);
     for (const id of ids || this.near(x, z, x, z)) {
       const pc = this.pieces.get(id);
+      if (noStairs && pc.t === 'stairs') continue;
       if (x < pc.min.x - margin || x > pc.max.x + margin || y < pc.min.y - margin || y > pc.max.y + margin || z < pc.min.z - margin || z > pc.max.z + margin) continue;
       if (insideLocal(pc.t, pc.l, _v2.set(x, y, z).applyMatrix4(pc.inv), margin)) return true;
     }
@@ -387,7 +404,7 @@ function segRay(a, b, o, dir, far) {
   return { d: pa.distanceTo(pr), s, len: Math.sqrt(A) };
 }
 
-const TOOL_KEY = 'island-build-tool-v1';
+const TOOL_KEY = 'island-build-tool-v2'; // v2: 3 m grid, new rotation keys
 
 export class BuildTool {
   constructor(scene, world) {
@@ -466,10 +483,12 @@ export class BuildTool {
         this.len[this.type] = Math.max(LEN_MIN, Math.min(LEN_MAX, this.len[this.type] - inp.wheel * LEN_STEP));
       } else this.yaw = ((this.yaw + inp.wheel * s) % 360 + 360) % 360;
     }
-    if (inp.pressed('KeyQ')) this.tilt += s;
-    if (inp.pressed('KeyE')) this.tilt -= s;
-    if (inp.pressed('KeyZ')) this.twist += s;
-    if (inp.pressed('KeyX')) this.twist -= s;
+    // Q: flip it onto its side (a quarter roll around its own length). E: stand it up / lay it down. Z/X: tilt a little.
+    const fine = s >= 90 ? 15 : s;
+    if (inp.pressed('KeyQ')) this.twist += 90;
+    if (inp.pressed('KeyE')) this.tilt = Math.abs(this.tilt) < 45 ? this.tilt + 90 : this.tilt - Math.sign(this.tilt) * 90;
+    if (inp.pressed('KeyZ')) this.tilt += fine;
+    if (inp.pressed('KeyX')) this.tilt -= fine;
     if (inp.pressed('KeyT')) this.stepIdx = (this.stepIdx + 1) % STEPS.length;
     if (inp.pressed('KeyR')) this.resetRotation(camYaw);
     if (inp.pressed('KeyG')) this.anchor[this.type] = (this.anchor[this.type] + 1) % PIECES[this.type].anchors(1).length;
@@ -482,6 +501,7 @@ export class BuildTool {
   // Copy type, length, material and rotation from a placed piece (middle click).
   copyFrom(pc) {
     if (PIECES[pc.t].fixed) return;
+    if (pc.t === 'pole') { this.type = 'beam'; this.len.beam = pc.l; this.material = pc.m; this.yaw = 0; this.tilt = 90; this.twist = 0; this.remember(); return; } // old poles copy as an upright beam
     this.type = pc.t; this.len[pc.t] = pc.l; this.material = pc.m;
     const e = new THREE.Euler().setFromQuaternion(pc.q, 'YZX'), d = THREE.MathUtils.RAD2DEG;
     this.yaw = +(e.y * d).toFixed(2); this.tilt = +(e.z * d).toFixed(2); this.twist = +(e.x * d).toFixed(2);
@@ -543,7 +563,7 @@ export class BuildTool {
     else if (this.placeCheck && this.placeCheck(t, pos)) why = this.placeCheck(t, pos);
     else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
     else if (this.duplicate(t, l, pos, q)) why = 'Already built';
-    else if (support <= 0) why = 'Not enough support: add a pole or wall underneath';
+    else if (support <= 0) why = 'Not enough support: add a post (a standing beam) or a wall underneath';
     else if (missing) why = def.craft ? `Needs ${costs.map((c) => `${c.n} ${c.res}`).join(' + ')}` : `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0}). V changes the wood.`;
     // The piece we're looking at (for remove / repair / copy). A floor on bumpy ground has the ground poking up
     // through it in places; when the ground we hit is right at that piece, it still counts as aiming at the piece.
@@ -599,6 +619,7 @@ export class BuildTool {
     const t = this.type, f = (x) => `${+(+x).toFixed(1)}°`;
     const p = this.plan, sup = p && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
     if (PIECES[t].fixed) return `${PIECES[t].name} · turn ${f(this.yaw)} (mouse wheel) · Esc or a hotbar key to cancel`;
-    return `${PIECES[t].name} ${this.len[t].toFixed(2)} m · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)} tilt ${f(this.tilt)} twist ${f(this.twist)} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${sup}`;
+    const up = Math.abs(Math.abs(this.tilt) - 90) < 1 ? ' · standing' : Math.abs(this.tilt) > 0.5 ? ` · tilted ${f(this.tilt)}` : '', side = (((this.twist % 180) + 180) % 180) === 90 ? ' · on its side' : '';
+    return `${PIECES[t].name} ${t === 'stairs' ? `${this.len[t].toFixed(2)} m wide` : `${this.len[t].toFixed(2)} m`} · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)}${up}${side} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${sup}`;
   }
 }

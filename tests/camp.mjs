@@ -263,10 +263,16 @@ const birds = await A.evaluate(() => {
   // a spear hit kills a bird: meat and feathers
   g.inv.birdRaw = 0; g.inv.feather = 0;
   g.onKill('jf', 'fowl', g.net.id);
-  r.meat = g.inv.birdRaw; r.feather = g.inv.feather;
   m.clear();
   return { kinds, ...r };
 });
+await A.evaluate(async () => { // the bird drops where it fell: walk over it
+  const g = window.__game;
+  await new Promise((res) => setTimeout(res, 100)); window.__step(1);
+  for (const d of [...g.drops.list.values()]) { g.player.pos.set(d.p.x, d.p.y + 0.3, d.p.z); g.player.vel.set(0, 0, 0); window.__step(2); }
+  await new Promise((res) => setTimeout(res, 200)); window.__step(2);
+});
+Object.assign(birds, await A.evaluate(() => ({ meat: window.__game.inv.birdRaw, feather: window.__game.inv.feather })));
 ok(birds.kinds.length >= 1, `birds come out by day (${birds.kinds.join(', ')})`);
 ok(birds.flying && birds.high > 1 && birds.fowlAway > 2.5 && birds.landed, `come too close and a pigeon flies off (${birds.high} m up) and lands again; a junglefowl runs (${birds.fowlAway} m)`);
 ok(birds.meat === 1 && birds.feather === 2, 'a junglefowl gives meat and feathers');

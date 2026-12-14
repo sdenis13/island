@@ -1,6 +1,6 @@
-// Building regressions found in QA (Dec 2026): pieces on bumpy ground can be targeted (remove / repair / copy),
-// E only tilts the piece while building (doesn't open doors), there's no digging, removing a damaged
-// piece gives back only what's left of it, support numbers for towers and overhangs, and terrain has no inward
+// Building regressions found in QA (Dec 2026): pieces on bumpy ground can be targeted (break / repair / copy),
+// right click doesn't take pieces down (the axe does, and they drop their wood), E only stands the piece up while
+// building (doesn't open doors), there's no digging, even a damaged piece drops all its wood, support numbers for towers and overhangs, and terrain has no inward
 // faces (holes). Needs the game on :8787.
 const { chromium } = await import(process.env.PW || 'playwright');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -35,34 +35,44 @@ await ev(() => {
 });
 
 // 1) a floor on bumpy ground: every part of it can be aimed at
-await ev(() => { const g = window.__game, [x, , z] = window.B; g.selectSlot(6); g.tool.yaw = 0; T.look(x, g.gen.height(x, z + 1.5), z + 1.5); T.click(0); });
+await ev(() => { const g = window.__game, [x, , z] = window.B; g.selectSlot(5); g.tool.yaw = 0; T.look(x, g.gen.height(x, z + 1.5), z + 1.5); T.click(0); });
 await settle();
 const aimed = await ev(() => {
   const g = window.__game, f = [...g.build.pieces.values()].find((p) => p.t === 'floor');
   if (!f) return null;
-  let n = 0;
-  for (const u of [0.2, 1, 1.8]) for (const v of [0.2, 1, 1.8]) {
+  let n = 0, tried = 0;
+  for (const u of [0.2, 1.5, 2.8]) for (const v of [0.2, 1.5, 2.8]) {
     const pt = new g.camera.position.constructor(u, 0.05, v).applyQuaternion(f.q).add(f.p);
+    if (g.gen.height(pt.x, pt.z) > pt.y - 0.02) continue; // the ground is above the floor here: nothing to aim at
+    tried++;
     T.look(pt.x, pt.y, pt.z);
-    if (g.tool.plan?.hitPiece === f) n++;
+    if (g.tool.plan?.hitPiece === f) { n++; window.SPOT = [pt.x, pt.y, pt.z]; }
   }
-  return n;
+  return { n, tried };
 });
-ok(aimed === 9, `a floor on bumpy ground can be targeted anywhere on it (${aimed}/9 spots)`);
+ok(aimed.tried >= 1 && aimed.n === aimed.tried, `a floor on bumpy ground can be targeted wherever it shows (${aimed.n}/${aimed.tried} spots)`);
 
-// 2) right click removes it and gives the wood back
-const rm = await ev(() => { const g = window.__game, f = [...g.build.pieces.values()].find((p) => p.t === 'floor'), c = T.centre(f), palm = g.inv.palm; T.look(c.x, c.y, c.z); T.click(2); return { palm, id: f.id }; });
+// 2) right click leaves it; the axe breaks it and its 8 palm wood drop to the ground
+const rm = await ev(() => { const g = window.__game, f = [...g.build.pieces.values()].find((p) => p.t === 'floor'), c = window.SPOT, palm = g.inv.palm; T.look(c[0], c[1], c[2]); T.click(2); return { palm, id: f.id }; });
 await settle();
-const rm2 = await ev((id) => ({ gone: !window.__game.build.pieces.has(id), palm: window.__game.inv.palm }), rm.id);
-ok(rm2.gone && rm2.palm === rm.palm + 4, `right click removes it and refunds 4 palm wood (${rm.palm} -> ${rm2.palm})`);
+const still = await ev((id) => window.__game.build.pieces.has(id), rm.id);
+const brk = await ev(async (id) => {
+  const g = window.__game, c = window.SPOT;
+  g.player.pos.set(c[0], g.gen.height(c[0], c[2] + 2), c[2] + 2); g.player.vel.set(0, 0, 0); window.__step(2); // the axe reaches 3.4 m
+  g.selectSlot(1); T.look(c[0], c[1], c[2]);
+  for (let i = 0; i < 8 && g.build.pieces.has(id); i++) { g.axeCooldown = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; await new Promise((r) => setTimeout(r, 20)); window.__step(1); }
+  await new Promise((r) => setTimeout(r, 80)); window.__step(1);
+  return { gone: !g.build.pieces.has(id), drops: [...g.drops.list.values()].map((d) => d.items), palm: g.inv.palm, hint: document.getElementById('target-hint').textContent };
+}, rm.id);
+ok(still && brk.gone && (brk.drops.some((d) => d.palm === 8) || brk.palm === rm.palm + 8), `right click doesn't remove it; the axe breaks it and its 8 palm wood drop to the ground (${JSON.stringify(brk.drops)}, palm ${rm.palm} -> ${brk.palm})`);
 
-// 3) E while holding a piece only tilts it: a door you're looking at stays shut
+// 3) E while holding a piece only stands it up: a door you're looking at stays shut
 await ev(() => { const g = window.__game, [x, , z] = window.B; T.put('door', 1, x - 0.5, g.gen.height(x, z + 2.5) - 0.2, z + 2.5); });
 await settle();
 const e = await ev(() => { const g = window.__game, d = [...g.build.pieces.values()].find((p) => p.t === 'door'), c = T.centre(d); g.selectSlot(3); g.tool.tilt = 0; T.look(c.x, c.y, c.z); window.__step(1); const hint = document.getElementById('target-hint').textContent; T.key('KeyE'); return { tilt: g.tool.tilt, hint }; });
 await settle();
 const doorOpen = await ev(() => [...window.__game.build.pieces.values()].find((p) => p.t === 'door').o);
-ok(e.tilt !== 0 && !doorOpen && !/open the/.test(e.hint), `E tilts the plank (${e.tilt}°) and leaves the door shut`);
+ok(Math.abs(e.tilt) === 90 && !doorOpen && !/open the/.test(e.hint), `E stands the plank up (${e.tilt}°) and leaves the door shut`);
 await ev(() => { const g = window.__game, d = [...g.build.pieces.values()].find((p) => p.t === 'door'), c = T.centre(d); g.selectSlot(1); g.player.pos.set(c.x, g.gen.height(c.x, c.z + 2), c.z + 2); g.player.vel.set(0, 0, 0); window.__step(2); T.look(c.x, c.y, c.z); T.key('KeyE'); });
 await settle();
 ok(await ev(() => [...window.__game.build.pieces.values()].find((p) => p.t === 'door').o), 'with the axe in hand, E opens the door');
@@ -78,24 +88,29 @@ const nodig = await ev(() => {
 });
 ok(/Rod/.test(nodig.slot) && nodig.before === nodig.after, `there's no digging: slot 1 is the fishing rod and the ground stays put (${JSON.stringify(nodig)})`);
 
-// 5) removing a damaged piece gives back only what's left of it
-await ev(() => { const g = window.__game, [x, , z] = window.B, X = Math.round(x) - 4, Z = Math.round(z); T.put('wall', 2, X - 1, g.gen.height(X, Z) - 0.2, Z); });
+// 5) a damaged wall breaks sooner, and still drops all of its wood
+await ev(() => { const g = window.__game, [x, , z] = window.B, X = Math.round(x) - 4, Z = Math.round(z); for (const id of [...g.drops.list.keys()]) g.drops.remove(id); T.put('wall', 3, X - 1, g.gen.height(X, Z) - 0.2, Z); });
 await settle();
-const dmg = await ev(() => { const g = window.__game, w = [...g.build.pieces.values()].find((p) => p.t === 'wall'); g.build.setHp(w.id, w.maxH * 0.25); g.selectSlot(7); const c = T.centre(w); const palm = g.inv.palm; g.player.pos.set(c.x, g.gen.height(c.x, c.z + 2.5), c.z + 2.5); g.player.vel.set(0, 0, 0); window.__step(2); T.look(c.x, c.y, c.z); T.click(2); return palm; });
-await settle();
-const dmg2 = await ev(() => window.__game.inv.palm);
-ok(dmg2 === dmg + 1, `a wall at a quarter health gives back 1 of its 4 wood (${dmg} -> ${dmg2})`);
+const dmg = await ev(async () => {
+  const g = window.__game, w = [...g.build.pieces.values()].find((p) => p.t === 'wall');
+  w.h = w.maxH * 0.25; w.rec.h = w.h; g.selectSlot(1); const c = T.centre(w);
+  g.player.pos.set(c.x, g.gen.height(c.x, c.z + 2.5), c.z + 2.5); g.player.vel.set(0, 0, 0); window.__step(2); T.look(c.x, c.y, c.z);
+  g.axeCooldown = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false;
+  await new Promise((r) => setTimeout(r, 80)); window.__step(1);
+  return { gone: !g.build.pieces.has(w.id), drops: [...g.drops.list.values()].map((d) => d.items) };
+});
+ok(dmg.gone && dmg.drops.some((d) => d.palm === 8), `a wall at a quarter health breaks in one hit and drops all 8 of its wood (${JSON.stringify(dmg.drops)})`);
 
-// 6) support: a wooden pole tower and an overhang hold, then give out
+// 6) support: a tower of upright beams (posts) holds, then gives out
 const sup = await ev(async () => {
   const g = window.__game, V = g.camera.position.constructor, [x, , z] = window.B, gy = g.gen.height(x + 12, z);
-  const q = () => { g.tool.yaw = 0; g.tool.tilt = 0; g.tool.twist = 0; return g.tool.orientation(); };
+  const q = () => { g.tool.yaw = 0; g.tool.tilt = 90; g.tool.twist = 0; return g.tool.orientation(); };
   const wait = () => new Promise((r) => setTimeout(r, 30));
   let levels = 0;
-  for (let i = 0; i < 20; i++) { const s = g.build.previewSupport('pole', 'wood', 2, new V(x + 12, gy + i * 2, z), q()); if (!(s > 0)) break; T.put('pole', 2, x + 12, gy + i * 2, z); await wait(); levels++; }
+  for (let i = 0; i < 30; i++) { const s = g.build.previewSupport('beam', 'wood', 3, new V(x + 12, gy + i * 3, z), q()); if (!(s > 0)) break; g.tool.type = 'beam'; g.tool.len.beam = 3; g.tool.plan = { t: 'beam', l: 3, m: 'wood', pos: new V(x + 12, gy + i * 3, z), q: q(), attach: [] }; g.net.sendBuild({ op: 'add', pc: g.tool.newRecord() }); await wait(); levels++; }
   return { levels };
 });
-ok(sup.levels >= 8 && sup.levels <= 16, `a wooden pole tower holds ${sup.levels} levels before it needs more support`);
+ok(sup.levels >= 8 && sup.levels <= 20, `a tower of wooden posts holds ${sup.levels} levels (${sup.levels * 3} m) before it needs more support`);
 
 // 7) the terrain mesh has no faces pointing into the ground (they show up as see-through holes)
 const holes = await ev(() => {

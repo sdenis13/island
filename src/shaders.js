@@ -96,18 +96,15 @@ export function patchDetail(material) {
           vec3 sn = normalize(vWorldN);
           if (length(vWorldN) < 0.01) sn = fn;
           vec3 asn = abs(sn);
-          float up = onGridTest(an, w) ? an.y : asn.y;
+          float up = asn.y;
           float dist = length(w - cameraPosition);
           float fine = 1.0 - smoothstep(7.0, 20.0, dist);
           float mid = 1.0 - smoothstep(18.0, 55.0, dist);
           // surface coordinates: top faces use x/z, walls use the wall's own plane
           vec2 uv = up > 0.6 ? w.xz : (asn.x > asn.z ? w.zy : w.xy);
 
-          // faces of dug or filled cubes lie exactly on the half-metre grid (natural ground never does)
+          // (dug cubes used to be outlined here; with no more digging that only drew stray tiles on flat beaches)
           vec2 fuv = vec2(0.0); float onGrid = 0.0;
-          if (an.y > 0.999 && abs(fract(w.y) - 0.5) < 0.015) { fuv = w.xz; onGrid = 1.0; }
-          else if (an.x > 0.999 && abs(fract(w.x) - 0.5) < 0.015) { fuv = w.zy; onGrid = 1.0; }
-          else if (an.z > 0.999 && abs(fract(w.z) - 0.5) < 0.015) { fuv = w.xy; onGrid = 1.0; }
           dugLift = onGrid;
           if (onGrid > 0.5) { // dug earth shows soil, not grass
             vec3 c0 = diffuseColor.rgb;
@@ -294,9 +291,9 @@ export function patchPiece(material, { axis = 'x', boards = false, kind = 'wood'
           float grain = sin(across * 70.0 + wav + bt * 40.0) * 0.5 + 0.5;
           float grain2 = pNoise(vec3(a * 0.9, across * 35.0, cr.y * 35.0 + bt * 7.0));
           mul *= mix(1.0, mix(0.86, 1.08, grain) * mix(0.93, 1.06, grain2), mid);
-          ${boards ? 'mul *= mix(1.0, 0.5, pLine(across * 4.0, 0.012) * mid);' : ''}
+          ${boards ? 'mul *= mix(1.0, 0.8, pLine(across * 4.0, 0.006) * mid);' : ''}
           // butt joints where boards meet end to end, staggered
-          ${boards ? 'mul *= mix(1.0, 0.6, pLine(a / 2.4 + bt, 0.004) * mid);' : ''}
+          ${boards ? 'mul *= mix(1.0, 0.85, pLine(a / 2.4 + bt, 0.003) * mid);' : ''}
           vec2 kp = vec2(a * 1.4, across * 4.0);
           vec2 kid = floor(kp); float kr = pHash(vec3(kid, pr * 5.0));
           float knot = kr < 0.12 ? 1.0 - smoothstep(0.08, 0.16, length((fract(kp) - 0.5) * vec2(1.0, 2.2))) : 0.0;

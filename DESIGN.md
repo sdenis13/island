@@ -64,6 +64,18 @@ Inspiration: Valheim (snap points + structural support), Sons of the Forest (log
 1. Good feel of the placement tool (picking the right snap among many candidates, not fighting the player). Expect several rounds of tuning.
 2. Free angles make collisions and creature path-finding harder than on a block grid. Plan: pieces are rasterised into a coarse 0.5 m "occupancy grid" used for creature path-finding and simple overlap checks; players collide with the real piece boxes.
 
+**As built (Dec 2026 feedback round):** grid GRID = 3 m (walls 3 m, floors 3×3), boards T = 0.1 m thick, planks 0.25 m
+wide and T thick, beams T×T. Boards are one solid slab (the shader draws faint board lines). Planks have snap lines one
+board-width to each side (and one thickness above/below) so they lie side by side with no gap; a beam's end anchor on a
+plank's end point continues it in line. Poles are legacy (kept for old worlds; copying one gives an upright beam).
+Stairs: 3 m run, 3 m rise, 10 steps, width = length (scaled along z); collision follows the steps (`stairTop`), and the
+player's knee-height checks ignore stairs so you climb them. Turning: wheel (90° default step), Q = quarter roll around
+the piece's length, E = stand up / lay down (±90° tilt), Z/X = 15° tilt. Removal: the axe hits pieces (35, iron 60) via
+build op `hit` (server: any player, rate-limited, chests must be empty); at 0 the server deletes it (`broke: 1`) and
+the breaker drops its full cost; pieces that fall in a collapse drop half. Drops: server table `drops` (30 min), op
+`add` from the dropper and `take` (first wins). Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
+of height, so no wall or floor can be skipped.
+
 ## Archipelago and travel
 - World about 1.5 × 1.5 km of ocean to start (can grow), with 6–8 islands. Chunks stream in around each player; distant islands show as low-detail silhouettes.
 - Each island has its own look, dangers and resources, so travel is necessary:

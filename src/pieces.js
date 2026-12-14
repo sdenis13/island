@@ -9,7 +9,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const LEN_MIN = 0.5, LEN_MAX = 4, LEN_STEP = 0.25;
+export const LEN_MIN = 0.5, LEN_MAX = 6, LEN_STEP = 0.25;
+// The building grid: walls are GRID tall and floors GRID deep; every board (floors, walls, planks) is T thick and
+// BOARD wide; a beam is T x T, so it lines up with the end of a plank like the plank carrying on.
+export const GRID = 3, T = 0.1, BOARD = 0.25, STAIR_STEPS = 10;
+// The top of the stairs' step under local x (stairs climb GRID over a run of GRID).
+export const stairTop = (x) => Math.min(GRID, (Math.floor(Math.max(0, x) / (GRID / STAIR_STEPS)) + 1) * (GRID / STAIR_STEPS));
 // Each material comes from a different resource (res), holds a different amount of weight (lower loss = stronger)
 // and takes a different beating from raids (hp).
 export const MATERIALS = {
@@ -46,51 +51,64 @@ function rectFeatures(c) {
 }
 
 export const PIECES = {
+  // A plank: one board, as thick as a floor. Snap lines one board-width to each side (and one thickness above and
+  // below) lay the next plank right against it, with no gap.
   plank: {
-    name: 'Plank', key: 'Digit2', len: 2,
-    box: (l) => ({ min: v(0, -0.025, -0.125), max: v(l, 0.025, 0.125) }),
-    features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)]] }),
+    name: 'Plank', len: GRID,
+    box: (l) => ({ min: v(0, -T / 2, -BOARD / 2), max: v(l, T / 2, BOARD / 2) }),
+    features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)], ...[-1, 1].map((sd) => [v(0, 0, sd * BOARD), v(l, 0, sd * BOARD)]), ...[-1, 1].map((sd) => [v(0, sd * T, 0), v(l, sd * T, 0)])] }),
     anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
-    rest: 0.025,
+    rest: T / 2,
   },
+  // A beam: square, as thick as a plank (stand it up with E for a post).
   beam: {
-    name: 'Beam', key: 'Digit3', len: 2,
-    box: (l) => ({ min: v(0, -0.1, -0.1), max: v(l, 0.1, 0.1) }),
-    features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)]] }),
+    name: 'Beam', len: GRID,
+    box: (l) => ({ min: v(0, -T / 2, -T / 2), max: v(l, T / 2, T / 2) }),
+    features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)], ...[-1, 1].map((sd) => [v(0, 0, sd * T), v(l, 0, sd * T)])] }),
     anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
-    rest: 0.1,
+    rest: T / 2,
   },
+  // Poles can't be made any more (beams stood on end do the job); ones already built stay.
   pole: {
-    name: 'Pole', key: 'Digit4', len: 2, axisY: true,
+    name: 'Pole', len: 2, axisY: true, legacy: true,
     box: (l) => ({ min: v(-0.1, 0, -0.1), max: v(0.1, l, 0.1) }),
     features: (l) => ({ points: quarters(l).map((y) => v(0, y, 0)), lines: [[v(0, 0, 0), v(0, l, 0)]] }),
     anchors: (l) => [{ name: 'bottom', p: v(0, 0, 0) }, { name: 'middle', p: v(0, l / 2, 0) }, { name: 'top', p: v(0, l, 0) }],
     rest: 0,
   },
   floor: {
-    name: 'Floor', key: 'Digit5', len: 2,
-    box: (l) => ({ min: v(0, -0.05, 0), max: v(l, 0.05, 2) }),
-    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 0, 2), v(0, 0, 2)]),
-    anchors: (l) => [{ name: 'corner', p: v(0, 0, 0) }, { name: 'edge middle', p: v(l / 2, 0, 0) }, { name: 'centre', p: v(l / 2, 0, 1) }, { name: 'side middle', p: v(0, 0, 1) }],
-    rest: 0.05,
+    name: 'Floor', len: GRID,
+    box: (l) => ({ min: v(0, -T / 2, 0), max: v(l, T / 2, GRID) }),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 0, GRID), v(0, 0, GRID)]),
+    anchors: (l) => [{ name: 'corner', p: v(0, 0, 0) }, { name: 'edge middle', p: v(l / 2, 0, 0) }, { name: 'centre', p: v(l / 2, 0, GRID / 2) }, { name: 'side middle', p: v(0, 0, GRID / 2) }],
+    rest: T / 2,
   },
   wall: {
-    name: 'Wall', key: 'Digit6', len: 2,
-    box: (l) => ({ min: v(0, 0, -0.05), max: v(l, 2, 0.05) }),
-    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 2, 0), v(0, 2, 0)]),
-    anchors: (l) => [{ name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }, { name: 'side middle', p: v(0, 1, 0) }, { name: 'top middle', p: v(l / 2, 2, 0) }],
+    name: 'Wall', len: GRID,
+    box: (l) => ({ min: v(0, 0, -T / 2), max: v(l, GRID, T / 2) }),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, GRID, 0), v(0, GRID, 0)]),
+    anchors: (l) => [{ name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }, { name: 'side middle', p: v(0, GRID / 2, 0) }, { name: 'top middle', p: v(l / 2, GRID, 0) }],
     rest: 0,
   },
   triangle: {
-    name: 'Triangle', key: 'Digit7', len: 2, tri: true,
-    box: (l) => ({ min: v(0, 0, -0.05), max: v(l, 2, 0.05) }),
+    name: 'Triangle', len: GRID, tri: true,
+    box: (l) => ({ min: v(0, 0, -T / 2), max: v(l, GRID, T / 2) }),
     features: (l) => {
-      const c = [v(0, 0, 0), v(l, 0, 0), v(0, 2, 0)];
+      const c = [v(0, 0, 0), v(l, 0, 0), v(0, GRID, 0)];
       const points = [...c], lines = [];
       for (let i = 0; i < 3; i++) { const a = c[i], b = c[(i + 1) % 3]; points.push(a.clone().add(b).multiplyScalar(0.5)); lines.push([a, b]); }
       return { points, lines };
     },
-    anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, 2, 0) }],
+    anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, GRID, 0) }],
+    rest: 0,
+  },
+  // Stairs: climb one storey (GRID) over one floor's depth (GRID) in STAIR_STEPS steps; the length is their width.
+  // The top edge snaps onto a floor's edge, the bottom edge onto the floor below.
+  stairs: {
+    name: 'Stairs', len: 1.5, axisZ: true, stairs: true,
+    box: (l) => ({ min: v(0, 0, 0), max: v(GRID, GRID, l) }),
+    features: (l) => ({ points: [v(0, 0, 0), v(0, 0, l), v(0, 0, l / 2), v(GRID, GRID, 0), v(GRID, GRID, l), v(GRID, GRID, l / 2)], lines: [[v(0, 0, 0), v(0, 0, l)], [v(GRID, GRID, 0), v(GRID, GRID, l)]] }),
+    anchors: (l) => [{ name: 'top edge middle', p: v(GRID, GRID, l / 2) }, { name: 'bottom edge middle', p: v(0, 0, l / 2) }, { name: 'top corner', p: v(GRID, GRID, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }],
     rest: 0,
   },
   // Furniture: made in the crafting menu, placed like a piece (nothing snaps to it).
@@ -110,9 +128,9 @@ export const PIECES = {
   },
   // Door: hinged on its left edge, opened and closed with E. Made wider (Shift+wheel) it becomes a gate.
   door: {
-    name: 'Door', key: 'Digit0', len: 1,
-    box: (l) => ({ min: v(0, 0, -0.04), max: v(l, 2.2, 0.04) }),
-    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 2.2, 0), v(0, 2.2, 0)]),
+    name: 'Door', len: 1.25,
+    box: (l) => ({ min: v(0, 0, -0.04), max: v(l, 2.4, 0.04) }),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 2.4, 0), v(0, 2.4, 0)]),
     anchors: (l) => [{ name: 'hinge corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }],
     rest: 0,
   },
@@ -218,7 +236,7 @@ export const PIECES = {
 export const PIECE_KEYS = Object.keys(PIECES);
 
 // Wood needed per metre of length.
-const COST_PER_M = { plank: 0.5, beam: 1, pole: 0.5, floor: 2, wall: 2, triangle: 1, door: 2 };
+const COST_PER_M = { plank: 0.5, beam: 0.5, pole: 0.5, floor: 8 / 3, wall: 8 / 3, triangle: 4 / 3, door: 2, stairs: 4 }; // a 3 m floor or wall: 8 wood, one palm tree
 export const pieceCost = (t, l) => Math.max(1, Math.ceil(l * COST_PER_M[t] - 1e-6));
 // Everything a piece costs, as [{ res, n }] (wood pieces cost their wood; furniture has its own recipe).
 export function pieceCosts(t, l, m) {
@@ -233,6 +251,7 @@ export function supportLoss(t, m, q) {
   _ax.set(t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 0 : 1, t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 1 : 0, 0).applyQuaternion(q);
   let upright = Math.abs(_ax.y);                       // length axis (or wall height) pointing up
   if (t === 'floor') upright = Math.sqrt(Math.max(0, 1 - _ax.y * _ax.y)); // a floor's local Y is its normal
+  if (t === 'stairs') upright = 0.5; // a flight of stairs leans on what's at each end
   const k = t === 'beam' ? 0.75 : t === 'plank' ? 1.1 : 1;
   return (0.3 - 0.22 * upright) * k * (MATERIALS[m]?.loss ?? 1);
 }
@@ -241,7 +260,8 @@ export function supportLoss(t, m, q) {
 export function insideLocal(type, l, p, margin = 0) {
   const b = PIECES[type].box(l);
   if (p.x < b.min.x - margin || p.x > b.max.x + margin || p.y < b.min.y - margin || p.y > b.max.y + margin || p.z < b.min.z - margin || p.z > b.max.z + margin) return false;
-  if (PIECES[type].tri && p.x / l + p.y / 2 > 1 + margin) return false;
+  if (PIECES[type].tri && p.x / l + p.y / GRID > 1 + margin) return false;
+  if (PIECES[type].stairs && p.y > stairTop(p.x) + margin) return false;
   return true;
 }
 
@@ -264,8 +284,8 @@ function strip(geo) { for (const k of Object.keys(geo.attributes)) if (k !== 'po
 let solidBoards = false; // stone and metal pieces are one solid slab (no gaps between boards)
 function boards(count, across, along, thick, axisAcross) {
   // `count` boards side by side with small gaps; boards run along X (length 1), stacked along `axisAcross`
-  if (solidBoards) { count = 1; }
-  const parts = [], w = across / count, gap = solidBoards ? 0 : 0.012;
+  count = 1; // solid: no gaps between boards (the shader draws faint board lines on wood)
+  const parts = [], w = across / count, gap = 0;
   for (let i = 0; i < count; i++) {
     const g = axisAcross === 'z' ? new THREE.BoxGeometry(1, thick, w - gap) : new THREE.BoxGeometry(1, w - gap, thick);
     if (axisAcross === 'z') g.translate(0.5, 0, w * (i + 0.5)); else g.translate(0.5, w * (i + 0.5), 0);
@@ -281,11 +301,17 @@ export function pieceGeometry(type, solid = false) {
 function pieceGeometryInner(type) {
   let g;
   switch (type) {
-    case 'plank': g = colorize(strip(new THREE.BoxGeometry(1, 0.05, 0.25).translate(0.5, 0, 0)), 1); break;
-    case 'beam': g = colorize(strip(new THREE.BoxGeometry(1, 0.2, 0.2).translate(0.5, 0, 0)), 0.92); break;
+    case 'plank': g = colorize(strip(new THREE.BoxGeometry(1, T, BOARD).translate(0.5, 0, 0)), 0.95); break;
+    case 'beam': g = colorize(strip(new THREE.BoxGeometry(1, T, T).translate(0.5, 0, 0)), 0.9); break;
+    case 'stairs': { // solid steps, unit width along z (scaled by the length)
+      const parts = [], r = GRID / STAIR_STEPS;
+      for (let i = 0; i < STAIR_STEPS; i++) parts.push(colorize(strip(new THREE.BoxGeometry(GRID - i * r, r, 1).translate(i * r + (GRID - i * r) / 2, i * r + r / 2, 0.5)), i % 2 ? 0.88 : 0.95));
+      g = mergeGeometries(parts);
+      break;
+    }
     case 'pole': g = colorize(strip(new THREE.CylinderGeometry(0.1, 0.1, 1, 7).translate(0, 0.5, 0)), 0.9); break;
-    case 'floor': g = boards(8, 2, 1, 0.1, 'z'); break;
-    case 'wall': g = boards(8, 2, 1, 0.1, 'y'); break;
+    case 'floor': g = boards(1, GRID, 1, T, 'z'); break;
+    case 'wall': g = boards(1, GRID, 1, T, 'y'); break;
     case 'bench': {
       const parts = [colorize(strip(new THREE.BoxGeometry(1.4, 0.1, 0.8).translate(0, 0.87, 0)), 1)];
       for (const x of [-0.6, 0.6]) for (const z of [-0.32, 0.32]) parts.push(colorize(strip(new THREE.BoxGeometry(0.1, 0.82, 0.1).translate(x, 0.41, z)), 0.8));
@@ -312,9 +338,9 @@ function pieceGeometryInner(type) {
     }
     case 'door': {
       g = boards(4, 1, 1, 0.08, 'y');           // planks standing on end...
-      g.rotateZ(Math.PI / 2); g.translate(1, 0, 0); g.scale(1, 2.2, 1);
+      g.rotateZ(Math.PI / 2); g.translate(1, 0, 0); g.scale(1, 2.4, 1);
       const parts = [g];
-      for (const y of [0.35, 1.85]) parts.push(colorize(strip(new THREE.BoxGeometry(1, 0.12, 0.12).translate(0.5, y, 0)), 0.6)); // ...held by two cross battens
+      for (const y of [0.35, 2.05]) parts.push(colorize(strip(new THREE.BoxGeometry(1, 0.12, 0.12).translate(0.5, y, 0)), 0.6)); // ...held by two cross battens
       parts.push(colorize(strip(new THREE.BoxGeometry(0.06, 0.06, 0.16).translate(0.85, 1.05, 0)), 0.3)); // handle
       g = mergeGeometries(parts);
       break;
@@ -436,8 +462,8 @@ function pieceGeometryInner(type) {
       break;
     }
     case 'triangle': {
-      const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, 2)]);
-      g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false }).translate(0, 0, -0.05);
+      const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, GRID)]);
+      g = new THREE.ExtrudeGeometry(s, { depth: T, bevelEnabled: false }).translate(0, 0, -T / 2);
       g = colorize(strip(g), 0.95);
       break;
     }
@@ -450,6 +476,6 @@ function pieceGeometryInner(type) {
 // Instance matrix for a piece (length scales the unit geometry along its length axis).
 const _s = new THREE.Vector3();
 export function pieceMatrix(type, l, p, q, out = new THREE.Matrix4()) {
-  if (PIECES[type].axisY) _s.set(1, l, 1); else _s.set(l, 1, 1);
+  if (PIECES[type].axisY) _s.set(1, l, 1); else if (PIECES[type].axisZ) _s.set(1, 1, l); else _s.set(l, 1, 1);
   return out.compose(p, q, _s);
 }

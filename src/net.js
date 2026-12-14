@@ -36,6 +36,7 @@ export class Net {
             this.seats = msg.seats || {};
             this.ending = msg.ending || null; // the story's ending, if someone has brewed the draught
             this.quest = msg.quest || null;   // how far along the shared quest trail this world is
+            this.drops = msg.drops || [];     // things lying on the ground
             this.peers.clear();
             for (const p of msg.peers) this.peers.set(p.id, p.name);
             this.peers.set(this.id, name);
@@ -51,6 +52,7 @@ export class Net {
           case 'notice': this.emit('notice', msg.text); return;
           case 'ending': this.emit('ending', msg.ending, msg.from); return;
           case 'quest': this.emit('quest', msg.q, msg.done, msg.from); return;
+          case 'drop': this.emit('drop', msg, msg.from); return;
           case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
           case 'veh': this.emit('veh', msg, msg.from); return;
           case 'seats': this.emit('seats', msg.seats); return;
@@ -111,6 +113,15 @@ export class Net {
   sendQuest(s) {
     if (this.offline || !this.ws || this.ws.readyState !== 1) { queueMicrotask(() => this.emit('quest', { s: s + 1, by: this.peers.get(this.id) || 'you', at: this.now() }, s, this.id)); return; }
     this.ws.send(JSON.stringify({ t: 'quest', s }));
+  }
+  // Things on the ground: { op: 'add', d } / { op: 'take', id }. Offline: we are the server.
+  sendDrop(op) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) {
+      const o = this.offlineDrop ? this.offlineDrop(op) : null;
+      if (o) queueMicrotask(() => this.emit('drop', { t: 'drop', ...o, from: this.id }, this.id));
+      return;
+    }
+    this.ws.send(JSON.stringify({ t: 'drop', ...op }));
   }
   // Gardening: { op: 'add', pl } / { op: 'reap', id } / { op: 'del', id }. Echoed to everyone, us included.
   sendPlant(op) {

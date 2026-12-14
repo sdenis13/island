@@ -15,15 +15,16 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Tools | 1 fishing rod, 2 axe, 3 spear, 4 plank, 5 beam, 6 pole, 7 floor, 8 wall, 9 triangle |
+| Tools | 1 fishing rod, 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 plank, 5 beam, 6 floor, 7 wall, 8 triangle, 9 stairs, 0 door |
 | Survival | F eats your best food, H uses a bandage, E on a bed sets where you wake up |
-| Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates |
+| Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
+| Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
 | Crafting | Tab opens the crafting menu |
 | Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off, Shift+E picks it up |
 | Torch | L lights or puts out your torch |
-| Build | Left click builds the green ghost, right click removes the piece outlined in red, middle click copies a piece |
-| Rotate | Mouse wheel turns, Q/E tilts, Z/X twists, T changes the angle step (15° → 5° → 45° → 90°), R resets |
-| Shape | Shift + mouse wheel cuts the length (0.5–4 m in 0.25 m steps), G picks which point of the piece joins, V changes the wood |
+| Build | Left click builds the green ghost, middle click copies a piece; break a piece with the axe and it drops what it was made of |
+| Rotate | Mouse wheel turns (90° steps; T: 45° → 15° → 5°), Q flips it onto its side, E stands it up / lays it down, Z/X tilt it 15°, R resets |
+| Shape | Shift + mouse wheel cuts the length (0.5–6 m in 0.25 m steps; stairs: the width), G picks which point of the piece joins, V changes the wood |
 | Map | M (shows islands and your friends) |
 | Menu | Esc (invite link, settings, leave) |
 
@@ -82,8 +83,15 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   shuts her shell; strike while she sings, just before she attacks. They won't come near a campfire, walls keep them out,
   and at dawn they go back to the sea. The more rare plants you carry, the more of them come, and if they kill you they
   take one back. One player's game runs the creatures for everyone; if that player leaves, another takes over.
-- **Support:** every piece needs a path down to the ground. Upright pieces (poles, walls) carry weight well; horizontal ones
-  (floors, beams, planks) lose support with each step away from a post, so overhangs need poles or walls underneath. Hardwood is
+- **Pieces:** walls are 3 m tall and floors 3 × 3 m (a 3 m floor or wall costs 8 wood: one palm). Boards are solid; planks
+  are as thick as a floor and snap right alongside each other; a beam is square, as thick as a plank, and snaps onto a
+  plank's end like it carries on (stand it up with E for a post). Stairs climb one storey over one floor. Old poles
+  still stand but can't be made any more. You can't walk through walls or floors.
+- **Drops:** a broken piece drops all it was made of (pieces that fall down drop half); felled trees, broken rocks, cut
+  bushes and killed animals drop theirs too. Everyone sees drops and the first to walk over one gets it; they last 30 min.
+- **Compass** under the clock (the quest marker shows on it). **I → Quest log** lists every quest step, done and to come.
+- **Support:** every piece needs a path down to the ground. Upright pieces (posts, walls) carry weight well; horizontal ones
+  (floors, beams, planks) lose support with each step away from a post, so overhangs need posts or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
   Removing a support makes whatever loses support fall down.
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
@@ -186,6 +194,7 @@ node tests/story.mjs    # the six plants and their catches, the camellia on the 
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
+node tests/building2.mjs # 3 m pieces, solid boards, plank/beam snapping, Q/E turning, stairs, no walking through walls, the bow, compass, quest log, shared drops, no ghost on rejoin
 node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo), the dive set, spear and speargun underwater, windmill/cable/battery/compressor/lamp, the quest trail offline and shared online
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
@@ -220,7 +229,9 @@ src/fishing.js        the fishing rod: cast, bite, reel
 src/predators.js      predators: models, chase-and-give-up AI, water movement, where they live
 src/diving.js         the dive set and its air, the speargun and bolts, loot boxes and what's in them, the sunken tender
 src/power.js          electricity: wind, networks of touching machines and cable, battery charge, the compressor, lamps
-src/quests.js         the shared quest trail: steps, how-to text, checks, the on-screen marker
+src/quests.js         the shared quest trail: steps, how-to text (from the real recipes), checks, the on-screen marker
+src/drops.js          things lying on the ground: shared, picked up by walking over them
+src/bow.js            the bow: draw, release, arrows
 src/story.js          the story: the six species, Mara's letter, the endings, where the plants grow
 src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags

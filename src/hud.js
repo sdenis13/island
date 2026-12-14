@@ -55,6 +55,30 @@ export class Hud {
     if ($('tank-time').textContent !== t) $('tank-time').textContent = t;
     row.classList.toggle('low', secs < 30);
   }
+  // The compass: heading in degrees (0 = north, 90 = east); mark: bearing of the quest marker, or null.
+  setCompass(heading, mark) {
+    const c = this.compassEl || (this.compassEl = $('compass'));
+    const key = `${Math.round(heading)}|${mark === null ? '' : Math.round(mark)}`;
+    if (!c || key === this.compassKey) return;
+    this.compassKey = key;
+    const g = c.getContext('2d'), W = c.width, H = c.height, PX = 2.2; // pixels per degree
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(8,30,38,0.55)'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
+    const rel = (b) => (((b - heading) % 360) + 540) % 360 - 180;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let b = 0; b < 360; b += 15) {
+      const x = W / 2 + rel(b) * PX;
+      if (x < 4 || x > W - 4) continue;
+      const card = b % 90 === 0, half = b % 45 === 0;
+      if (half) { g.fillStyle = card ? (b === 0 ? '#ff7a6a' : '#fff3d6') : '#bfe8e0'; g.font = `bold ${card ? 13 : 10}px Trebuchet MS, sans-serif`; g.fillText(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][b / 45], x, H / 2 + 1); }
+      else { g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(x - 0.5, H - 8, 1, 5); }
+    }
+    if (mark !== null) {
+      const r = Math.max(-52, Math.min(52, rel(mark))), x = W / 2 + r * PX;
+      g.fillStyle = '#ffd24a'; g.beginPath(); g.moveTo(x, 2); g.lineTo(x + 5, 7); g.lineTo(x, 12); g.lineTo(x - 5, 7); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#fff'; g.fillRect(W / 2 - 1, H - 4, 2, 4); g.fillRect(W / 2 - 1, 0, 2, 3);
+  }
   setPoison(v) { if (v !== this.poisoned) { this.poisoned = v; document.getElementById('bar-hp')?.classList.toggle('poisoned', v); } }
   flashHurt(k) {
     const el = $('hurt');

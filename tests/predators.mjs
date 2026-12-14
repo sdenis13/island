@@ -96,7 +96,7 @@ const water = await page.evaluate(() => {
   T.sim([p], 3);
   const dry = !!m.list.get('sh').aggro;
   p.water = true;
-  T.sim([p], 6);
+  T.sim([p], 12); // (how soon it lands a bite varies: it circles, then lunges)
   const bites = T.events.length;
   p.water = false; // climbs out
   T.sim([p], 2);
@@ -120,7 +120,8 @@ const venom = await page.evaluate(() => {
   g.bitten(5, null, 'komodo', { dps: 1.2, t: 10 });
   g.inv.tea = 1; g.food = 100; g.eat();
   const tea = !g.poison;
-  g.inv.meatRaw = 0; g.onKill('nope', 'croc', g.net.id); const meat = g.inv.meatRaw;
+  let got = null; const spawn = g.drops.spawn.bind(g.drops); g.drops.spawn = (items, p) => { got = items; spawn(items, p); }; // (the meat drops on the ground)
+  g.onKill('nope', 'croc', g.net.id); g.drops.spawn = spawn; const meat = got?.meatRaw;
   g.hp = 10; g.bitten(40, null, 'croc');
   const msg = document.getElementById('death')?.textContent || '';
   g.respawn(); g.hp = 100;
@@ -128,7 +129,7 @@ const venom = await page.evaluate(() => {
 });
 ok(venom.pois && venom.drop > 3, `a viper bite poisons you (−${venom.drop} health over 2 s)`);
 ok(venom.cured && venom.tea, 'herbal salve and hibiscus tea cure venom');
-ok(venom.meat === 4 && /saltwater crocodile/.test(venom.msg), `a crocodile gives 4 raw meat; dying to one says so ("${venom.msg}")`);
+ok(venom.meat === 4 && /saltwater crocodile/.test(venom.msg), `a crocodile leaves 4 raw meat; dying to one says so ("${venom.msg}")`);
 
 const prov = await page.evaluate(() => {
   const g = window.__game, m = g.mobs, s = T.flat('jungle');

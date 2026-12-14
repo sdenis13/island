@@ -1,4 +1,7 @@
 // Items, recipes and the crafting menu (Tab).
+// The hotbar (keys 1-9, 0). Slot 3 holds whichever weapon you picked: spear, bow or speargun (3 again cycles).
+export const SLOTS = ['rod', 'axe', 'spear', 'plank', 'beam', 'floor', 'wall', 'triangle', 'stairs', 'door'];
+export const slotKeyName = (t) => String((SLOTS.indexOf(t) + 1) % 10);
 export const ITEMS = {
   palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil', leaves: 'Leaves', compost: 'Compost',
   fiber: 'Fibre', rope: 'Rope', iron: 'Iron', cloth: 'Cloth', resin: 'Resin', obsidian: 'Obsidian',
@@ -17,7 +20,7 @@ export const ITEMS = {
   rod: 'Fishing rod', birdRaw: 'Raw bird', birdCooked: 'Roast bird', feather: 'Feathers',
   meatRaw: 'Raw meat', meatCooked: 'Roast meat',
   // diving, salvage and electricity
-  scuba: 'Dive set', speargun: 'Speargun', bolt: 'Spear bolts', copper: 'Copper wire', parts: 'Machine parts', cable: 'Cable', tinned: 'Tinned food',
+  scuba: 'Dive set', bow: 'Bow', arrow: 'Arrows', speargun: 'Speargun', bolt: 'Spear bolts', copper: 'Copper wire', parts: 'Machine parts', cable: 'Cable', tinned: 'Tinned food',
 };
 // Food: how much hunger each fills (F eats the best you have).
 export const FOOD = { meatCooked: 45, tinned: 30, fishCooked: 35, birdCooked: 32, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
@@ -30,6 +33,8 @@ export const RECIPES = [
   { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Light it at a burning campfire (L); it burns about 10 minutes while it\'s on. Friends see it too.' },
   { id: 'bench', name: 'Workbench', needs: { palm: 6, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
   { id: 'spear', name: 'Spear', needs: { palm: 2, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights conch maidens (hit them while they sing), catches fish and crabs.' },
+  { id: 'bow', name: 'Bow', needs: { hard: 2, rope: 2 }, gives: { bow: 1 }, max: 1, desc: 'Slot 3 (press 3 again to switch weapons). Hold left click to draw, let go to shoot: further and harder the fuller the draw. Works on animals and conch maidens.' },
+  { id: 'arrow', name: 'Arrows', needs: { palm: 1, stone: 1, feather: 1 }, gives: { arrow: 4 }, desc: 'Four arrows: a palm shaft, a stone head, feather fletching (birds give feathers). Walk over a shot arrow to get it back.' },
   { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'E to light it (fibre for tinder, then the bow drill), E with wood to keep it going. Lit, it cooks, gives light and keeps the sea-folk away.' },
   { id: 'rod', name: 'Fishing rod', needs: { palm: 2, fiber: 3 }, gives: { rod: 1 }, max: 1, desc: 'Slot 1. Cast into the sea, strike when the float goes under, then reel in.' },
   { id: 'fishtrap', name: 'Fish trap', needs: { palm: 3, fiber: 4, rope: 1 }, place: 'fishtrap', desc: 'Set it on the sea floor in shallow water. Catches a fish every few minutes (holds 3); E empties it.' },
@@ -65,7 +70,7 @@ export const RECIPES = [
 
 // The crafting menu's sections.
 const GROUPS = [
-  ['Tools and basics', ['rope', 'torch', 'spear', 'rod', 'bandage', 'salve']],
+  ['Tools and basics', ['rope', 'torch', 'spear', 'bow', 'arrow', 'rod', 'bandage', 'salve']],
   ['Camp', ['campfire', 'bench', 'bed', 'chest', 'compost', 'garden']],
   ['Cooking (at a fire)', ['meatCooked', 'fishCooked', 'birdCooked', 'crabCooked', 'tea']],
   ['Traps', ['fishtrap', 'birdtrap', 'spikes', 'firetrap']],

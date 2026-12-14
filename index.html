@@ -47,10 +47,10 @@
             <b>stone</b> and <b>metal</b> (V): stronger materials survive raids longer. <b>Shift+click</b> repairs a damaged piece.
             Some nights the sea-folk <b>raid</b> your camp: they pick its weakest wall and smash through, led by the Matriarch.
             Spike and fire traps (Tab) hurt them.</p>
-          <p><b>4–9</b> Build: plank, beam, pole, floor, wall, triangle. Building costs wood (you get it back when you remove a piece).
-            Pieces need support: overhangs need poles or walls under them, or they fall down. Pieces snap at ends, middles, corners and along edges.
-            <b>Wheel</b> turn, <b>Q/E</b> tilt, <b>Z/X</b> twist, <b>Shift+Wheel</b> length, <b>G</b> joint point, <b>T</b> angle step, <b>V</b> material. Each piece comes up at the angle you last used it at (<b>R</b> faces it toward you again).
-            <b>Right click</b> removes a piece, <b>middle click</b> copies one.</p>
+          <p><b>4–0</b> Build: plank, beam, floor, wall, triangle, stairs, door. Walls are 3 m tall, floors 3×3 m. Building costs wood; break a piece with the axe and it drops what it was made of.
+            Pieces need support: overhangs need posts (standing beams) or walls under them, or they fall down. Pieces snap at ends, middles, corners and along edges.
+            <b>Wheel</b> turn, <b>Q</b> flip on its side, <b>E</b> stand up / lay down, <b>Z/X</b> tilt, <b>Shift+Wheel</b> length, <b>G</b> joint point, <b>T</b> angle step, <b>V</b> material. Each piece comes up at the angle you last used it at (<b>R</b> faces it toward you again).
+            <b>Middle click</b> copies a piece.</p>
           <p><b>Diving:</b> washed-up boxes on the beaches and sunken chests on the sea floor hold food and salvage (E opens them). The speargun (workbench; press 3 again to swap) hunts fish underwater. Mara's sunken tender off the Wreck Islets holds a dive set for everyone (tank, mask, fins) and crates of machine parts.
             Build a <b>windmill</b>, lay <b>cable</b> to an <b>air compressor</b> to refill your tank (a battery stores power for calm spells; lamps light up at night).</p>
           <p>Swim or wade between the islands. Everything you build is saved for everyone in your world.</p>
@@ -75,9 +75,9 @@
         <span id="copy-note" class="muted"></span>
       </div>
       <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · M map<br>
-        1 Fishing rod · 2 Axe (chop, break, pick up) · 3 Spear · 4–9 build pieces (left build, right remove, middle copy)<br>
+        1 Fishing rod · 2 Axe (chop, break pieces, open) · 3 Weapon (3 again: spear / bow / speargun) · 4–0 build pieces (left build, middle copy)<br>
         Tab crafting · I survival guide · F eat · H heal · E use / harvest / plant in a garden bed · P plant in the ground · L torch<br>
-        Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R face me · V wood</p>
+        Wheel turn · Q flip on its side · E stand up / lay down · Z/X tilt · Shift+Wheel length · G joint point · T angle step · R face me · V wood</p>
       <div class="row">
         <button class="btn-settings">Settings</button>
         <button id="btn-leave">Leave world</button>
@@ -136,17 +136,17 @@
     <div id="crosshair"></div>
     <div id="quest" class="hidden"></div>
     <div id="quest-marker" class="hidden"><i></i><span></span></div>
-    <div id="top-right"><div id="clock">--:--</div><div id="place"></div></div>
+    <div id="top-right"><div id="clock">--:--</div><div id="place"></div><canvas id="compass" width="240" height="30"></canvas></div>
     <div id="toast"></div>
     <div id="target-hint"></div>
     <div id="seeds" class="hidden"></div>
     <div id="build-why" class="hidden"></div>
     <div id="build-info" class="hidden"></div>
-    <div id="build-keys" class="hidden">Wheel turn · Q/E tilt · Z/X twist · Shift+Wheel length · G joint point · T angle step · R face me · V wood</div>
+    <div id="build-keys" class="hidden">Wheel turn · Q flip on its side · E stand up / lay down · Z/X tilt · Shift+Wheel length · G joint point · T angle step · R face me · V wood</div>
     <div id="inventory"></div>
     <div id="hotbar">
       <div class="slot"><b>1</b>Rod</div><div class="slot active"><b>2</b>Axe</div><div class="slot"><b>3</b>Spear</div><div class="slot"><b>4</b>Plank</div>
-      <div class="slot"><b>5</b>Beam</div><div class="slot"><b>6</b>Pole</div><div class="slot"><b>7</b>Floor</div><div class="slot"><b>8</b>Wall</div><div class="slot"><b>9</b>Triangle</div><div class="slot"><b>0</b>Door</div>
+      <div class="slot"><b>5</b>Beam</div><div class="slot"><b>6</b>Floor</div><div class="slot"><b>7</b>Wall</div><div class="slot"><b>8</b>Triangle</div><div class="slot"><b>9</b>Stairs</div><div class="slot"><b>0</b>Door</div>
     </div>
     <div id="bars">
       <div class="bar-row"><span>Health</span><div class="bar"><div id="bar-hp"></div></div></div>

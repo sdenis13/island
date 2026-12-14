@@ -22,11 +22,11 @@ async function open(query) {
 
 // ---------- offline ----------
 const A = await open('autostart=offline&pos=-205,150,0');
-// 1) cantilever: a 4 m pole, then floors reaching out from its top. Each floor loses support.
+// 1) cantilever: a 4 m post (an upright beam), then floors reaching out from its top. Each floor loses support.
 const ids = await A.evaluate(() => {
   const g = window.__game, p = g.player.pos, x = Math.round(p.x) + 2, z = Math.round(p.z) - 1, y = g.gen.height(x, z) - 0.1;
-  const out = { pole: T.put('pole', 4, x, y, z), floors: [] };
-  for (let i = 0; i < 3; i++) out.floors.push(T.put('floor', 2, x + i * 2, y + 4, z));
+  const out = { pole: T.put('beam', 4, x, y, z, 0, 90), floors: [] };
+  for (let i = 0; i < 3; i++) out.floors.push(T.put('floor', 3, x + i * 3, y + 4, z));
   out.x = x; out.y = y + 4; out.z = z;
   return out;
 });
@@ -34,27 +34,27 @@ const sup = await A.evaluate((ids) => {
   const g = window.__game, b = g.build;
   const q = g.tool.orientation();
   return { pole: b.pieces.get(ids.pole).support, floors: ids.floors.map((id) => +b.pieces.get(id).support.toFixed(2)),
-    fourth: +b.previewSupport('floor', 'wood', 2, new g.camera.position.constructor(ids.x + 6, ids.y, ids.z), q).toFixed(2) };
+    fourth: +b.previewSupport('floor', 'wood', 3, new g.camera.position.constructor(ids.x + 9, ids.y, ids.z), q).toFixed(2) };
 }, ids);
-ok(sup.pole === 1 && sup.floors[0] > sup.floors[1] && sup.floors[1] > sup.floors[2] && sup.floors[2] > 0, `support drops along the overhang: pole ${sup.pole}, floors ${sup.floors}`);
+ok(sup.pole === 1 && sup.floors[0] > sup.floors[1] && sup.floors[1] > sup.floors[2] && sup.floors[2] > 0, `support drops along the overhang: post ${sup.pole}, floors ${sup.floors}`);
 ok(sup.fourth <= 0, `a 4th floor further out would not hold (support ${sup.fourth})`);
-// 2) remove the pole -> the floors fall
+// 2) remove the post -> the floors fall
 await A.evaluate((ids) => window.__game.net.sendBuild({ op: 'del', id: ids.pole }), ids);
 await A.waitForTimeout(300);
 await A.evaluate(() => window.__step(2));
 const left = await A.evaluate((ids) => ids.floors.filter((id) => window.__game.build.pieces.has(id)).length, ids);
-ok(left === 0, `removing the pole brings the floors down (${left} left)`);
+ok(left === 0, `removing the post brings the floors down (${left} left)`);
 
 // 3) a floor on the ground, then dig the ground out from under it -> it falls
 const f = await A.evaluate(() => {
-  const g = window.__game, p = g.player.pos, x = Math.round(p.x) - 6, z = Math.round(p.z) + 2, y = g.gen.height(x + 1, z + 1) + 0.05;
-  return { id: T.put('floor', 2, x, y, z), x, z };
+  const g = window.__game, p = g.player.pos, x = Math.round(p.x) - 7, z = Math.round(p.z) + 2, y = g.gen.height(x + 1.5, z + 1.5) + 0.05;
+  return { id: T.put('floor', 3, x, y, z), x, z };
 });
 await A.waitForTimeout(200);
 const before = await A.evaluate((f) => window.__game.build.pieces.get(f.id).grounded, f);
 await A.evaluate((f) => {
   const g = window.__game;
-  for (let dx = -1; dx <= 3; dx++) for (let dz = -1; dz <= 3; dz++) {
+  for (let dx = -1; dx <= 4; dx++) for (let dz = -1; dz <= 4; dz++) {
     const x = f.x + dx, z = f.z + dz, top = Math.ceil(g.gen.height(x, z)) + 1;
     for (let y = top; y >= top - 3; y--) if (g.terrain.solid(x, y, z)) g.editCell([x, y, z], false);
   }
@@ -65,28 +65,28 @@ ok(before && gone, `floor resting on the ground falls when the ground under it i
 
 // 4) plank snapped to the middle of a floor lies on top of it (not inside)
 const onTop = await A.evaluate(() => {
-  const g = window.__game, p = g.player.pos, x = Math.round(p.x) - 2, z = Math.round(p.z) - 6, y = g.gen.height(x + 1, z + 1) + 0.05;
-  const id = T.put('floor', 2, x, y, z); window.__fl = { id, x, y, z };
+  const g = window.__game, p = g.player.pos, x = Math.round(p.x) - 2, z = Math.round(p.z) - 7, y = g.gen.height(x + 1.5, z + 1.5) + 0.05;
+  const id = T.put('floor', 3, x, y, z); window.__fl = { id, x, y, z };
 });
 await A.waitForTimeout(200);
 const plank = await A.evaluate(() => {
   const g = window.__game, f = window.__fl;
   g.input.pressedSet.add('Digit4'); window.__step(1); g.tool.yaw = 0; g.tool.anchor.plank = 1;
-  g.player.fly = true; g.player.pos.set(f.x + 1, f.y + 1.5, f.z + 4); window.__step(1);
-  T.look(f.x + 1, f.y + 0.05, f.z + 1); // the floor's centre point
+  g.player.fly = true; g.player.pos.set(f.x + 1.5, f.y + 1.5, f.z + 5); window.__step(1);
+  T.look(f.x + 1.5, f.y + 0.05, f.z + 1.5); // the floor's centre point
   const pl = g.tool.plan; g.player.fly = false;
   return { y: pl.pos.y, floorTop: f.y + 0.05, snapped: pl.snapped };
 });
-ok(plank.snapped && Math.abs(plank.y - (plank.floorTop + 0.025)) < 0.01, `plank on a floor's centre rests on top (plank core ${plank.y.toFixed(3)}, floor top ${plank.floorTop.toFixed(3)})`);
+ok(plank.snapped && Math.abs(plank.y - (plank.floorTop + 0.05)) < 0.01, `plank on a floor's centre rests on top (plank core ${plank.y.toFixed(3)}, floor top ${plank.floorTop.toFixed(3)})`);
 
-// 5) costs: no palm wood -> can't build in palm wood; chop a palm -> +4 palm wood, then you can
+// 5) costs: no palm wood -> can't build in palm wood; chop a palm -> 8 palm wood fall to the ground; pick them up and you can
 const cost1 = await A.evaluate(() => {
   const g = window.__game; g.inv.palm = 0; g.inv.drift = 0;
-  g.input.pressedSet.add('Digit7'); window.__step(1); g.tool.material = 'wood';
+  g.input.pressedSet.add('Digit6'); window.__step(1); g.tool.material = 'wood';
   T.look(g.player.pos.x, g.player.pos.y, g.player.pos.z - 3);
   return { valid: g.tool.plan.valid, why: g.tool.plan.why };
 });
-ok(!cost1.valid && /Needs 4 palm wood/.test(cost1.why), `building needs wood ("${cost1.why}")`);
+ok(!cost1.valid && /Needs 8 palm wood/.test(cost1.why), `building needs wood ("${cost1.why}")`);
 const palm = await A.evaluate(() => {
   const g = window.__game, p = g.player.pos;
   g.veg.update(p.x + 50, p.z); g.veg.update(p.x, p.z); // force a rebuild of the nearby list
@@ -98,10 +98,15 @@ const palm = await A.evaluate(() => {
   return { id: it.id };
 });
 await A.waitForTimeout(300); await A.evaluate(() => window.__step(2));
-const after = await A.evaluate((palm) => ({ palm: window.__game.inv.palm, cut: window.__game.veg.cut.has(palm.id), visible: window.__game.veg.nearItems.some((i) => i.id === palm.id) }), palm);
-ok(after.palm === 4 && after.cut && !after.visible, `chopping a palm gives 4 palm wood and it disappears (${JSON.stringify(after)})`);
-const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit7'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
-ok(cost2.valid || !/Needs/.test(cost2.why), `with 4 palm wood a floor can be built (${cost2.why || 'valid'})`);
+const after = await A.evaluate(async (palm) => {
+  const g = window.__game, d = [...g.drops.list.values()].pop(), r = { held: g.inv.palm, drop: d?.items, cut: g.veg.cut.has(palm.id), visible: g.veg.nearItems.some((i) => i.id === palm.id) };
+  if (d) { g.player.pos.set(d.p.x, d.p.y + 0.3, d.p.z); window.__step(2); await new Promise((res) => setTimeout(res, 100)); window.__step(2); }
+  r.palm = g.inv.palm;
+  return r;
+}, palm);
+ok(after.held === 0 && after.drop?.palm === 8 && after.palm === 8 && after.cut && !after.visible, `chopping a palm drops 8 palm wood (picked up by walking over them) and the palm disappears (${JSON.stringify(after)})`);
+const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit6'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
+ok(cost2.valid || !/Needs \d/.test(cost2.why), `with 8 palm wood a floor can be built (${cost2.why || 'valid'})`);
 await A.close();
 
 // ---------- online: saving ----------

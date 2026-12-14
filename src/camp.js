@@ -155,6 +155,13 @@ export class Camp {
   // Offline there's no server: work out what it would have said.
   offline(op) {
     const now = this.now;
+    if (op.op === 'hit') { // the axe on a piece: at 0 it breaks
+      const pc = this.game.build.pieces.get(op.id);
+      if (!pc) return null;
+      if (pc.t === 'chest' && this.count(pc.rec.items)) { this.game.hud.toast('Empty the chest before you break it', 2); return null; }
+      const h = pc.h - op.dmg;
+      return h > 0 ? { op: 'hp', id: op.id, h: Math.round(h) } : { op: 'del', id: op.id, c: 1, broke: 1 };
+    }
     if (op.op !== 'collect' && op.op !== 'chest' && op.op !== 'compost' && op.op !== 'add' && op.op !== 'del') return op; // the rest go straight back
     const pc = op.id && this.game.build.pieces.get(op.id);
     if ((op.op === 'collect' || op.op === 'chest' || op.op === 'compost') && !pc) return null;

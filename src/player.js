@@ -4,6 +4,7 @@ import { SEA } from './gen.js';
 
 export const EYE = 1.62, RADIUS = 0.32, HEIGHT = 1.8;
 const STEP = 0.55, GRAVITY = 20;
+const PIECE_HEIGHTS = [STEP + 0.02, 0.65, 0.73, 0.81, 0.89, 0.97, 1.05, 1.13, 1.21, 1.29, 1.37, 1.45, 1.53, 1.61, 1.69, HEIGHT - 0.05];
 const RING = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 
 export class Player {
@@ -35,9 +36,10 @@ export class Player {
     if (b && b.pieces.size) {
       const ids = b.near(x - 0.6, z - 0.6, x + 0.6, z + 0.6);
       if (ids.size) {
-        for (const h of [STEP + 0.02, 0.9, 1.35, HEIGHT - 0.05]) {
-          if (b.pointInside(x, y + h, z, 0, ids)) return true;
-          for (const [ox, oz] of RING) if (b.pointInside(x + ox * RADIUS, y + h, z + oz * RADIUS, 0, ids)) return true;
+        for (const h of PIECE_HEIGHTS) { // close enough together that no board (0.1 m) slips between them
+          const low = h < 0.9; // stairs: each step is climbed, not bumped into
+          if (b.pointInside(x, y + h, z, 0, ids, low)) return true;
+          for (const [ox, oz] of RING) if (b.pointInside(x + ox * RADIUS, y + h, z + oz * RADIUS, 0, ids, low)) return true;
         }
       }
     }
@@ -117,11 +119,15 @@ export class Player {
       if (this.onGround && inp.pressed('Space')) { this.vel.y = 6.6; this.onGround = false; }
     }
 
-    // horizontal movement, one axis at a time so we slide along walls
-    const nx = this.pos.x + this.vel.x * dt;
-    if (!this.blocked(nx, this.pos.y, this.pos.z)) this.pos.x = nx; else this.vel.x = 0;
-    const nz = this.pos.z + this.vel.z * dt;
-    if (!this.blocked(this.pos.x, this.pos.y, nz)) this.pos.z = nz; else this.vel.z = 0;
+    // horizontal movement, one axis at a time so we slide along walls, in small steps so a fast player (or a slow
+    // frame) can't skip through a thin wall
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(this.vel.x), Math.abs(this.vel.z)) * dt / 0.04));
+    for (let i = 0; i < steps; i++) {
+      const nx = this.pos.x + (this.vel.x * dt) / steps;
+      if (!this.blocked(nx, this.pos.y, this.pos.z)) this.pos.x = nx; else this.vel.x = 0;
+      const nz = this.pos.z + (this.vel.z * dt) / steps;
+      if (!this.blocked(this.pos.x, this.pos.y, nz)) this.pos.z = nz; else this.vel.z = 0;
+    }
     // trees and rocks
     for (const c of this.colliders) {
       const dx = this.pos.x - c.x, dz = this.pos.z - c.z, d = Math.hypot(dx, dz), min = c.r + RADIUS;

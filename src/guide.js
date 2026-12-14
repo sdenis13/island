@@ -1,9 +1,9 @@
 // Mara's diary (I): her letter, a page for each of the six rare plants (a clue until you find it, then her notes),
 // the draught and the ending, and then her field notes on island life (the old survival guide). The tables are
 // built from the game's own data, so the book can't drift out of date.
-import { ITEMS, RECIPES, FOOD } from './crafting.js';
+import { ITEMS, RECIPES, FOOD, SLOTS } from './crafting.js';
 import { CROPS, CROP_KEYS } from './garden.js';
-import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
+import { PIECES, MATERIALS, pieceCosts, GRID } from './pieces.js';
 import { MOB, SHELL } from './mobs.js';
 import { SPECIES, INTRO, ENDINGS } from './story.js';
 import { QUESTS } from './quests.js';
@@ -47,8 +47,8 @@ export class Guide {
       ...SPECIES.map((sp) => [sp.name, () => this.speciesPage(sp), 'diary', sp]),
       ['The draught', () => this.draughtPage(), 'diary'],
       ['The tender', () => this.tenderPage(), 'diary'],
+      ['Quest log', () => this.questPage()],
       ['Washed ashore', () => this.start()],
-      ['Quest trail', () => this.questPage()],
       ['Gathering', () => this.gathering()],
       ['Crafting', () => this.crafting()],
       ['Building', () => this.building()],
@@ -120,9 +120,15 @@ export class Guide {
       <p class="note">${has ? 'You have your dive set.' : 'Dive to the tender (follow the quest marker) and press E at the dive locker.'} Underwater a full tank gives ${TANK_MAX / 60} minutes of air.</p>`;
   }
   questPage() {
-    const q = this.game.quests, rows = QUESTS.map((st, i) => [i < q.s ? '✓' : i === q.s ? '▶' : '', `<b>${st.title}</b>`]);
-    return `<p>The quest trail (top right) walks you through island life one step at a time: what to do, how, and a marker showing where. It's shared by everyone in this world: when anyone finishes a step, it's done for all. ${key('J')} folds it up.</p>
-      ${table(['', 'Step'], rows)}`;
+    const g = this.game, q = g.quests, c = q.c || {};
+    const steps = QUESTS.map((st, i) => {
+      let how = '', prog = '';
+      try { how = st.how(); prog = i === q.s && st.progress ? st.progress(g, c) : ''; } catch { /* (a step that can't say yet) */ }
+      const state = i < q.s ? 'done' : i === q.s ? 'now' : 'later';
+      return `<div class="qlog ${state}"><div class="qlog-head"><span class="qlog-n">${i < q.s ? '✓' : i + 1}</span><b>${st.title}</b>${state === 'now' ? `<span class="qlog-now">now${prog ? ` · ${prog}` : ''}</span>` : ''}</div>${state === 'done' ? '' : `<div class="qlog-how">${how}</div>`}</div>`;
+    }).join('');
+    return `<p>The quest trail walks you through island life one step at a time. It's shared by everyone in this world: when anyone finishes a step, it's done for all. ${q.s >= QUESTS.length ? '<b>You have walked the whole trail.</b>' : `You're on step <b>${q.s + 1}</b> of ${QUESTS.length}.`} The panel on the right shows the current step (${key('J')} folds it); here are all of them, done and to come.</p>
+      <div class="qlog-list">${steps}</div>`;
   }
   diving() {
     return `<h3>Free diving</h3><p>Hold ${key('C')} to dive and ${key('Space')} to rise. The blue <b>air</b> bar empties in about 25 seconds; when it's gone you start drowning. It fills again quickly at the surface.</p>
@@ -180,20 +186,21 @@ export class Guide {
   }
 
   building() {
-    const rows = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'].map((t) => {
+    const rows = ['plank', 'beam', 'floor', 'wall', 'triangle', 'stairs', 'door'].map((t) => {
       const c = pieceCosts(t, PIECES[t].len, 'wood')[0];
-      return [`${key(t === 'door' ? '0' : String(['plank', 'beam', 'pole', 'floor', 'wall', 'triangle'].indexOf(t) + 4))} ${PIECES[t].name}`, `${c.n} wood at ${PIECES[t].len} m`];
+      return [`${key(String((SLOTS.indexOf(t) + 1) % 10))} ${PIECES[t].name}`, `${c.n} wood at ${PIECES[t].len} m${t === 'stairs' ? ' wide' : ''}`];
     });
     const mats = Object.values(MATERIALS).map((m) => [m.name, item(m.res), m.hp]);
-    return `<p>Pick a piece on the hotbar and left-click to place it, right-click to take it back (you get the materials back), middle-click to copy one.</p>
+    return `<p>Pick a piece on the hotbar and left-click to place it; middle-click copies one. Walls are ${GRID} m tall and floors ${GRID} × ${GRID} m; boards are solid, and planks are as thick as a floor. To take a piece down, <b>break it with the axe</b> (${key('2')}): it drops what it was made of, for anyone to pick up.</p>
     ${table(['Piece', 'Cost'], rows)}
     <h3>Snapping and shaping</h3><ul>
-      <li>Pieces join along their middle lines and corners, so planks can cross at any point and angle.</li>
-      <li>${key('Wheel')} turns, ${key('Q')}/${key('E')} tilt, ${key('Z')}/${key('X')} twist, ${key('T')} changes the angle step (15° to start). Each kind of piece comes up at the angle, length and joint point you last used it with; ${key('R')} turns it to face you again.</li>
+      <li>Pieces join along their middle lines and corners, so planks can cross at any point and angle. Planks also snap right alongside each other, with no gap, and a beam snaps onto the end of a plank as if it carried on.</li>
+      <li>${key('Wheel')} turns (90° steps to start; ${key('T')} changes the step). ${key('Q')} flips the piece onto its side, keeping its direction. ${key('E')} stands it up or lays it down (a beam stood up is a post). ${key('Z')}/${key('X')} tilt it a little, for roofs and ramps. Each kind of piece comes up at the angle, length and joint point you last used it with; ${key('R')} turns it to face you again.</li>
+      <li><b>Stairs</b> climb one storey (${GRID} m) over one floor (${GRID} m): their top edge snaps onto a floor's edge. ${key('Shift')}+${key('Wheel')} sets how wide they are.</li>
       <li>${key('Shift')}+${key('Wheel')} makes a piece longer or shorter. ${key('G')} picks which point of the piece you hold it by.</li>
       <li>${key('V')} changes the material.</li></ul>
     <h3>Materials</h3>${table(['Material', 'Made from', 'Health'], mats)}
-    <h3>Support</h3><p>Everything must connect back to the ground. Upright walls and poles carry weight well; long flat spans don't. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
+    <h3>Support</h3><p>Everything must connect back to the ground. Upright walls and posts (standing beams) carry weight well; long flat spans don't. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
   }
 
   defence() {
@@ -284,7 +291,7 @@ export class Guide {
     const rows = [
       ['Move / sprint / jump', `${key('W')}${key('A')}${key('S')}${key('D')} · ${key('Shift')} · ${key('Space')}`],
       ['Swim up / dive', `${key('Space')} · ${key('C')}`],
-      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} spear (again: speargun) · ${key('4')}–${key('9')} building pieces · ${key('0')} door`],
+      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} weapon (again: spear → bow → speargun) · ${key('4')} plank · ${key('5')} beam · ${key('6')} floor · ${key('7')} wall · ${key('8')} triangle · ${key('9')} stairs · ${key('0')} door`],
       ['Quest trail: fold / unfold', key('J')],
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],
@@ -293,9 +300,10 @@ export class Guide {
       ['Map', key('M')],
       ['Eat / heal', `${key('F')} · ${key('H')}`],
       ['Torch', key('L')],
-      ['Build: turn, tilt, twist', `${key('Wheel')} · ${key('Q')}/${key('E')} · ${key('Z')}/${key('X')}`],
+      ['Build: turn, flip on its side, stand up, tilt', `${key('Wheel')} · ${key('Q')} · ${key('E')} · ${key('Z')}/${key('X')}`],
       ['Build: length, joint, angle step, reset', `${key('Shift')}+${key('Wheel')} · ${key('G')} · ${key('T')} · ${key('R')}`],
-      ['Build: material, copy, remove, repair', `${key('V')} · middle click · right click · ${key('Shift')}+click`],
+      ['Build: material, copy, repair', `${key('V')} · middle click · ${key('Shift')}+click`],
+      ['Take a piece down', `the axe (${key('2')}), left click until it breaks`],
       ['Raft: paddle and steer / get off / pick up', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}`],
     ];
     return table(['Action', 'Keys'], rows);

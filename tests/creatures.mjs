@@ -36,6 +36,16 @@ async function open(query, name = 'Tester') {
   return page;
 }
 
+// what a kill leaves lies on the ground: walk over it
+async function collect(page) {
+  await page.waitForTimeout(250);
+  await page.evaluate(async () => {
+    const g = window.__game;
+    window.__step(1);
+    for (const d of [...g.drops.list.values()]) { g.player.pos.set(d.p.x, d.p.y + 0.3, d.p.z); g.player.vel.set(0, 0, 0); window.__step(2); }
+    await new Promise((r) => setTimeout(r, 300)); window.__step(2);
+  });
+}
 const A = await open('autostart=offline&time=0.86');
 // 1) crawlers come out at night and hunt you
 const spawned = await A.evaluate(() => { const g = window.__game; g.mobs.clear(); const sp = g.gen.spawnPoint(); g.player.pos.set(sp.x, sp.y, sp.z); let n = 0; for (let k = 0; k < 10 && !n; k++) { H.sim(3); n = [...g.mobs.list.values()].filter((m) => m.type === 'crawler').length; } return n; });
@@ -50,8 +60,10 @@ const kill = await A.evaluate(() => {
   g.input.pressedSet.add('Digit3'); window.__step(1);
   const c = H.crawlerAt(0, -2.2);
   for (let i = 0; i < 4 && g.mobs.list.has(c.id); i++) { c.closed = 0; c.wind = 1; c.cool = 999; H.look(c.pos.x, c.pos.y + 0.5, c.pos.z); g.attackCool = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; }
-  return { alive: g.mobs.list.has(c.id), fiber: g.inv.fiber };
+  return { alive: g.mobs.list.has(c.id) };
 });
+await collect(A);
+kill.fiber = await A.evaluate(() => window.__game.inv.fiber);
 ok(!kill.alive && kill.fiber === 1, `spear hits while she sings kill a conch maiden (+1 fibre: ${kill.fiber})`);
 
 // 3) a campfire keeps them away
@@ -101,14 +113,16 @@ const death = await A.evaluate(() => {
 ok(death.dead && death.alive && death.palm === 5 && death.stone === 3 && death.spear === 1 && death.d < 3, `you die, wake up at your bed, keep tools, lose half your resources (${JSON.stringify(death)})`);
 
 // 8) hunt a crab and cook it
-const crab = await A.evaluate(() => {
+let crab = await A.evaluate(() => {
   const g = window.__game; g.mobs.clear(); g.inv.crabRaw = 0; g.inv.crabCooked = 0;
   const sp = g.gen.spawnPoint(); g.player.pos.set(sp.x, sp.y, sp.z); window.__step(1);
   const c = g.mobs.make('test-crab', 'crab', sp.x, g.gen.height(sp.x, sp.z - 2), sp.z - 2);
   g.input.pressedSet.add('Digit3'); window.__step(1); H.look(c.pos.x, c.pos.y + 0.15, c.pos.z); g.attackCool = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false;
   H.put('campfire', 1, sp.x + 1, sp.y, sp.z + 1);
-  return g.inv.crabRaw;
+  return 0;
 });
+await collect(A);
+crab = await A.evaluate(() => window.__game.inv.crabRaw);
 await A.waitForTimeout(300); await A.evaluate(() => { const g = window.__game; for (const pc of g.build.pieces.values()) if (pc.t === 'campfire') pc.rec.f = g.net.now() + 600000; window.__step(1); }); // lit
 const cooked = await A.evaluate(() => { const g = window.__game; g.toggleCraft(true); g.craftMenu.render(); document.querySelector('#craft [data-recipe="crabCooked"]').click(); g.toggleCraft(false); return { raw: g.inv.crabRaw, cooked: g.inv.crabCooked }; });
 ok(crab === 1 && cooked.raw === 0 && cooked.cooked === 1, `speared a crab and cooked it at the campfire (${JSON.stringify(cooked)})`);
@@ -133,6 +147,7 @@ for (let k = 0; k < 4; k++) {
   await fr.evaluate(() => { const g = window.__game, m = g.mobs.list.get('test-c1'); if (!m) return; const c = g.camera.position; g.player.yaw = Math.atan2(-(m.pos.x - c.x), -(m.pos.z - c.z)); g.player.pitch = Math.atan2(m.pos.y + 0.5 - c.y, Math.hypot(m.pos.x - c.x, m.pos.z - c.z)); g.attackCool = 0; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; });
   await pump(3);
 }
+await pump(4); await collect(fr);
 const res = await Promise.all([host.evaluate(() => window.__game.mobs.list.has('test-c1')), fr.evaluate(() => ({ has: window.__game.mobs.list.has('test-c1'), fiber: window.__game.inv.fiber }))]);
 ok(!res[0] && !res[1].has && res[1].fiber >= 1, `the friend's spear kills the host's crawler and the friend gets the loot (${JSON.stringify(res)})`);
 // a bite on the friend

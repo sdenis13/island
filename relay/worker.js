@@ -9,7 +9,7 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost', 'windmill', 'cable', 'battery', 'compressor', 'lamp']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost', 'windmill', 'cable', 'battery', 'compressor', 'lamp', 'stairs']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
 const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
 const TYPE_HP = { spikes: 150, firetrap: 250 };
@@ -23,7 +23,7 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
   'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia',
   'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked', 'leaves', 'compost',
-  'scuba', 'speargun', 'bolt', 'copper', 'parts', 'cable', 'tinned']; // must match src/crafting.js
+  'scuba', 'speargun', 'bolt', 'copper', 'parts', 'cable', 'tinned', 'bow', 'arrow']; // must match src/crafting.js
 // Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
 const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
 const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.
@@ -50,6 +50,8 @@ const CROP_PERENNIAL = { banana: 1, bush: 1, hibiscus: 1, frangipani: 1, fern: 1
 const CROP_GROUND = { palm: 1, jungle: 1, mangrove: 1, banana: 1, bush: 1, rafflesia: 1 };
 const MAX_PLANTS = 5000;
 const MAX_VEHICLES = 40;
+// Things lying on the ground (dropped by broken pieces, felled trees, killed animals): anyone can pick them up.
+const DROP_MS = 30 * 60 * 1000, MAX_DROPS = 1500, DROP_KINDS = 12, DROP_MAX = 500;
 
 export default {
   async fetch(request, env) {
@@ -77,6 +79,7 @@ export class World extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS cut (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS vehicles (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS plants (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS drops (id TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL)');
     this.plants = null; // id -> plant record, loaded on first use
     this.lastSave = new Map(); // ws -> time of last player save
     this.seats = new Map();    // vehicle id -> [player id or null] x4 (not stored; everyone stands up when the world empties)
@@ -131,6 +134,9 @@ export class World extends DurableObject {
     const name = (url.searchParams.get('name') || 'Player').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 16) || 'Player';
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
+    // Coming back after a dropped connection: the old connection may not have noticed yet. Say goodbye to it, so
+    // nobody sees you twice.
+    for (const ws of this.peers()) if ((this.info(ws).name || '').toLowerCase() === name.toLowerCase()) this.left(ws);
     const existing = this.peers();
     this.ctx.acceptWebSocket(server);
     if (existing.length >= MAX_PLAYERS) {
@@ -149,11 +155,14 @@ export class World extends DurableObject {
     for (const row of this.sql.exec('SELECT id, at FROM cut')) cut.push([row.id, row.at]);
     const vehicles = [];
     for (const row of this.sql.exec('SELECT data FROM vehicles')) vehicles.push(JSON.parse(row.data));
+    this.sql.exec('DELETE FROM drops WHERE at < ?', Date.now() - DROP_MS);
+    const drops = [];
+    for (const row of this.sql.exec('SELECT data FROM drops')) drops.push(JSON.parse(row.data));
     // forget seats of players who are no longer here
     const here = new Set(existing.map((ws) => this.info(ws).id));
     for (const [vid, seats] of this.seats) this.seats.set(vid, seats.map((pid) => (pid && here.has(pid) ? pid : null)));
     server.send(JSON.stringify({
-      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'), quest: this.getMeta('quest'),
+      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'), quest: this.getMeta('quest'), drops,
       peers: existing.map((ws) => { const a = this.info(ws); return { id: a.id, name: a.name }; }),
     }));
     // Send the saved terrain edits in batches, then a marker so the client knows the world is complete.
@@ -213,6 +222,7 @@ export class World extends DurableObject {
       for (const p of this.peers()) p.send(out);
       return;
     }
+    if (msg.t === 'drop') { this.drop(ws, me, msg); return; }
     if (msg.t === 'veh') { this.vehicle(ws, me, msg); return; }
     if (msg.t === 'seat') { this.seat(ws, me, msg); return; }
     const to = msg.to;
@@ -293,6 +303,25 @@ export class World extends DurableObject {
       return;
     }
     if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest' || msg.op === 'compost' || msg.op === 'power') { this.camp(ws, me, msg); return; }
+    if (msg.op === 'hit') { // a player breaking a piece with the axe: at 0 it comes down (the breaker drops what it was made of)
+      if (!this.rateOk(ws)) return;
+      const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
+      if (!pc || typeof msg.dmg !== 'number' || !Number.isFinite(msg.dmg) || msg.dmg <= 0 || msg.dmg > 80) return;
+      if (pc.t === 'chest' && pc.items && Object.keys(pc.items).length) { ws.send(JSON.stringify({ t: 'notice', text: 'Empty the chest before you break it.' })); return; }
+      const h = (typeof pc.h === 'number' ? pc.h : pieceMax(pc)) - msg.dmg;
+      if (h > 0) {
+        pc.h = Math.round(h); this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+        const out = JSON.stringify({ t: 'build', op: 'hp', id: pc.id, h: pc.h, from: me.id });
+        for (const p of this.peers()) p.send(out);
+        return;
+      }
+      this.pieces.delete(pc.id);
+      this.sql.exec('DELETE FROM pieces WHERE id = ?', pc.id);
+      const out = JSON.stringify({ t: 'build', op: 'del', id: pc.id, c: 1, broke: 1, from: me.id });
+      for (const p of this.peers()) p.send(out);
+      if (pc.t === 'garden') this.clearBed(pc.id, me);
+      return;
+    }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
       const gone = this.pieces.get(msg.id);
@@ -310,7 +339,7 @@ export class World extends DurableObject {
     const fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
     if (typeof pc.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(pc.id) || this.pieces.has(pc.id)) return;
     if (!PIECE_TYPES.includes(pc.t) || !PIECE_MATS.includes(pc.m)) return;
-    if (typeof pc.l !== 'number' || pc.l < 0.5 || pc.l > 4 || Math.abs(pc.l * 4 - Math.round(pc.l * 4)) > 1e-6) return;
+    if (typeof pc.l !== 'number' || pc.l < 0.5 || pc.l > 6 || Math.abs(pc.l * 4 - Math.round(pc.l * 4)) > 1e-6) return;
     if (!fin(pc.p, 3) || !fin(pc.q, 4)) return;
     if (Math.abs(pc.p[0]) > WORLD_HALF || Math.abs(pc.p[2]) > WORLD_HALF || pc.p[1] < Y_MIN || pc.p[1] > Y_MAX + 40) return;
     if (Math.abs(Math.hypot(...pc.q) - 1) > 0.01) return;
@@ -424,6 +453,33 @@ export class World extends DurableObject {
       this.plants.delete(pl.id);
       this.sql.exec('DELETE FROM plants WHERE id = ?', pl.id);
       send({ op: 'del', id: pl.id, r: msg.r ? 1 : 0 });
+    }
+  }
+  // Things on the ground. add: { d: { id, items, p } } (whoever dropped it says what's in it, as with backpacks);
+  // take: { id } (the first to ask gets it; everyone is told who).
+  drop(ws, me, msg) {
+    if (!this.rateOk(ws)) return;
+    const send = (o) => { const out = JSON.stringify({ t: 'drop', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
+    if (msg.op === 'add') {
+      const d = msg.d, fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+      if (!d || typeof d.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(d.id) || !fin(d.p, 3) || !d.items || typeof d.items !== 'object') return;
+      if (Math.abs(d.p[0]) > WORLD_HALF || Math.abs(d.p[2]) > WORLD_HALF || d.p[1] < Y_MIN || d.p[1] > Y_MAX + 40) return;
+      const items = {};
+      for (const [k, n] of Object.entries(d.items).slice(0, DROP_KINDS)) if (RESOURCES.includes(k) && Number.isInteger(n) && n > 0 && n <= DROP_MAX) items[k] = n;
+      if (!Object.keys(items).length) return;
+      const rec = { id: d.id, items, p: d.p.map((x) => +x.toFixed(2)), at: Date.now() };
+      let count = 0;
+      for (const row of this.sql.exec('SELECT COUNT(*) AS n FROM drops')) count = row.n;
+      if (count >= MAX_DROPS) this.sql.exec('DELETE FROM drops WHERE id IN (SELECT id FROM drops ORDER BY at LIMIT 50)');
+      this.sql.exec('INSERT INTO drops (id, at, data) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING', rec.id, rec.at, JSON.stringify(rec));
+      send({ op: 'add', d: rec });
+    } else if (msg.op === 'take') {
+      if (typeof msg.id !== 'string') return;
+      let rec = null;
+      for (const row of this.sql.exec('SELECT data FROM drops WHERE id = ?', msg.id)) rec = JSON.parse(row.data);
+      if (!rec) return;
+      this.sql.exec('DELETE FROM drops WHERE id = ?', msg.id);
+      send({ op: 'take', id: rec.id, items: rec.items, by: me.id });
     }
   }
   // A garden bed was removed: whatever grew on it goes too.

@@ -68,6 +68,10 @@ const orchGone = await A.evaluate((o) => { const g = window.__game, it = g.veg.f
 ok(orchGone, 'an orchid disappears with the tree it grew on');
 const ban = await A.evaluate((b) => { const g = window.__game; g.inv.banana = 0; g.net.sendGather(b.id); return 1; }, nature.banana);
 await settle(A);
+await A.evaluate(async () => { // the bananas fall to the ground: go and pick them up
+  const g = window.__game, d = [...g.drops.list.values()].find((x) => x.items.banana);
+  if (d) { g.player.fly = false; g.player.pos.set(d.p.x, d.p.y + 0.3, d.p.z); g.player.vel.set(0, 0, 0); window.__step(2); await new Promise((r) => setTimeout(r, 100)); window.__step(2); }
+});
 const eat = await A.evaluate(() => { const g = window.__game; const n = g.inv.banana; g.food = 50; g.inv.coconut = 0; g.inv.fishCooked = 0; g.inv.crabCooked = 0; g.input.pressedSet.add('KeyF'); window.__step(1); return { n, food: g.food }; });
 ok(eat.n === 3 && eat.food > 61, `banana plants give bananas (${eat.n}), and they're food (${eat.food.toFixed(0)})`);
 // ambient wildlife near the coast, fireflies at night
@@ -116,7 +120,7 @@ await settle(B);
 const rep = await B.evaluate((b) => {
   const g = window.__game, pc = g.build.pieces.get(b.ids.n); const before = pc.h;
   g.player.pos.set(b.x, b.y, b.z); window.__step(1);
-  g.input.pressedSet.add('Digit8'); window.__step(1);
+  g.input.pressedSet.add('Digit7'); window.__step(1);
   H.look(pc.center.x, pc.center.y + 0.6, pc.center.z); g.input.down.add('ShiftLeft'); g.input.mousePressed[0] = true; window.__step(1); g.input.down.delete('ShiftLeft');
   return before;
 }, base);

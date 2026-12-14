@@ -14,7 +14,7 @@ import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
 import { BuildWorld, BuildTool } from './building.js';
 import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
-import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu } from './crafting.js';
+import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu, SLOTS, RECIPES } from './crafting.js';
 import { Mobs, MOB } from './mobs.js';
 import { Ambient } from './ambient.js';
 import { Vehicles } from './vehicles.js';
@@ -27,18 +27,20 @@ import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } 
 import { Diving, LOOT_KINDS, TANK_MAX } from './diving.js';
 import { Power } from './power.js';
 import { Quests } from './quests.js';
+import { Drops } from './drops.js';
+import { Bow } from './bow.js';
 
-export const SLOTS = ['rod', 'axe', 'spear', 'plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'door'];
+export { SLOTS };
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
 // Resources you lose half of when you die (tools and crafted gear are kept).
 const LOSE_ON_DEATH = ['tinned', 'palm', 'hard', 'drift', 'stone', 'soil', 'leaves', 'compost', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'berries', 'mushroom'];
 const HUNGER_MINUTES = 45; // full to empty
 // What gathering gives: hits needed (halved with the iron axe) and the reward.
 export const GATHER = {
-  palm: { hits: 4, give: { palm: 4, coconut: 2, leaves: 3 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 5, seedTree: 1, leaves: 3 }, name: 'tree' },
+  palm: { hits: 4, give: { palm: 8, coconut: 2, leaves: 3 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 10, seedTree: 1, leaves: 3 }, name: 'tree' },
   rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
   bush: { hits: 1, give: { fiber: 2, cutting: 1, leaves: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
-  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 2, propagule: 1, leaves: 2 }, name: 'mangrove' },
+  obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 4, propagule: 1, leaves: 2 }, name: 'mangrove' },
   crate: { hits: 2, give: { cloth: 2, iron: 1 }, name: 'salvage crate', verb: 'break open' },
   banana: { hits: 2, give: { banana: 3, fiber: 1, sucker: 1, leaves: 2 }, name: 'banana plant' },
   hibiscus: { hits: 1, give: { hibiscus: 2 }, name: 'hibiscus', verb: 'pick the' },
@@ -77,6 +79,9 @@ const RARE = {
 };
 const VERTICAL = { wall: true, door: true, triangle: true, pole: true };
 const TREES = { palm: true, jungle: true, mangrove: true };
+// Gathering these knocks things to the ground (picked up by walking over them); flowers, driftwood and the like go
+// straight into your pack.
+const FELLED = { palm: true, jungle: true, mangrove: true, rock: true, ore: true, obsidian: true, bush: true, banana: true, crate: true };
 
 const REACH = 5.5;
 const SHIRT_CSS = ['#e0663a', '#3a8fe0', '#e0c43a', '#6bc04a', '#b35ad6', '#3ac2b8', '#e05a8a', '#f0f0f0'];
@@ -158,7 +163,9 @@ export class Game {
     this.diving = new Diving(this);   // dive set, speargun, loot boxes
     this.power = new Power(this);     // windmills, cables, batteries, the compressor, lamps
     this.quests = new Quests(this);   // the shared quest trail
-    this.spearGun = false;            // slot 3 holds the speargun instead of the spear
+    this.drops = new Drops(this);     // things lying on the ground
+    this.weapon = 'spear';            // what slot 3 holds: 'spear', 'bow' or 'gun' (3 again cycles)
+    this.bow = new Bow(this);
     this.net.offlineBuild = (op) => this.camp.offline(op);
     this.mobs.onFlush = (m) => { if (m.pos.distanceTo(this.player.pos) < 30) this.audio.play('flush', m.pos.clone()); };
     // traps go where they work: fish traps on the sea floor in shallow water, bird traps on land
@@ -233,11 +240,16 @@ export class Game {
       if (op.op === 'add' && op.pc) { pc = this.build.add(op.pc, initial); if (pc && pc.t === 'campfire') this.addFire(pc); }
       else if (op.op === 'del') {
         pc = this.build.remove(op.id);
-        this.collapsing.delete(op.id);
         if (pc && pc.t === 'campfire') this.removeFire(pc.id);
         if (pc && pc.t === 'garden') for (const pl of this.garden.onBed(pc.id)) this.garden.remove(pl.id); // the server forgets them too
         if (pc && op.c) this.spawnPieceDebris(pc);
+        if (pc && from === net.id && (op.broke || this.collapsing.has(op.id))) { // broken with the axe: all of it; fell down: half
+          const k = op.broke ? 1 : 0.5, items = {};
+          for (const c of pieceCosts(pc.t, pc.l, pc.m)) { const n = Math.floor(c.n * k); if (n > 0) items[c.res] = (items[c.res] || 0) + n; }
+          this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
+        }
         if (pc && from === net.id) this.collapse(pc.affected);
+        this.collapsing.delete(op.id);
       }
       if (pc && !initial && pc.p.distanceTo(this.camera.position) < 40) this.audio.play(op.op === 'add' ? 'build' : op.c ? 'collapse' : 'unbuild', pc.p.clone());
     });
@@ -262,10 +274,15 @@ export class Game {
         if (LOOT_KINDS[it.kind]) { this.diving.onLoot(it); return; }
         const g = GATHER[it.kind];
         const first = RARE[it.kind] && !this.inv[it.kind];
-        for (const [k, n] of Object.entries(g.give)) this.inv[k] += n;
-        this.invChanged = true;
         // a blooming wild Rafflesia also gives the specimen for the draught; the other story plants give theirs
         const sp = SPECIES_BY_KIND[it.kind];
+        if (!sp && FELLED[it.kind]) { // what a felled tree, broken rock or cut bush gives falls to the ground, to be picked up
+          this.drops.spawn(g.give, new THREE.Vector3(it.x, it.y + (TREES[it.kind] ? 0.5 : 0.2), it.z));
+          if (first) { this.hud.toast(`Rare find: ${RARE[it.kind]}`, 5); this.audio.play('join'); }
+          return;
+        }
+        for (const [k, n] of Object.entries(g.give)) this.inv[k] += n;
+        this.invChanged = true;
         let gave = sp && it.kind !== 'rafflesia';
         if (sp && it.kind === 'rafflesia' && !this.inv[sp.item]) { this.inv[sp.item] = 1; gave = true; }
         if (it.kind === 'brighamia') delete this.story.pol[it.id];
@@ -274,6 +291,7 @@ export class Game {
         this.hud.toast(Object.entries(g.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.6);
       }
     });
+    net.on('drop', (msg) => this.drops.onDrop(msg));
     net.on('plant', (m, initial, from) => this.onPlant(m, initial, from));
     net.on('ending', (e, from) => this.setEnding(e, true, from));
     net.on('quest', (q, done, from) => this.quests.onQuest(q, done, from));
@@ -486,11 +504,9 @@ export class Game {
     if (m) this.mobs.kill(id);
     if (by === this.net.id) {
       const loot = type === 'crab' ? { crabRaw: 1 } : MOB[type]?.fish ? { fishRaw: MOB[type].loot } : type === 'crawler' ? { fiber: 1 } : type === 'brute' ? { iron: 2, fiber: 2 } : MOB[type]?.bird ? { birdRaw: 1, feather: type === 'fowl' ? 2 : 1 } : MOB[type]?.predator ? { ...MOB[type].loot } : {};
-      for (const [k, n] of Object.entries(loot)) this.inv[k] += n;
-      this.invChanged = true;
+      this.drops.spawn(loot, m ? m.pos.clone().setY(m.pos.y + 0.2) : this.player.pos.clone());
       this.quests.count('kill', type);
       if (this.player.underwater && (MOB[type]?.fish || MOB[type]?.water)) this.quests.count('killwater', type);
-      if (Object.keys(loot).length) this.hud.toast(Object.entries(loot).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.4);
     }
     this.audio.play(type === 'crawler' || type === 'brute' ? 'crawlerdie' : 'unbuild');
   }
@@ -796,6 +812,7 @@ export class Game {
     for (const v of this.net.vehicles || []) this.vehicles.add(v);
     this.onSeats(this.net.seats || {});
     this.quests.set(this.net.quest?.s || 0);
+    this.drops.load(this.net.drops);
   }
   saveNow(force = false) {
     if (this.net.offline) return;
@@ -933,7 +950,7 @@ export class Game {
     // hotbar
     if (!this.seedPicker.open) for (let i = 0; i < SLOTS.length; i++) {
       if (!inp.pressed(slotKey(i))) continue;
-      if (SLOTS[i] === 'spear' && this.slot === i && !this.placing && this.inv.speargun > 0) this.toggleGun(); // 3 again: spear <-> speargun
+      if (SLOTS[i] === 'spear' && this.slot === i && !this.placing) this.cycleWeapon(); // 3 again: spear -> bow -> speargun
       else this.selectSlot(i);
     }
     if (inp.pressed('KeyJ')) this.quests.toggle();
@@ -951,6 +968,7 @@ export class Game {
     this.diving.update(dt);
     this.power.update(dt);
     this.quests.update(dt);
+    this.drops.update(dt);
 
     this.swing = Math.max(0, this.swing - dt * 4);
     const s = Math.sin(this.swing * Math.PI);
@@ -958,7 +976,10 @@ export class Game {
     const hands = !p.swimming && !this.ride && !this.dead;
     this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
     this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
-    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && !(this.spearGun && this.inv.speargun > 0) && (this.inv.spear > 0 || this.inv.spearObs > 0);
+    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'spear' && (this.inv.spear > 0 || this.inv.spearObs > 0);
+    this.bow.setVisible(!this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'bow');
+    const wl = { spear: 'Spear', bow: 'Bow', gun: 'Speargun' }[this.weaponNow()];
+    if (wl !== this.wLabel) { this.wLabel = wl; this.hud.setSlotLabel(SLOTS.indexOf('spear'), wl); }
     this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
     this.spearTip.material.color.setHex(this.inv.spearObs ? 0x2a2035 : 0x8a8d90);
     this.updateTorches(dt);
@@ -994,6 +1015,8 @@ export class Game {
     if (name !== this.lastIsland) { if (this.lastIsland !== undefined) this.hud.toast(name, 2.5); this.lastIsland = name; }
     this.hud.setPlace(name);
     this.hud.setClock(clockText(phase));
+    const qt = this.quests.target, head = ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    this.hud.setCompass(head, qt && !this.quests.hidden ? (Math.atan2(qt.x - p.pos.x, -(qt.z - p.pos.z)) * 180 / Math.PI + 360) % 360 : null);
     if (this.raftHint) this.hud.setTargetHint(this.raftHint);
     this.hud.update(dt);
     if (this.hud.mapOpen) {
@@ -1043,18 +1066,16 @@ export class Game {
         if (this.placing && !(PIECES[this.placing].repeat && pieceCosts(this.placing, 1, 'wood').every((c) => this.inv[c.res] >= c.n))) { this.placing = null; this.selectSlotForce(this.slot); }
       } else this.hud.toast(plan.why, 1.2);
     }
-    if (inp.mousePressed[2] && target) {
-      this.net.sendBuild({ op: 'del', id: target.id }); this.swing = 1;
-      if (!this.creative) { for (const c of pieceCosts(target.t, target.l, target.m)) this.inv[c.res] += Math.floor(c.n * Math.max(0, target.h) / target.maxH); this.invChanged = true; } // you get back what is left of it
-    }
     if (inp.mousePressed[1] && target) tool.copyFrom(target);
     this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why);
     const hp = target ? ` (${Math.ceil(target.h)}/${target.maxH})` : '';
-    this.hud.setTargetHint(target ? `${PIECES[target.t].name}${hp}  ·  Left click: build  ·  Right click: remove${damaged ? `  ·  Shift+click: repair (${repairCost.map((c) => `${c.n} ${ITEMS[c.res].toLowerCase()}`).join(', ')})` : ''}  ·  Middle click: copy` : 'Left click: build');
+    this.hud.setTargetHint(target ? `${PIECES[target.t].name}${hp}  ·  Left click: build  ·  Axe (${SLOTS.indexOf('axe') + 1}): break it${damaged ? `  ·  Shift+click: repair (${repairCost.map((c) => `${c.n} ${ITEMS[c.res].toLowerCase()}`).join(', ')})` : ''}  ·  Middle click: copy` : 'Left click: build');
   }
 
   updateSpear(dt, dir) {
-    if (this.spearGun && this.inv.speargun > 0) { this.diving.updateGun(dt, dir); return; }
+    const w = this.weaponNow();
+    if (w === 'gun') { this.diving.updateGun(dt, dir); return; }
+    if (w === 'bow') { this.bow.update(dt, dir); return; }
     const has = this.inv.spear > 0 || this.inv.spearObs > 0;
     const m = has && this.mobs.pick(this.camera.position, dir, 2.9);
     this.hud.setTargetHint(!has ? 'Craft a spear first (Tab)' : m ? this.mobHint(m) : 'Spear: conch maidens (strike while they sing), crabs, fish (in shallow water)');
@@ -1066,8 +1087,21 @@ export class Game {
     if (mob) { this.hud.setTargetHint(this.mobHint(mob)); if (inp.mouseDown[0]) this.attack(dir, 'axe'); return; }
     const hit = this.veg.pick(cam.position, dir, 3.4);
     const ground = this.terrain.raycast(cam.position, dir, 3.4);
-    const target = hit && GATHER[hit.item.kind] && (!ground || hit.distance < ground.distance + 0.3) ? hit.item : null; // (the dive locker is E only)
+    let target = hit && GATHER[hit.item.kind] && (!ground || hit.distance < ground.distance + 0.3) ? hit.item : null; // (the dive locker is E only)
     this.axeCooldown = (this.axeCooldown || 0) - dt;
+    // a building piece in front of everything else: the axe breaks it, and it drops what it was made of
+    const ph = this.build.raycast(cam.position, dir, 3.4);
+    // (a floor on bumpy ground has the ground poking through it: ground right at the piece still counts as the piece)
+    if (ph && (!target || ph.distance < hit.distance) && (!ground || ph.distance <= ground.distance + 0.05 || (ph.distance - ground.distance < 1.5 && this.build.nearBox(ph.piece, ground.point, 0.25, 0.8)))) {
+      const pc = ph.piece, dmg = this.inv.ironAxe ? 60 : 35, left = Math.ceil(pc.h / dmg);
+      this.hud.setTargetHint(`Left click: break the ${PIECES[pc.t].name.toLowerCase()} (${Math.ceil(pc.h)}/${pc.maxH}, ${left} more hit${left > 1 ? 's' : ''})  ·  it drops what it's made of`);
+      if (inp.mouseDown[0] && this.axeCooldown <= 0) {
+        this.axeCooldown = 0.5; this.swing = 1;
+        this.audio.play(pc.m === 'stone' || pc.m === 'metal' ? 'dig' : 'chop', ph.point.clone(), { rock: pc.m === 'stone' });
+        this.net.sendBuild({ op: 'hit', id: pc.id, dmg });
+      }
+      return;
+    }
     const gate = target && this.storyGate(target);
     if (gate) {
       this.hud.setTargetHint(gate.hint);
@@ -1100,10 +1134,16 @@ export class Game {
     if (this.net.isHost) this.hostHit(m.id, dmg, this.net.id);
     else { this.net.send({ t: 'hit', id: m.id, dmg }, 'host'); m.flash = 1; }
   }
-  toggleGun() {
-    this.spearGun = !this.spearGun;
-    this.hud.setSlotLabel(SLOTS.indexOf('spear'), this.spearGun ? 'Speargun' : 'Spear');
-    this.hud.toast(this.spearGun ? `Speargun (${this.inv.bolt || 0} bolts)  ·  3: back to the spear` : 'Spear  ·  3: speargun', 1.5);
+  // Slot 3: the weapons you own, in turn.
+  weapons() { return [(this.inv.spear > 0 || this.inv.spearObs > 0) && 'spear', this.inv.bow > 0 && 'bow', this.inv.speargun > 0 && 'gun'].filter(Boolean); }
+  weaponNow() { const w = this.weapons(); return w.includes(this.weapon) ? this.weapon : w[0] || 'spear'; }
+  cycleWeapon() {
+    const w = this.weapons();
+    if (w.length < 2) { if (!w.length) this.hud.toast('No weapon yet: craft a spear or a bow (Tab)', 2); return; }
+    this.weapon = w[(w.indexOf(this.weaponNow()) + 1) % w.length];
+    const name = { spear: 'Spear', bow: 'Bow', gun: 'Speargun' }[this.weapon];
+    this.hud.setSlotLabel(SLOTS.indexOf('spear'), name);
+    this.hud.toast(`${name}${this.weapon === 'bow' ? ` (${this.inv.arrow || 0} arrows)` : this.weapon === 'gun' ? ` (${this.inv.bolt || 0} bolts)` : ''}  ·  3: next weapon`, 1.5);
   }
   mobHint(m) {
     const name = MOB[m.type].name;

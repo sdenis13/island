@@ -151,6 +151,11 @@ const kinds = Object.keys(wild2);
 ok(kinds.length >= 2 && kinds.every((k) => wild2[k].aimed && wild2[k].after === wild2[k].before + 2), `picking wild ${kinds.join(', ')} with the axe works and gives 2 each`);
 const seeds = await A.evaluate(() => { const g = window.__game, inv0 = { ...g.inv }; const it = g.veg.nearItems.find((i) => i.kind === 'bush'); g.net.sendGather(it.id); return inv0.cutting; });
 await settle(A);
+await A.evaluate(async () => { // a cut bush drops its fibre and cutting: walk over them
+  const g = window.__game;
+  for (const d of [...g.drops.list.values()]) { g.player.pos.set(d.p.x, d.p.y + 0.3, d.p.z); g.player.vel.set(0, 0, 0); window.__step(2); }
+  await new Promise((r) => setTimeout(r, 200)); window.__step(2);
+});
 ok(await A.evaluate((c) => window.__game.inv.cutting === c + 1, seeds), 'cutting a wild bush gives a bush cutting');
 // food and healing from the garden
 const heal = await A.evaluate(() => {

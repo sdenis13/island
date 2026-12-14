@@ -118,7 +118,7 @@ ok(Math.abs(scuba.tank - 95) < 0.5 && scuba.breath > 0.99 && scuba.mask && scuba
 ok(scuba.withFins > scuba.without * 1.3 && scuba.far > scuba.farNoMask * 1.6, `fins swim faster (${scuba.withFins.toFixed(1)} m vs ${scuba.without.toFixed(1)} m in 2 s) and the mask sees further (fog ${scuba.far} m vs ${scuba.farNoMask} m)`);
 
 // ---------- hunting underwater: spear and speargun ----------
-const spear = await A.evaluate(() => {
+let spear = await A.evaluate(() => {
   const g = window.__game, s = g.quests.tender();
   for (const id of [...g.mobs.list.keys()]) g.mobs.remove(id);
   g.mobs.spawnAround = () => {}; // no new creatures (sharks) while we test
@@ -127,8 +127,14 @@ const spear = await A.evaluate(() => {
   const c = g.camera.position, m = g.mobs.make('t-fish', 'fish', c.x, c.y - 0.15, c.z - 2.0); m.dk = 0.5;
   const f0 = g.inv.fishRaw;
   g.input.mouseDown[0] = true; window.__step(2); g.input.mouseDown[0] = false; window.__step(40);
-  return { fish: g.inv.fishRaw - f0, alive: g.mobs.list.has('t-fish') };
+  return { f0, alive: g.mobs.list.has('t-fish') };
 });
+await A.evaluate(async () => { // the fish is left where it was killed: swim to it
+  const g = window.__game; await new Promise((r) => setTimeout(r, 100)); window.__step(1);
+  for (const d of [...g.drops.list.values()]) { g.player.pos.set(d.p.x, d.p.y - 0.5, d.p.z); g.player.vel.set(0, 0, 0); window.__step(2); }
+  await new Promise((r) => setTimeout(r, 200)); window.__step(2);
+});
+spear.fish = (await A.evaluate(() => window.__game.inv.fishRaw)) - spear.f0;
 ok(spear.fish === 1 && !spear.alive, 'the spear works underwater: a reef fish 2 m ahead, stabbed, gives raw fish');
 const gun = await A.evaluate(() => {
   const g = window.__game;
@@ -138,7 +144,7 @@ const gun = await A.evaluate(() => {
   return true;
 });
 await settle(A);
-const gun2 = await A.evaluate(() => {
+let gun2 = await A.evaluate(() => {
   const g = window.__game;
   g.nearBench = () => true;
   g.craft({ id: 'speargun', name: 'Speargun', needs: { hard: 2, rope: 2, iron: 2 }, gives: { speargun: 1, bolt: 2 }, bench: true, max: 1 });
@@ -146,7 +152,8 @@ const gun2 = await A.evaluate(() => {
   delete g.nearBench;
   const label0 = document.querySelectorAll('#hotbar .slot')[2].textContent;
   H.key('Digit3');
-  const label = document.querySelectorAll('#hotbar .slot')[2].textContent, mode = g.spearGun, visible = g.diving.gun.visible;
+  window.__step(1);
+  const label = document.querySelectorAll('#hotbar .slot')[2].textContent, mode = g.weaponNow() === 'gun', visible = g.diving.gun.visible;
   // a grouper 7 m ahead, then shoot
   g.player.yaw = 0; g.player.pitch = 0; window.__step(1);
   const c = g.camera.position, m = g.mobs.make('t-grp', 'grouper', c.x, c.y - 0.25, c.z - 7);
@@ -155,14 +162,20 @@ const gun2 = await A.evaluate(() => {
   g.input.mousePressed[0] = true; window.__step(1);
   window.__step(60);
   const bolt = g.diving.bolts[0];
-  const res = { dbg: { dead: g.dead, hp: Math.round(g.hp), gun: g.inv.speargun, slot: g.slot, placing: g.placing, toasts: window.__toasts.slice(-4) }, label0, label, mode, visible, fish: g.inv.fishRaw - f0, killed: !g.mobs.list.has('t-grp'), bolts: g.inv.bolt, b0, stuck: bolt?.stuck };
+  const res = { dbg: { dead: g.dead, hp: Math.round(g.hp), gun: g.inv.speargun, slot: g.slot, placing: g.placing, toasts: window.__toasts.slice(-4) }, label0, label, mode, visible, f0, killed: !g.mobs.list.has('t-grp'), bolts: g.inv.bolt, b0, stuck: bolt?.stuck };
   // swim to the bolt to get it back
   if (bolt) { window.__step(120); H.at(bolt.mesh.position.x, bolt.mesh.position.y - 0.8, bolt.mesh.position.z, true); window.__step(3); }
   res.back = g.inv.bolt;
   return res;
 });
-ok(gun2.label0.includes('Spear') && gun2.label.includes('Speargun') && gun2.mode && gun2.visible, `3 again swaps the spear for the speargun (hotbar: "${gun2.label}")${gun2.mode ? '' : JSON.stringify(gun2.dbg)}`);
-ok(gun2.killed && gun2.fish === 3 && gun2.bolts === gun2.b0 - 1, `a bolt kills a grouper 7 m away: +${gun2.fish} raw fish, one bolt used (${gun2.b0} -> ${gun2.bolts})`);
+await A.evaluate(async () => { // and the grouper's meat, where it was killed
+  const g = window.__game; await new Promise((r) => setTimeout(r, 100)); window.__step(1);
+  for (const d of [...g.drops.list.values()]) { g.player.pos.set(d.p.x, d.p.y - 0.5, d.p.z); g.player.vel.set(0, 0, 0); window.__step(2); }
+  await new Promise((r) => setTimeout(r, 200)); window.__step(2);
+});
+gun2.fish = (await A.evaluate(() => window.__game.inv.fishRaw)) - gun2.f0;
+ok(gun2.label0.includes('Spear') && gun2.label.includes('Speargun') && gun2.mode && gun2.visible, `3 again switches from the spear to the speargun (hotbar: "${gun2.label}")${gun2.mode ? '' : JSON.stringify(gun2.dbg)}`);
+ok(gun2.killed && gun2.fish === 3 && gun2.bolts === gun2.b0 - 1, `a bolt kills a grouper 7 m away: it leaves ${gun2.fish} raw fish, one bolt used (${gun2.b0} -> ${gun2.bolts})`);
 ok(gun2.back === gun2.b0, `swimming over the spent bolt gets it back (${gun2.back} bolts)`);
 
 // ---------- electricity ----------
@@ -290,7 +303,7 @@ const all = await A.evaluate(() => {
   });
   return { n: QUESTS.length, errs, last: titles[titles.length - 1] };
 });
-ok(all.n === 28 && !all.errs.length && all.last === "Mara's six plants", `all ${all.n} steps say how (keys, recipes) and their checks and markers run (${all.errs.join('; ') || 'no errors'})`);
+ok(all.n === 29 && !all.errs.length && all.last === "Mara's six plants", `all ${all.n} steps say how (keys, recipes) and their checks and markers run (${all.errs.join('; ') || 'no errors'})`);
 await A.close();
 
 // ---------- online: shared quest trail, shared loot, tank saved ----------

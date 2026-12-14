@@ -80,6 +80,8 @@ function speargunMesh() {
 }
 const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.85, 5).rotateX(Math.PI / 2);
 const boltMat = new THREE.MeshPhongMaterial({ color: 0xb0b6bc, shininess: 80 });
+const arrowGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.7, 5).rotateX(Math.PI / 2);
+const arrowMat = new THREE.MeshLambertMaterial({ color: 0x8a6440 });
 
 export class Diving {
   constructor(game) {
@@ -160,7 +162,7 @@ export class Diving {
     const loaded = (g.inv.bolt || 0) > 0;
     this.gun.userData.bolt.visible = loaded && this.gunCool <= 0;
     g.hud.setTargetHint(!loaded ? 'Speargun: no bolts (workbench: 1 iron + 1 hardwood makes 4). Pick up the ones you shot.'
-      : m ? `Left click: shoot the ${g.mobName(m)}  ·  ${g.inv.bolt} bolt${g.inv.bolt > 1 ? 's' : ''}` : `Speargun: left click shoots (best underwater, about 15 m)  ·  ${g.inv.bolt} bolt${g.inv.bolt > 1 ? 's' : ''}  ·  3: back to the spear`);
+      : m ? `Left click: shoot the ${g.mobName(m)}  ·  ${g.inv.bolt} bolt${g.inv.bolt > 1 ? 's' : ''}` : `Speargun: left click shoots (best underwater, about 15 m)  ·  ${g.inv.bolt} bolt${g.inv.bolt > 1 ? 's' : ''}  ·  3: next weapon`);
     if (loaded && inp.mousePressed[0] && this.gunCool <= 0) this.shoot(dir);
   }
   shoot(dir) {
@@ -174,18 +176,19 @@ export class Diving {
     g.audio.play(under ? 'plop' : 'swish', p.clone());
     g.net.send({ t: 'bolt', p: p.toArray().map((x) => +x.toFixed(2)), v: vel.toArray().map((x) => +x.toFixed(2)) });
   }
-  addBolt(p, vel, mine) {
-    const mesh = new THREE.Mesh(boltGeo, boltMat);
+  // kind: 'bolt' (speargun) or 'arrow' (bow); it's that item you get back when you pick it up
+  addBolt(p, vel, mine, kind = 'bolt', dmg = BOLT_DMG) {
+    const mesh = kind === 'arrow' ? new THREE.Mesh(arrowGeo, arrowMat) : new THREE.Mesh(boltGeo, boltMat);
     mesh.position.copy(p);
     mesh.lookAt(p.clone().add(vel));
     this.game.scene.add(mesh);
-    this.bolts.push({ mesh, vel, stuck: false, mine, t: 0 });
+    this.bolts.push({ mesh, vel, stuck: false, mine, t: 0, kind, dmg });
   }
   // A friend's bolt (only for show: their game does the hitting).
   remoteBolt(msg) {
     if (!Array.isArray(msg.p) || !Array.isArray(msg.v) || msg.p.length !== 3 || msg.v.length !== 3 || ![...msg.p, ...msg.v].every(Number.isFinite)) return;
     if (this.bolts.length > 60) return;
-    this.addBolt(new THREE.Vector3().fromArray(msg.p), new THREE.Vector3().fromArray(msg.v), false);
+    this.addBolt(new THREE.Vector3().fromArray(msg.p), new THREE.Vector3().fromArray(msg.v), false, msg.k === 'arrow' ? 'arrow' : 'bolt');
   }
   updateBolts(dt) {
     const g = this.game, me = g.player.pos;
@@ -196,15 +199,15 @@ export class Diving {
       if (b.stuck) { // lying where it stopped: sinks to the sea floor; you get it back by touching it
         if (p.y < SEA - 0.05 && g.terrain.density(p.x, p.y - 0.05, p.z) <= 0 && !g.build.pointInside(p.x, p.y - 0.05, p.z)) p.y -= dt * 1.2;
         if (b.mine && Math.hypot(p.x - me.x, p.z - me.z) < 1.6 && Math.abs(p.y - (me.y + 0.8)) < 1.6) {
-          b.dead = true; g.inv.bolt = (g.inv.bolt || 0) + 1; g.invChanged = true;
-          g.audio.play('pickup', p.clone()); g.hud.toast('+1 spear bolt', 1);
+          b.dead = true; g.inv[b.kind] = (g.inv[b.kind] || 0) + 1; g.invChanged = true;
+          g.audio.play('pickup', p.clone()); g.hud.toast(b.kind === 'arrow' ? '+1 arrow' : '+1 spear bolt', 1);
         }
         if (b.t > (b.mine ? 600 : 20)) b.dead = true;
         continue;
       }
       prev.copy(p);
       const under = p.y < SEA;
-      if (under) b.vel.multiplyScalar(Math.exp(-1.3 * dt)); // water slows it down fast
+      if (under) b.vel.multiplyScalar(Math.exp((b.kind === 'arrow' ? -3.5 : -1.3) * dt)); // water slows it down fast (an arrow faster still)
       else b.vel.y -= 9.8 * dt;
       p.addScaledVector(b.vel, dt);
       if (b.vel.lengthSq() > 0.01) b.mesh.lookAt(p.clone().add(b.vel));
@@ -216,7 +219,7 @@ export class Diving {
           to.set(m.pos.x, m.pos.y + def.height * 0.5, m.pos.z).sub(prev);
           const along = Math.max(0, Math.min(len, to.dot(seg)));
           const off = to.addScaledVector(seg, -along).length();
-          if (off < def.radius + 0.2) { g.hitMob(m, BOLT_DMG); b.stuck = true; b.t = 0; break; }
+          if (off < def.radius + 0.2) { g.hitMob(m, b.dmg); b.stuck = true; b.t = 0; break; }
         }
       }
       if (!b.stuck && (g.terrain.density(p.x, p.y, p.z) > 0 || g.build.pointInside(p.x, p.y, p.z))) { p.copy(prev); b.stuck = true; b.t = 0; g.audio.play('hit', p.clone()); }
@@ -233,7 +236,7 @@ export class Diving {
     const on = this.scubaOn;
     this.maskEl?.classList.toggle('hidden', !(this.has && under));
     g.hud.setTank?.(this.has ? this.tank / TANK_MAX : null, this.tank, under);
-    this.gun.visible = g.spearGun && g.slotName() === 'spear' && !g.dead && !g.ride && !g.placing && g.inv.speargun > 0;
+    this.gun.visible = g.weaponNow() === 'gun' && g.slotName() === 'spear' && !g.dead && !g.ride && !g.placing;
     this.updateBolts(dt);
     // bubbles: a puff every few seconds while you breathe from the tank
     this.bubbleClock = (this.bubbleClock || 0) - dt;
