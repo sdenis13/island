@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { SEA } from './gen.js';
 import { mulberry32 } from './noise.js';
 import { PIECES } from './pieces.js';
+import { conchMesh } from './conch.js';
 import { PREDATORS, predatorMesh, predatorStep, spawnPredators, waterMove, renderPredator } from './predators.js';
 
 export const MOB = {
@@ -29,76 +30,7 @@ export const SHELL = { closed: 0.15, walking: 0.6, singing: 1.6 };
 const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 // ---------- looks ----------
-// A conch maiden: a woman's upper body in the opening of a big spiral conch shell, carried on six long spider-crab
-// legs. Faces -z. userData: legs (swing to walk), body (the shell, bobs), maiden (pulls into the shell when hit),
-// lid (the shell's door, shows when she's shut in), arms, head, eyes, skin (flashes when hit).
-function conchMesh(matriarch) {
-  const g = new THREE.Group();
-  const shellCol = matriarch ? lin(0.36, 0.22, 0.34) : lin(0.93, 0.86, 0.74), lipCol = matriarch ? lin(0.75, 0.32, 0.4) : lin(0.97, 0.62, 0.6);
-  const shellMat = new THREE.MeshLambertMaterial({ color: shellCol, flatShading: false });
-  const lipMat = new THREE.MeshLambertMaterial({ color: lipCol, flatShading: false, side: THREE.DoubleSide });
-  const legMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.3, 0.12, 0.14) : lin(0.62, 0.32, 0.24), flatShading: false });
-  const skinMat = new THREE.MeshLambertMaterial({ color: matriarch ? lin(0.42, 0.55, 0.6) : lin(0.58, 0.78, 0.74), flatShading: false });
-  const hairMat = new THREE.MeshLambertMaterial({ color: lin(0.1, 0.24, 0.16), flatShading: false, side: THREE.DoubleSide });
-  const body = new THREE.Group(); body.position.y = 1.05; g.add(body);
-  // the shell: a fat cone lying along the body, its point up and back, ringed by the spiral and studded with knobs
-  const whorl = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 9, 1).rotateX(Math.PI / 2 + 0.45), shellMat);
-  whorl.position.set(0, 0.25, 0.45); whorl.castShadow = true; body.add(whorl);
-  for (let i = 0; i < 4; i++) {
-    const r = 0.56 - i * 0.12;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 4, 10), shellMat);
-    ring.position.set(0, 0.25 + i * 0.12, 0.1 + i * 0.27); ring.rotation.x = 0.45; ring.rotation.z = i * 0.6; body.add(ring);
-    for (let k = 0; k < (matriarch ? 7 : 5); k++) { // knobs / spines on the shoulder of each turn
-      const a = (k / (matriarch ? 7 : 5)) * Math.PI * 2 + i, sp = new THREE.Mesh(new THREE.ConeGeometry(0.05, matriarch ? 0.32 : 0.16, 4), shellMat);
-      sp.position.set(Math.cos(a) * r, 0.25 + i * 0.12 + Math.sin(a) * r * 0.9, 0.1 + i * 0.27); sp.lookAt(sp.position.clone().multiplyScalar(2)); sp.rotateX(Math.PI / 2); body.add(sp);
-    }
-  }
-  // the flared opening, facing forward, pink inside
-  const lip = new THREE.Mesh(new THREE.CircleGeometry(0.62, 10, 0, Math.PI * 1.4).rotateZ(-0.6), lipMat);
-  lip.position.set(0, 0.12, -0.32); lip.rotation.y = Math.PI; body.add(lip);
-  // the lid that shuts the opening when she pulls in
-  const lid = new THREE.Mesh(new THREE.CircleGeometry(0.42, 9), new THREE.MeshLambertMaterial({ color: lin(0.42, 0.28, 0.18), flatShading: false, side: THREE.DoubleSide }));
-  lid.position.set(0, 0.12, -0.3); lid.visible = false; body.add(lid);
-  // the maiden herself
-  const maiden = new THREE.Group(); maiden.position.set(0, 0.15, -0.3); body.add(maiden);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.6, 7).translate(0, 0.3, 0), skinMat); maiden.add(torso);
-  const head = new THREE.Group(); head.position.set(0, 0.78, -0.02); maiden.add(head);
-  head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1).scale(0.9, 1.1, 0.95), skinMat));
-  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.6, 2.4) });
-  const eyes = [];
-  for (const x of [-0.055, 0.055]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 4), eyeMat); e.position.set(x, 0.02, -0.13); head.add(e); eyes.push(e); }
-  for (let i = 0; i < 9; i++) { // long kelp hair down her back
-    const a = (i / 8 - 0.5) * 2.4, len = 0.55 + (i % 3) * 0.18;
-    const strand = new THREE.Mesh(new THREE.PlaneGeometry(0.06, len).translate(0, -len / 2, 0), hairMat);
-    strand.position.set(Math.sin(a) * 0.13, 0.1, 0.02 + Math.cos(a) * 0.08); strand.rotation.set(0.25, a, 0); head.add(strand);
-  }
-  if (matriarch) { // a crown of coral
-    const coral = new THREE.MeshLambertMaterial({ color: lin(0.95, 0.42, 0.35), flatShading: false });
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, c = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 4), coral); c.position.set(Math.cos(a) * 0.12, 0.2, Math.sin(a) * 0.12); c.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); head.add(c); }
-  }
-  const arms = [];
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(side * 0.2, 0.55, 0); maiden.add(arm);
-    arm.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.55, 5).translate(0, -0.27, 0), skinMat));
-    arm.rotation.set(-0.9, 0, side * 0.25); arms.push(arm);
-  }
-  // six long spider-crab legs: up and out from the shell, then a long shin down to the ground
-  const legs = [];
-  for (let i = 0; i < 6; i++) {
-    const side = i < 3 ? -1 : 1, z = -0.25 + (i % 3) * 0.32;
-    const leg = new THREE.Group(); leg.position.set(side * 0.35, -0.05, z); body.add(leg);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.7, 5).translate(0, 0.35, 0), legMat);
-    thigh.rotation.z = -side * 1.0; leg.add(thigh);
-    const knee = new THREE.Group(); knee.position.set(side * 0.59, 0.38, 0); leg.add(knee);
-    knee.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.012, 1.5, 5).translate(0, -0.75, 0), legMat));
-    knee.rotation.z = side * 0.42;
-    legs.push(leg);
-  }
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  g.userData = { legs, body, maiden, lid, arms, head, eyes, eyeMat, skin: shellMat, skinMat, open: 1 };
-  if (matriarch) g.scale.setScalar(1.6);
-  return g;
-}
+// Conch maidens and the Matriarch: src/conch.js
 function crabMesh() {
   const g = new THREE.Group();
   const shell = new THREE.MeshLambertMaterial({ color: lin(0.85, 0.36, 0.18), flatShading: false });
@@ -586,7 +518,7 @@ export class Mobs {
     m.wasSinging = singing;
     u.open += ((m.closed > 0 ? 0 : 1) - u.open) * Math.min(1, dt * 9);
     u.maiden.scale.setScalar(0.2 + 0.8 * u.open);
-    u.maiden.position.z = -0.3 + (1 - u.open) * 0.45;
+    u.maiden.position.lerpVectors(u.mIn, u.mOut, u.open); // slides back into the shell's mouth
     u.lid.visible = u.open < 0.4;
     u.body.position.y = 1.05 + Math.sin(m.phase * 0.5) * 0.04 - (1 - u.open) * 0.25; // hunkers down when shut
     const raise = singing ? 1 : 0;

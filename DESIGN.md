@@ -136,7 +136,8 @@ the jungle; a draught of all six rare plants can settle it (src/story.js has the
   each wreck islet, among the coconut crabs. Gather it with the axe (no more digging for a buried case).
 
 **Night creatures: conch maidens** (replaced the spider crawlers; internally still type `crawler`, the Matriarch is
-`brute`). A woman's body in a spiral conch on six spider-crab legs. Blows land at 60% while she walks; a hit makes her
+`brute`). A woman's body in a spiral conch on six spider-crab legs (src/conch.js: the shell is a tube coiled down a
+logarithmic helix with knobs, zigzag bands, a flared lip and a pink inside; static parts are merged, ~43 meshes each). Blows land at 60% while she walks; a hit makes her
 shut her shell for a moment (15%); before she strikes she opens and sings (160%). Traps ignore the shell. Fire keeps
 them off. The Matriarch leads raids. Health 45 / 160.
 
