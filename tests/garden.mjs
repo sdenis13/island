@@ -111,7 +111,7 @@ const fell = await A.evaluate((id) => {
 }, palm.id);
 await settle(A);
 const felled = await A.evaluate((id) => { const g = window.__game; return { gone: !g.garden.plants.has(id), palm: g.inv.palm, coconut: g.inv.coconut, debris: g.debris.length }; }, palm.id);
-ok(fell.hint.includes('fell') && felled.gone && felled.palm === fell.before.palm + 4 && felled.coconut === fell.before.coconut + 3, `a grown palm is felled for 4 palm wood and 3 coconuts`);
+ok(fell.hint.includes('fell') && felled.gone && felled.palm === fell.before.palm + 8 && felled.coconut === fell.before.coconut + 3, `a grown palm is felled for 8 palm wood and 3 coconuts`);
 // dig up a young banana: the sucker comes back
 const dig = await A.evaluate(() => {
   const g = window.__game, bed = H.bed();

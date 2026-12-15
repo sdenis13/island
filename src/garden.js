@@ -9,7 +9,7 @@ import * as THREE from 'three';
 // ground: can be planted straight into the ground (everything else needs a garden bed).
 // Must match relay/worker.js (CROP_GROW, CROP_PERENNIAL, CROP_GROUND).
 export const CROPS = {
-  palm: { name: 'Palm tree', seed: 'coconut', grow: 20, ground: true, tree: true, give: { palm: 4, coconut: 3 } },
+  palm: { name: 'Palm tree', seed: 'coconut', grow: 20, ground: true, tree: true, give: { palm: 8, coconut: 3 } },
   jungle: { name: 'Hardwood tree', seed: 'seedTree', grow: 30, ground: true, tree: true, give: { hard: 5, seedTree: 2 } },
   mangrove: { name: 'Mangrove', seed: 'propagule', grow: 25, ground: true, tree: true, shore: true, give: { resin: 2, hard: 2, propagule: 2 } },
   banana: { name: 'Banana plant', seed: 'sucker', grow: 12, ground: true, perennial: true, give: { banana: 4, fiber: 1, sucker: 1 } },

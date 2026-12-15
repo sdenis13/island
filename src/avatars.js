@@ -1,6 +1,7 @@
 // Other players: soft blob characters (capsule body, round head, little limbs) with a name tag.
 import * as THREE from 'three';
 import { hashString } from './noise.js';
+import { makeFire } from './fire.js';
 
 const SHIRTS = [0xe0663a, 0x3a8fe0, 0xe0c43a, 0x6bc04a, 0xb35ad6, 0x3ac2b8, 0xe05a8a, 0xf0f0f0];
 const mats = new Map();
@@ -90,8 +91,8 @@ export class Avatars {
       a.yaw = s0.yaw + dy * k;
       a.swim = s1.swim; a.sit = s1.sit;
       if (a.torch && !a.flame) { // a little flame in the left hand
-        a.flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.5) }));
-        a.flame.position.set(0, -0.6, 0); a.arms[0].add(a.flame);
+        a.flame = makeFire({ smoke: false, sparks: 5, tongues: 3 });
+        a.flame.scale.setScalar(0.24); a.flame.position.set(0, -0.68, 0); a.arms[0].add(a.flame);
       }
       if (a.flame) a.flame.visible = a.torch;
       a.root.position.copy(a.pos); a.root.rotation.y = a.yaw;

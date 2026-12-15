@@ -52,7 +52,7 @@ const aimed = await ev(() => {
 });
 ok(aimed.tried >= 1 && aimed.n === aimed.tried, `a floor on bumpy ground can be targeted wherever it shows (${aimed.n}/${aimed.tried} spots)`);
 
-// 2) right click leaves it; the axe breaks it and its 8 palm wood drop to the ground
+// 2) right click leaves it; the axe breaks it and its palm wood (1: palm wood is cheap) drops to the ground
 const rm = await ev(() => { const g = window.__game, f = [...g.build.pieces.values()].find((p) => p.t === 'floor'), c = window.SPOT, palm = g.inv.palm; T.look(c[0], c[1], c[2]); T.click(2); return { palm, id: f.id }; });
 await settle();
 const still = await ev((id) => window.__game.build.pieces.has(id), rm.id);
@@ -64,7 +64,7 @@ const brk = await ev(async (id) => {
   await new Promise((r) => setTimeout(r, 80)); window.__step(1);
   return { gone: !g.build.pieces.has(id), drops: [...g.drops.list.values()].map((d) => d.items), palm: g.inv.palm, hint: document.getElementById('target-hint').textContent };
 }, rm.id);
-ok(still && brk.gone && (brk.drops.some((d) => d.palm === 8) || brk.palm === rm.palm + 8), `right click doesn't remove it; the axe breaks it and its 8 palm wood drop to the ground (${JSON.stringify(brk.drops)}, palm ${rm.palm} -> ${brk.palm})`);
+ok(still && brk.gone && (brk.drops.some((d) => d.palm === 1) || brk.palm === rm.palm + 1), `right click doesn't remove it; the axe breaks it and its palm wood drops to the ground (${JSON.stringify(brk.drops)}, palm ${rm.palm} -> ${brk.palm})`);
 
 // 3) E while holding a piece only stands it up: a door you're looking at stays shut
 await ev(() => { const g = window.__game, [x, , z] = window.B; T.put('door', 1, x - 0.5, g.gen.height(x, z + 2.5) - 0.2, z + 2.5); });
@@ -99,7 +99,7 @@ const dmg = await ev(async () => {
   await new Promise((r) => setTimeout(r, 80)); window.__step(1);
   return { gone: !g.build.pieces.has(w.id), drops: [...g.drops.list.values()].map((d) => d.items) };
 });
-ok(dmg.gone && dmg.drops.some((d) => d.palm === 8), `a wall at a quarter health breaks in one hit and drops all 8 of its wood (${JSON.stringify(dmg.drops)})`);
+ok(dmg.gone && dmg.drops.some((d) => d.palm === 1), `a wall at a quarter health breaks in one hit and drops all of its wood (${JSON.stringify(dmg.drops)})`);
 
 // 6) support: a tower of upright beams (posts) holds, then gives out
 const sup = await ev(async () => {

@@ -205,8 +205,8 @@ const spot = await P1.evaluate(async () => {
 });
 await P2.waitForTimeout(300);
 const seen = await P2.evaluate((s) => { const g = window.__game; window.__step(2); return [...g.drops.list.values()].map((d) => d.id); }, spot);
-spot.drops = spot.drops.filter((d) => d.items.palm === 8 && Object.keys(d.items).length === 1); // (a stray swing may fell a palm behind it)
-ok(spot.gone && spot.drops.length === 1 && seen.includes(spot.drops[0].id), `Ana breaks a wall; its 8 palm wood drop, and Ben sees them too (${JSON.stringify(spot.drops[0]?.items)})`);
+spot.drops = spot.drops.filter((d) => d.items.palm === 1 && Object.keys(d.items).length === 1); // (a stray swing may fell a palm behind it)
+ok(spot.gone && spot.drops.length === 1 && seen.includes(spot.drops[0].id), `Ana breaks a wall; its palm wood (1) drops, and Ben sees them too (${JSON.stringify(spot.drops[0]?.items)})`);
 const took = await P2.evaluate(async (d) => {
   const g = window.__game, palm0 = g.inv.palm;
   g.player.pos.set(d.p[0], d.p[1] + 0.3, d.p[2]); g.player.vel.set(0, 0, 0); window.__step(2);
@@ -215,7 +215,7 @@ const took = await P2.evaluate(async (d) => {
 }, spot.drops[0]);
 await P1.waitForTimeout(300);
 const p1left = await P1.evaluate(() => { window.__step(2); return { n: window.__game.drops.list.size, palm: window.__game.inv.palm }; });
-ok(took.palm === took.palm0 + 8 && took.left === 0 && p1left.n === 0 && p1left.palm === 0, `Ben walks over them and gets the wood; they're gone for Ana too (Ben ${took.palm0} -> ${took.palm}, Ana ${p1left.palm})`);
+ok(took.palm === took.palm0 + 1 && took.left === 0 && p1left.n === 0 && p1left.palm === 0, `Ben walks over them and gets the wood; they're gone for Ana too (Ben ${took.palm0} -> ${took.palm}, Ana ${p1left.palm})`);
 // rejoining (same browser, same name) while the old connection still hangs on: no ghost
 const P3 = await open(`autostart=${code}&time=0.3`, 'Ana', P1.context());
 await P2.waitForTimeout(800);

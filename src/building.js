@@ -689,6 +689,6 @@ export class BuildTool {
     const lvl = (p && p.level != null ? ` · level ${p.level.toFixed(1)} m` : '') + (p?.legs?.length ? ` · +${p.legs.length} leg${p.legs.length > 1 ? 's' : ''}` : '');
     if (PIECES[t].fixed) return `${PIECES[t].name} · turn ${f(this.yaw)} (mouse wheel) · Esc or a hotbar key to cancel`;
     const up = Math.abs(Math.abs(this.tilt) - 90) < 1 ? ' · standing' : Math.abs(this.tilt) > 0.5 ? ` · tilted ${f(this.tilt)}` : '', side = (((this.twist % 180) + 180) % 180) === 90 ? ' · on its side' : '';
-    return `${PIECES[t].name} ${t === 'stairs' ? `${this.len[t].toFixed(2)} m wide` : `${this.len[t].toFixed(2)} m`} · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)}${up}${side} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${lvl}${sup}`;
+    return `${PIECES[t].name} ${t === 'stairs' ? `${this.len[t].toFixed(2)} m wide` : `${this.len[t].toFixed(2)} m`} · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t], this.material)} · turn ${f(this.yaw)}${up}${side} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${lvl}${sup}`;
   }
 }

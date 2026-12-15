@@ -53,9 +53,9 @@ await A.evaluate(() => {
 });
 await settle(A);
 const bench = await A.evaluate(() => { const g = window.__game; return { benches: [...g.build.pieces.values()].filter((p) => p.t === 'bench').length, near: g.nearBench(), palm: g.inv.palm, stone: g.inv.stone }; });
-ok(bench.benches === 1 && bench.near && bench.palm === 24 && bench.stone === 2, `workbench placed and paid for (${JSON.stringify(bench)})`);
+ok(bench.benches === 1 && bench.near && bench.palm === 28 && bench.stone === 2, `workbench placed and paid for (${JSON.stringify(bench)})`);
 const raftItem = await A.evaluate(() => { const g = window.__game; g.toggleCraft(true); document.querySelector('#craft [data-recipe="raft"]').click(); return { raft: g.inv.raft, rope: g.inv.rope, palm: g.inv.palm }; });
-ok(raftItem.raft === 1 && raftItem.rope === 0 && raftItem.palm === 12, `crafted a raft at the workbench (${JSON.stringify(raftItem)})`);
+ok(raftItem.raft === 1 && raftItem.rope === 0 && raftItem.palm === 25, `crafted a raft at the workbench (${JSON.stringify(raftItem)})`);
 
 // launch it: face the sea (spawn faces the jungle island across the water)
 const launched = await A.evaluate(() => {

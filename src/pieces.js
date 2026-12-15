@@ -114,7 +114,7 @@ export const PIECES = {
   },
   // Furniture: made in the crafting menu, placed like a piece (nothing snaps to it).
   bench: {
-    name: 'Workbench', len: 1, fixed: true, craft: { palm: 6, stone: 3 },
+    name: 'Workbench', len: 1, fixed: true, craft: { palm: 2, stone: 3 },
     box: () => ({ min: v(-0.7, 0, -0.4), max: v(0.7, 0.92, 0.4) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -136,7 +136,7 @@ export const PIECES = {
     rest: 0,
   },
   spikes: {
-    name: 'Spike trap', len: 1, fixed: true, trap: 25, hp: 150, craft: { palm: 3, stone: 1 },
+    name: 'Spike trap', len: 1, fixed: true, trap: 25, hp: 150, craft: { palm: 1, stone: 1 },
     box: () => ({ min: v(-0.5, 0, -0.5), max: v(0.5, 0.12, 0.5) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -151,14 +151,14 @@ export const PIECES = {
   },
   // Garden bed: a raised 2 m x 2 m box of soil with four planting spots (see src/garden.js).
   garden: {
-    name: 'Garden bed', len: 1, fixed: true, craft: { palm: 4, soil: 4 },
+    name: 'Garden bed', len: 1, fixed: true, craft: { palm: 1, soil: 4 },
     box: () => ({ min: v(-1, 0, -1), max: v(1, 0.32, 1) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0,
   },
   bed: {
-    name: 'Bed', len: 1, fixed: true, craft: { palm: 4, fiber: 6 },
+    name: 'Bed', len: 1, fixed: true, craft: { palm: 1, fiber: 6 },
     box: () => ({ min: v(-0.5, 0, -1.05), max: v(0.5, 0.45, 1.05) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -166,7 +166,7 @@ export const PIECES = {
   },
   // A shared chest: everyone in the world can put things in and take them out (E).
   chest: {
-    name: 'Chest', len: 1, fixed: true, craft: { palm: 6, rope: 1 },
+    name: 'Chest', len: 1, fixed: true, craft: { palm: 2, rope: 1 },
     box: () => ({ min: v(-0.5, 0, -0.32), max: v(0.5, 0.62, 0.32) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -174,7 +174,7 @@ export const PIECES = {
   },
   // A woven fish trap: set it on the sea floor in shallow water; fish swim in and can't find the way out.
   fishtrap: {
-    name: 'Fish trap', len: 1, fixed: true, craft: { palm: 3, fiber: 4, rope: 1 }, water: true,
+    name: 'Fish trap', len: 1, fixed: true, craft: { palm: 1, fiber: 4, rope: 1 }, water: true,
     box: () => ({ min: v(-0.45, 0, -0.3), max: v(0.45, 0.55, 0.3) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -182,7 +182,7 @@ export const PIECES = {
   },
   // A compost heap: a slatted bin of rotting leaves (src/camp.js).
   compost: {
-    name: 'Compost heap', len: 1, fixed: true, craft: { palm: 3 },
+    name: 'Compost heap', len: 1, fixed: true, craft: { palm: 1 },
     box: () => ({ min: v(-0.5, 0, -0.5), max: v(0.5, 0.6, 0.5) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -227,7 +227,7 @@ export const PIECES = {
   },
   // A bird trap: a stick cage propped up over a little bait; a bird walks in, the stick falls.
   birdtrap: {
-    name: 'Bird trap', len: 1, fixed: true, craft: { palm: 2, fiber: 4, berries: 1 }, land: true,
+    name: 'Bird trap', len: 1, fixed: true, craft: { palm: 1, fiber: 4, berries: 1 }, land: true,
     box: () => ({ min: v(-0.35, 0, -0.35), max: v(0.35, 0.45, 0.35) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
@@ -238,11 +238,13 @@ export const PIECE_KEYS = Object.keys(PIECES);
 
 // Wood needed per metre of length.
 const COST_PER_M = { plank: 0.5, beam: 0.5, pole: 0.5, floor: 8 / 3, wall: 8 / 3, triangle: 4 / 3, door: 2, stairs: 4 }; // a 3 m floor or wall: 8 wood, one palm tree
-export const pieceCost = (t, l) => Math.max(1, Math.ceil(l * COST_PER_M[t] - 1e-6));
+// Palm wood is the cheap everyday wood: an eighth of that (a 3 m floor or wall: 1 palm wood).
+const CHEAP = { wood: 8 };
+export const pieceCost = (t, l, m) => Math.max(1, Math.ceil((l * COST_PER_M[t]) / (CHEAP[m] || 1) - 1e-6));
 // Everything a piece costs, as [{ res, n }] (wood pieces cost their wood; furniture has its own recipe).
 export function pieceCosts(t, l, m) {
   if (PIECES[t].craft) return Object.entries(PIECES[t].craft).map(([res, n]) => ({ res, n }));
-  return [{ res: MATERIALS[m].res, n: pieceCost(t, l) }];
+  return [{ res: MATERIALS[m].res, n: pieceCost(t, l, m) }];
 }
 // How much support a piece loses (0..1). Upright pieces (poles, walls) carry weight well; horizontal spans don't.
 // q: world rotation. Beams are the strongest horizontal piece, planks the weakest.

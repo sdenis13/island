@@ -73,9 +73,9 @@ const tower = await A.evaluate(async () => {
 });
 await wait(500);
 const towerB = await B.evaluate((ids) => { window.__step(2); return ids.filter((id) => window.__game.build.pieces.has(id)).length; }, tower.ids);
-const pile = tower.piles.find((it) => (it.palm || 0) >= 100);
+const pile = tower.piles.find((it) => (it.palm || 0) >= 10);
 ok(tower.before === 30 && tower.left === 0 && towerB === 0, `a 30-wall tower falls down completely when its base goes, on both screens (built ${tower.before}, left A ${tower.left} / B ${towerB})`);
-ok(tower.piles.length <= 2 && pile && pile.palm === 29 * 4, `what fell lands as one pile of half its wood (${JSON.stringify(tower.piles)})`);
+ok(tower.piles.length <= 2 && pile && pile.palm === Math.floor(29 * 0.5), `what fell lands as one pile of half its wood (${JSON.stringify(tower.piles)})`);
 
 // ---------- chopping fast ----------
 const chop = await A.evaluate(async () => {

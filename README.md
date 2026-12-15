@@ -50,7 +50,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 
   Each wood colour costs its own wood; removing a piece gives the wood back. Cut trees grow back after 45 minutes.
   Resin and obsidian are collected now and used by later recipes (boats, the escape).
-- **Crafting (Tab):** rope (3 fibre), torch, workbench (placed like a piece), and at a workbench: raft (12 palm wood + 4 rope),
+- **Crafting (Tab):** rope (3 fibre), torch, workbench (placed like a piece), and at a workbench: raft (3 palm wood + 4 rope),
   sail raft (a raft + 3 cloth + 2 rope + 2 hardwood, nearly twice as fast), iron axe (half the hits).
 - **Rafts:** launch one from the crafting menu while facing open water near the shore. Up to 4 players can ride; the first seat
   steers. Rafts stop when they reach shallow water, and they stay where you leave them (saved in the world).
@@ -83,7 +83,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   shuts her shell; strike while she sings, just before she attacks. They won't come near a campfire, walls keep them out,
   and at dawn they go back to the sea. The more rare plants you carry, the more of them come, and if they kill you they
   take one back. One player's game runs the creatures for everyone; if that player leaves, another takes over.
-- **Pieces:** walls are 3 m tall and floors 3 × 3 m (a 3 m floor or wall costs 8 wood: one palm). Boards are solid; planks
+- **Pieces:** walls are 3 m tall and floors 3 × 3 m (a 3 m floor or wall costs 1 palm wood, or 8 of the other woods; a palm gives 16 palm wood). Boards are solid; planks
   are as thick as a floor and snap right alongside each other; a beam is square, as thick as a plank, and snaps onto a
   plank's end like it carries on (stand it up with E for a post). Stairs climb one storey over one floor. Old poles
   still stand but can't be made any more. You can't walk through walls or floors.
@@ -97,15 +97,17 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **Floors on hills:** a floor laid on the ground stays level, with its top on a height level every 0.5 m, so floors built
   near each other line up. Where the ground falls away under it, it brings its own legs down to the ground (you see them
   in the ghost; they cost a little wood). Snap more floors to its edge to run a deck out over a slope.
+- **Fire:** campfires and torches burn with flickering cartoon flames (shader: red edge, orange body, yellow core),
+  sparks and a wisp of smoke that drifts off (src/fire.js).
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
   Damaged pieces get darker; **Shift+click** repairs one. **0** places a door (cut it wider for a gate; E opens and closes it).
   Spike traps and fire traps (Tab) hurt sea-folk that walk over them (shell or no shell) and wear out.
 - **Raids:** on some nights, conch maidens led by the Matriarch come for a camp of 12 or more pieces (6 if you carry a rare plant). They go for its weakest wall
   or door, smash through it (and anything in their way), then come for you. A horn warns you.
 - **Compost:** palms, jungle trees, bushes, mangroves, bananas and ferns give **leaves** when you gather them. Build a compost
-  heap (Tab, 3 palm wood), look at it and press **E** to put leaves in. Every 2 minutes 3 leaves rot into 1 compost, even
+  heap (Tab, 1 palm wood), look at it and press **E** to put leaves in. Every 2 minutes 3 leaves rot into 1 compost, even
   while nobody plays; **E** takes it out.
-- **Gardening:** a garden bed needs compost: 4 palm wood + 2 compost (Tab), look at a free spot and press **E** to plant. Seeds come from gathering: a coconut
+- **Gardening:** a garden bed needs compost: 1 palm wood + 2 compost (Tab), look at a free spot and press **E** to plant. Seeds come from gathering: a coconut
   grows a palm, hardwood trees drop tree seeds, bushes give cuttings, banana plants give suckers, and flowers, ferns, mushrooms,
   orchids and even the Rafflesia can be replanted. Trees, bananas, berry bushes and the Rafflesia also grow in the ground (**P**).
   Plants grow in real time, even while nobody plays; **E** harvests, **Shift+E** digs up.

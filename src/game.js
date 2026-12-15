@@ -29,6 +29,7 @@ import { Power } from './power.js';
 import { Quests } from './quests.js';
 import { Drops } from './drops.js';
 import { Bow } from './bow.js';
+import { makeFire, fireTick } from './fire.js';
 
 export { SLOTS };
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
@@ -37,7 +38,7 @@ const LOSE_ON_DEATH = ['tinned', 'palm', 'hard', 'drift', 'stone', 'soil', 'leav
 const HUNGER_MINUTES = 45; // full to empty
 // What gathering gives: hits needed (halved with the iron axe) and the reward.
 export const GATHER = {
-  palm: { hits: 4, give: { palm: 8, coconut: 2, leaves: 3 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 10, seedTree: 1, leaves: 3 }, name: 'tree' },
+  palm: { hits: 4, give: { palm: 16, coconut: 2, leaves: 3 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 10, seedTree: 1, leaves: 3 }, name: 'tree' },
   rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
   bush: { hits: 1, give: { fiber: 2, cutting: 1, leaves: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
   obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 4, propagule: 1, leaves: 2 }, name: 'mangrove' },
@@ -179,7 +180,7 @@ export class Game {
     // torch lights: [0] is ours, the rest follow friends carrying lit torches
     this.torchOn = false;
     this.lights = [];
-    for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffa050, 0, 18, 1.6); scene.add(l); this.lights.push(l); }
+    for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xff8a3c, 0, 18, 1.6); scene.add(l); this.lights.push(l); }
     this.slot = 1; // start with the axe in hand
     this.avatars = new Avatars(scene);
     this.hud = new Hud(this.terrain, this.gen);
@@ -245,7 +246,7 @@ export class Game {
         if (pc && op.c) this.spawnPieceDebris(pc);
         if (pc && from === net.id && (op.broke || this.collapsing.has(op.id))) { // broken with the axe: all of it; fell down: half
           const k = op.broke ? 1 : 0.5, items = {};
-          for (const c of pieceCosts(pc.t, pc.l, pc.m)) { const n = Math.floor(c.n * k); if (n > 0) items[c.res] = (items[c.res] || 0) + n; }
+          for (const c of pieceCosts(pc.t, pc.l, pc.m)) items[c.res] = (items[c.res] || 0) + c.n * k; // halves add up over a collapse
           if (op.broke) this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
           else { // a collapse: one pile for the lot (not a drop per piece), where the first piece came down
             this.bag ||= { items: {}, p: (pc.center || pc.p).clone(), t: 0.4 };
@@ -377,8 +378,9 @@ export class Game {
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.42, 6), new THREE.MeshLambertMaterial({ color: 0x6a4a2a }));
     g.add(stick);
     const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.08, 6), new THREE.MeshLambertMaterial({ color: 0x3a2a1a })); wrap.position.y = 0.2; g.add(wrap);
-    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.1, 0.25) }));
-    this.flame.position.y = 0.28; g.add(this.flame);
+    this.flame = makeFire({ smoke: false, sparks: 4, tongues: 3 });
+    this.flame.scale.setScalar(0.16); this.flame.position.y = 0.23; g.add(this.flame);
+    for (const m of this.flame.children) m.renderOrder = 6;
     g.position.set(-0.36, -0.38, -0.72); g.rotation.set(0.15, 0, 0.25); g.scale.setScalar(0.85);
     for (const m of g.children) m.renderOrder = 5;
     g.visible = false;
@@ -604,9 +606,7 @@ export class Game {
   }
   // ----- campfires -----
   addFire(pc) {
-    const flame = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.3, 0.25) });
-    for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.13 - i * 0.03, 0.5 - i * 0.1, 6), mat); c.position.set((i - 1) * 0.08, 0.32, (i % 2) * 0.06); flame.add(c); }
+    const flame = makeFire();
     flame.position.copy(pc.p);
     flame.visible = false; // until it's lit (src/camp.js)
     this.scene.add(flame);
@@ -756,7 +756,7 @@ export class Game {
       this.delBudget = Math.min(40, (this.delBudget ?? 40) + dt * 40);
       while (this.delQueue.length && this.delBudget >= 1) { const id = this.delQueue.shift(); this.delBudget--; if (this.build.pieces.has(id)) this.net.sendBuild({ op: 'del', id, c: 1 }); else this.collapsing.delete(id); }
     } else this.delBudget = 40;
-    if (this.bag && !this.delQueue?.length) { this.bag.t -= dt; if (this.bag.t <= 0) { this.drops.spawn(this.bag.items, this.bag.p); this.bag = null; } }
+    if (this.bag && !this.delQueue?.length) { this.bag.t -= dt; if (this.bag.t <= 0) { const it = {}; for (const [k, n] of Object.entries(this.bag.items)) if (Math.floor(n) > 0) it[k] = Math.floor(n); if (Object.keys(it).length) this.drops.spawn(it, this.bag.p); this.bag = null; } }
   }
   debrisMaterial(m) {
     this.debrisMats ||= {};
@@ -998,6 +998,7 @@ export class Game {
     if (wl !== this.wLabel) { this.wLabel = wl; this.hud.setSlotLabel(SLOTS.indexOf('spear'), wl); }
     this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
     this.spearTip.material.color.setHex(this.inv.spearObs ? 0x2a2035 : 0x8a8d90);
+    fireTick(this.time);
     this.updateTorches(dt);
     this.ambient.update(dt, p.pos, this.sky.state.night, p.underwater);
     this.veg.setNight(this.sky.state.night);
@@ -1380,14 +1381,11 @@ export class Game {
     const flick = 1 + Math.sin(this.time * 17) * 0.06 + Math.sin(this.time * 7.3) * 0.08;
     const L0 = this.lights[0];
     L0.intensity = on && !this.player.underwater ? 10 * flick : 0;
-    if (on) { L0.position.set(-0.5, 0.6, 0.1).applyMatrix4(this.camera.matrixWorld); this.flame.scale.set(1, flick, 1); } // above the shoulder, so your hands aren't blown out
+    if (on) L0.position.set(-0.5, 0.6, 0.1).applyMatrix4(this.camera.matrixWorld); // above the shoulder, so your hands aren't blown out
     // the other lights go to the nearest friends' torches and campfires
     const src = [];
     for (const a of this.avatars.list.values()) if (a.torch && a.root.visible) src.push({ x: a.pos.x, y: a.pos.y + 1.9, z: a.pos.z, i: 10 });
-    for (const f of this.camp.litFires()) {
-      src.push({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z, i: 16 });
-      f.flame.children.forEach((c, k) => { c.scale.y = 1 + Math.sin(this.time * (9 + k * 3) + k) * 0.18; });
-    }
+    for (const f of this.camp.litFires()) src.push({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z, i: 16 });
     const me = this.player.pos;
     src.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
     for (let i = 1; i < this.lights.length; i++) {
