@@ -77,7 +77,8 @@ leaves one pooled pile (half the cost of everything that fell) once the last pie
 and per socket: build 60/s, gather 30/s, drop 80/s, plant 25/s. Rejoin clean-up: each browser keeps a random player
 id (`island-pid`, sent as `pid`); a new socket replaces an old one only with the same pid *and* name, so two
 strangers both called "Castaway" don't kick each other. Drops: server table `drops` (30 min), op
-`add` from the dropper and `take` (first wins). Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
+`add` from the dropper and `take` (first wins). A flat floor, plank or beam laid straight on the ground settles onto the lowest ground under its footprint
+(sinking up to 0.4 m into the high side), so it never hangs above the dips. Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
 of height, so no wall or floor can be skipped.
 
 ## Archipelago and travel

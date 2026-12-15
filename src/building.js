@@ -7,6 +7,7 @@ import { hashString } from './noise.js';
 const CELL = 4;                 // spatial hash cell (m)
 const REACH = 6;                // how far you can build
 const SNAP_POINT = 0.35, SNAP_LINE = 0.28;
+const SETTLE_MAX = 0.4;      // how far a floor laid on the ground may sink into the high side of a slope
 const STEPS = [90, 45, 15, 5];  // turning steps in degrees (T cycles); Z/X tilt in the finer of this and 15
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 const _qOpen = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
@@ -553,6 +554,9 @@ export class BuildTool {
 
     const anchors = def.anchors(l), anc = anchors[this.anchor[t] % anchors.length];
     const pos = target.clone().sub(anc.p.clone().applyQuaternion(q));
+    // A flat floor, plank or beam put straight on the ground settles onto the lowest ground under it (bumps poke
+    // through) instead of hanging at the height of the spot you aimed at, so there's no gap under it.
+    if (!snapped && !floating && attach[0] === 't' && def.rest > 0) this.settle(t, l, pos, q, terrain);
     // validity
     const costs = pieceCosts(t, l, this.material);
     const missing = inv ? costs.find((c) => (inv[c.res] || 0) < c.n) : null;
@@ -570,6 +574,20 @@ export class BuildTool {
     const pieceAimed = hitP && (!hitT || hitP.distance <= hitT.distance + 0.05 || (hitP.distance - hitT.distance < 1.5 && w.nearBox(hitP.piece, hitT.point, 0.25, 0.8)));
     this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, costs, support, hitPiece: pieceAimed ? hitP.piece : null };
     return this.plan;
+  }
+  settle(t, l, pos, q, terrain) {
+    if (_v.set(0, 1, 0).applyQuaternion(q).y < 0.99) return; // only pieces lying flat
+    const b = PIECES[t].box(l), p = new THREE.Vector3();
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+      p.set(b.min.x + ((b.max.x - b.min.x) * i) / 4, b.min.y, b.min.z + ((b.max.z - b.min.z) * j) / 4).applyQuaternion(q).add(pos);
+      const gy = terrain.groundAt(p.x, p.y + 3, p.z, 8);
+      if (gy == null) continue;
+      lo = Math.min(lo, gy); hi = Math.max(hi, gy);
+    }
+    if (lo === Infinity) return;
+    // Sink at most SETTLE_MAX into the high side; on steeper ground the low side still needs something under it.
+    pos.y += Math.max(lo, hi - SETTLE_MAX) - (pos.y + b.min.y);
   }
   overlapsBody(t, l, pos, q, body) {
     const inv = new THREE.Matrix4().compose(pos, q, _one).invert();
