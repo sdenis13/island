@@ -15,7 +15,7 @@ await page.evaluate(() => {
     look(x, y, z) { const c = g.camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z; g.player.yaw = Math.atan2(-dx, -dz); g.player.pitch = Math.atan2(dy, Math.hypot(dx, dz)); window.__step(1); },
     click(btn = 0) { window.__step(10); g.input.mousePressed[btn] = true; g.input.mouseDown[btn] = true; window.__step(1); g.input.mouseDown[btn] = false; },
     key(code) { g.input.pressedSet.add(code); window.__step(1); },
-    last() { const a = [...g.build.pieces.values()]; const p = a[a.length - 1]; return p && { id: p.id, t: p.t, l: p.l, p: p.p.toArray(), q: p.q.toArray() }; },
+    last() { const a = [...g.build.pieces.values()].filter((pc) => pc.t !== 'pole'); /* not a floor's legs */ const p = a[a.length - 1]; return p && { id: p.id, t: p.t, l: p.l, p: p.p.toArray(), q: p.q.toArray() }; },
     count() { return g.build.pieces.size; },
   };
 });

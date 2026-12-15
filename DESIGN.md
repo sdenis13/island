@@ -77,8 +77,13 @@ leaves one pooled pile (half the cost of everything that fell) once the last pie
 and per socket: build 60/s, gather 30/s, drop 80/s, plant 25/s. Rejoin clean-up: each browser keeps a random player
 id (`island-pid`, sent as `pid`); a new socket replaces an old one only with the same pid *and* name, so two
 strangers both called "Castaway" don't kick each other. Drops: server table `drops` (30 min), op
-`add` from the dropper and `take` (first wins). A flat floor, plank or beam laid straight on the ground settles onto the lowest ground under its footprint
-(sinking up to 0.4 m into the high side), so it never hangs above the dips. Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
+`add` from the dropper and `take` (first wins). Floors on the ground: a flat floor, plank or beam laid straight on the terrain puts its top on a height level (every
+0.5 m), as low as it can while touching the highest ground under its corners, edge middles or centre (so it counts
+as on the ground; it sinks up to 0.5 m into bumps, ideally ≤ 0.4). Floors laid apart on similar ground line up.
+Floors (on the ground or snapped to another floor) grow legs: a round post (the old pole piece, "Leg") under each
+corner (and long-side middle) where the ground is 12 cm–2.5 m below and nothing already stands there or right beside
+it, reaching 15 cm into the ground; a floor below (a room) means no leg. Legs are ordinary pieces sent right after the
+floor, cost wood by length, show in the ghost and count as ground support for the preview. Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
 of height, so no wall or floor can be skipped.
 
 ## Archipelago and travel

@@ -1073,7 +1073,9 @@ export class Game {
       }
     } else if (inp.mousePressed[0] && tool.cooldown <= 0) {
       if (plan.valid) {
-        this.net.sendBuild({ op: 'add', pc: tool.newRecord() });
+        const rec = tool.newRecord();
+        this.net.sendBuild({ op: 'add', pc: rec });
+        for (const leg of tool.legRecords(rec.id)) this.net.sendBuild({ op: 'add', pc: leg }); // a floor's legs
         tool.remember(); // the next one of these comes up at this angle
         if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
         tool.cooldown = 0.12; this.swing = 1;

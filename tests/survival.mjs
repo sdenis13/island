@@ -86,7 +86,7 @@ const cost1 = await A.evaluate(() => {
   T.look(g.player.pos.x, g.player.pos.y, g.player.pos.z - 3);
   return { valid: g.tool.plan.valid, why: g.tool.plan.why };
 });
-ok(!cost1.valid && /Needs 8 palm wood/.test(cost1.why), `building needs wood ("${cost1.why}")`);
+ok(!cost1.valid && /Needs (8 palm wood \(you|\d+ palm wood \((a leg|\d legs) included\))/.test(cost1.why), `building needs wood ("${cost1.why}")`);
 const palm = await A.evaluate(() => {
   const g = window.__game, p = g.player.pos;
   g.veg.update(p.x + 50, p.z); g.veg.update(p.x, p.z); // force a rebuild of the nearby list

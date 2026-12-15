@@ -68,9 +68,10 @@ export const PIECES = {
     anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
     rest: T / 2,
   },
-  // Poles can't be made any more (beams stood on end do the job); ones already built stay.
+  // A round post. Not on the hotbar (beams stood on end do that job): floors laid over falling ground get these as
+  // legs, and old worlds' poles are the same piece.
   pole: {
-    name: 'Pole', len: 2, axisY: true, legacy: true,
+    name: 'Leg', len: 2, axisY: true, legacy: true,
     box: (l) => ({ min: v(-0.1, 0, -0.1), max: v(0.1, l, 0.1) }),
     features: (l) => ({ points: quarters(l).map((y) => v(0, y, 0)), lines: [[v(0, 0, 0), v(0, l, 0)]] }),
     anchors: (l) => [{ name: 'bottom', p: v(0, 0, 0) }, { name: 'middle', p: v(0, l / 2, 0) }, { name: 'top', p: v(0, l, 0) }],

@@ -1,13 +1,17 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, GRID, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp } from './pieces.js';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_MAX, LEN_STEP, GRID, T, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp } from './pieces.js';
 import { patchPiece } from './shaders.js';
 import { hashString } from './noise.js';
 
 const CELL = 4;                 // spatial hash cell (m)
 const REACH = 6;                // how far you can build
 const SNAP_POINT = 0.35, SNAP_LINE = 0.28;
-const SETTLE_MAX = 0.4;      // how far a floor laid on the ground may sink into the high side of a slope
+const SETTLE_MAX = 0.4;      // how far a floor laid on the ground likes to sink into the high side of a slope
+const LEVEL = 0.5;           // floors laid on the ground put their top on a height level every LEVEL m
+const LEG_MAX = 2.5, LEG_SINK = 0.15; // floors grow legs down to the ground where it's 12 cm .. LEG_MAX below them
+const LEG_R = 0.1;           // a leg is a round post (the pole piece) this thick, under the floor's corner
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 const STEPS = [90, 45, 15, 5];  // turning steps in degrees (T cycles); Z/X tilt in the finer of this and 15
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 const _qOpen = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
@@ -177,7 +181,7 @@ export class BuildWorld {
     return changed.length ? this.recompute(changed) : [];
   }
   // Support a new piece would get at this spot.
-  previewSupport(t, m, l, pos, q) {
+  previewSupport(t, m, l, pos, q, onLegs = false) {
     const pc = { t, m, l, p: pos, q, box: PIECES[t].box(l) };
     pc.world = new THREE.Matrix4().compose(pos, q, _one);
     const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
@@ -188,7 +192,7 @@ export class BuildWorld {
     pc.min = min; pc.max = max;
     this.setObb(pc);
     if (this.isGrounded(pc)) return 1;
-    let best = -Infinity;
+    let best = onLegs ? 1 : -Infinity; // its own legs stand on the ground
     for (const id of this.near(min.x - 0.2, min.z - 0.2, max.x + 0.2, max.z + 0.2)) {
       const o = this.pieces.get(id);
       if (o.support > best && this.touching(pc, o)) best = o.support;
@@ -443,6 +447,7 @@ export class BuildTool {
     this.marker.renderOrder = 4; this.marker.visible = false; scene.add(this.marker);
     this.removeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.7, depthTest: false }));
     this.removeBox.matrixAutoUpdate = false; this.removeBox.visible = false; this.removeBox.renderOrder = 4; scene.add(this.removeBox);
+    this.legGhosts = [];
     this.plan = null; this.cooldown = 0;
   }
   get step() { return STEPS[this.stepIdx]; }
@@ -453,7 +458,7 @@ export class BuildTool {
   setActive(v, type) {
     this.active = v;
     if (type) this.type = type;
-    if (!v) { for (const g of Object.values(this.ghosts)) g.visible = false; this.marker.visible = false; this.removeBox.visible = false; this.plan = null; }
+    if (!v) { for (const g of [...Object.values(this.ghosts), ...this.legGhosts]) g.visible = false; this.marker.visible = false; this.removeBox.visible = false; this.plan = null; }
   }
   resetRotation(camYaw) {
     const deg = THREE.MathUtils.RAD2DEG * camYaw;
@@ -554,13 +559,18 @@ export class BuildTool {
 
     const anchors = def.anchors(l), anc = anchors[this.anchor[t] % anchors.length];
     const pos = target.clone().sub(anc.p.clone().applyQuaternion(q));
-    // A flat floor, plank or beam put straight on the ground settles onto the lowest ground under it (bumps poke
-    // through) instead of hanging at the height of the spot you aimed at, so there's no gap under it.
-    if (!snapped && !floating && attach[0] === 't' && def.rest > 0) this.settle(t, l, pos, q, terrain);
+    // A flat floor, plank or beam put straight on the ground sits low on it (bumps poke through) with its top on a
+    // height level, so floors laid near each other line up. A floor then grows legs wherever the ground falls away.
+    let level = null, legs = [];
+    if (!floating && (t === 'floor' || t === 'plank' || t === 'beam')) {
+      if (!snapped && attach[0] === 't') level = this.levelOnGround(t, l, pos, q, terrain);
+      if (t === 'floor') legs = this.legsFor(l, pos, q, terrain);
+    }
     // validity
-    const costs = pieceCosts(t, l, this.material);
+    const costs = pieceCosts(t, l, this.material).map((c) => ({ ...c }));
+    for (const lg of legs) for (const c of pieceCosts('pole', lg.l, this.material)) { const o = costs.find((x) => x.res === c.res); if (o) o.n += c.n; else costs.push({ ...c }); }
     const missing = inv ? costs.find((c) => (inv[c.res] || 0) < c.n) : null;
-    const support = floating ? -1 : w.previewSupport(t, this.material, l, pos, q);
+    const support = floating ? -1 : w.previewSupport(t, this.material, l, pos, q, legs.length > 0);
     let why = '';
     if (floating) why = 'Needs something to attach to';
     else if (target.distanceTo(origin) > REACH + 0.5) why = 'Too far';
@@ -568,26 +578,52 @@ export class BuildTool {
     else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
     else if (this.duplicate(t, l, pos, q)) why = 'Already built';
     else if (support <= 0) why = 'Not enough support: add a post (a standing beam) or a wall underneath';
-    else if (missing) why = def.craft ? `Needs ${costs.map((c) => `${c.n} ${c.res}`).join(' + ')}` : `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0}). V changes the wood.`;
+    else if (missing) why = def.craft ? `Needs ${costs.map((c) => `${c.n} ${c.res}`).join(' + ')}` : `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()}${legs.length ? ` (${legs.length > 1 ? `${legs.length} legs` : 'a leg'} included)` : ''} (you have ${inv[missing.res] || 0}). V changes the wood.`;
     // The piece we're looking at (for remove / repair / copy). A floor on bumpy ground has the ground poking up
     // through it in places; when the ground we hit is right at that piece, it still counts as aiming at the piece.
     const pieceAimed = hitP && (!hitT || hitP.distance <= hitT.distance + 0.05 || (hitP.distance - hitT.distance < 1.5 && w.nearBox(hitP.piece, hitT.point, 0.25, 0.8)));
-    this.plan = { t, l, m: this.material, pos, q, attach, snapped, valid: !why, why, target, anchor: anc.name, costs, support, hitPiece: pieceAimed ? hitP.piece : null };
+    this.plan = { t, l, m: this.material, pos, q, attach, snapped, level, legs, valid: !why, why, target, anchor: anc.name, costs, support, hitPiece: pieceAimed ? hitP.piece : null };
     return this.plan;
   }
-  settle(t, l, pos, q, terrain) {
-    if (_v.set(0, 1, 0).applyQuaternion(q).y < 0.99) return; // only pieces lying flat
-    const b = PIECES[t].box(l), p = new THREE.Vector3();
+  // Put a flat piece lying on the ground at a height level: low enough that no gap shows on gentle ground (it sinks
+  // up to LEVEL into bumps), touching the highest ground under its corners, edges or centre (so it counts as on the
+  // ground). Returns the level of its top, or null when it isn't lying flat.
+  levelOnGround(t, l, pos, q, terrain) {
+    if (_v.set(0, 1, 0).applyQuaternion(q).y < 0.99) return null;
+    const b = PIECES[t].box(l), p = new THREE.Vector3(), thick = b.max.y - b.min.y;
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
       p.set(b.min.x + ((b.max.x - b.min.x) * i) / 4, b.min.y, b.min.z + ((b.max.z - b.min.z) * j) / 4).applyQuaternion(q).add(pos);
-      const gy = terrain.groundAt(p.x, p.y + 3, p.z, 8);
+      const gy = terrain.groundAt(p.x, p.y + 4, p.z, 12);
       if (gy == null) continue;
-      lo = Math.min(lo, gy); hi = Math.max(hi, gy);
+      lo = Math.min(lo, gy);
+      if (i % 2 === 0 && j % 2 === 0) hi = Math.max(hi, gy);
     }
-    if (lo === Infinity) return;
-    // Sink at most SETTLE_MAX into the high side; on steeper ground the low side still needs something under it.
-    pos.y += Math.max(lo, hi - SETTLE_MAX) - (pos.y + b.min.y);
+    if (hi === -Infinity) return null;
+    const want = Math.max(lo, hi - SETTLE_MAX) + thick, minTop = hi - LEVEL + thick, maxTop = hi + 0.05 + thick;
+    let top = Math.round(want / LEVEL) * LEVEL;
+    if (top < minTop - 1e-6) top += LEVEL;
+    else if (top > maxTop + 1e-6) top -= LEVEL;
+    pos.y += top - (pos.y + b.max.y);
+    return +top.toFixed(2);
+  }
+  // Legs (round posts) under a flat floor's corners, and under the middle of its long sides, wherever the ground is
+  // 12 cm to LEG_MAX below and nothing else is under that corner already.
+  legsFor(l, pos, q, terrain) {
+    if (_v.set(0, 1, 0).applyQuaternion(q).y < 0.99) return [];
+    const w = this.world, out = [], c = new THREE.Vector3();
+    for (const x of l > 3.5 ? [LEG_R, l / 2, l - LEG_R] : [LEG_R, l - LEG_R]) for (const z of [LEG_R, GRID - LEG_R]) {
+      c.set(x, -T / 2, z).applyQuaternion(q).add(pos);
+      if (w.pointInside(c.x, c.y - 0.06, c.z, 0.12)) continue;        // on (or right beside) a wall, post, leg or floor
+      const gy = terrain.groundAt(c.x, c.y + 1.5, c.z, LEG_MAX + 1.6);
+      if (gy == null) continue;
+      const gap = c.y - gy;
+      if (gap < 0.12 || gap > LEG_MAX) continue;                       // on the ground already, or too high up
+      if (w.groundAt(c.x, c.y - 0.02, c.z, gap, 0.06) > gy + 0.05) continue; // a floor below it (a room): no leg
+      const len = Math.max(LEN_MIN, Math.ceil((gap + LEG_SINK) / LEN_STEP - 1e-6) * LEN_STEP);
+      out.push({ l: len, pos: new THREE.Vector3(c.x, c.y - len, c.z), q: q.clone() });
+    }
+    return out;
   }
   overlapsBody(t, l, pos, q, body) {
     const inv = new THREE.Matrix4().compose(pos, q, _one).invert();
@@ -607,6 +643,7 @@ export class BuildTool {
     for (const [t, g] of Object.entries(this.ghosts)) g.visible = false;
     this.marker.visible = false;
     this.removeBox.visible = false;
+    for (const lg of this.legGhosts) lg.visible = false;
     if (!this.active) return;
     if (removeTarget) {
       const pc = removeTarget, b = pc.box;
@@ -620,12 +657,18 @@ export class BuildTool {
     pieceMatrix(p.t, p.l, p.pos, p.q, g.matrix);
     g.material = !p.valid ? this.badMat : p.support < 0.3 ? this.weakMat : this.okMat;
     g.visible = true;
+    (p.legs || []).forEach((lg, i) => {
+      let m = this.legGhosts[i];
+      if (!m) { m = new THREE.Mesh(this.world.geos.pole, this.okMat); m.matrixAutoUpdate = false; m.renderOrder = 3; this.scene.add(m); this.legGhosts.push(m); }
+      pieceMatrix('pole', lg.l, lg.pos, lg.q, m.matrix);
+      m.material = g.material; m.visible = true;
+    });
     if (p.snapped) { this.marker.position.copy(p.target); this.marker.visible = true; }
   }
 
   newRecord() {
     const p = this.plan;
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+    const id = newId();
     return {
       id, t: p.t, m: PIECES[p.t].mat || p.m, l: p.l, // machines are always metal
       p: p.pos.toArray().map((x) => +x.toFixed(3)),
@@ -633,11 +676,19 @@ export class BuildTool {
       a: p.attach.slice(0, 4),
     };
   }
+  // The legs that go with the floor just placed (send them after it).
+  legRecords(floorId) {
+    return (this.plan?.legs || []).map((lg) => ({
+      id: newId(), t: 'pole', m: this.plan.m, l: lg.l,
+      p: lg.pos.toArray().map((x) => +x.toFixed(3)), q: lg.q.toArray().map((x) => +x.toFixed(5)), a: [floorId, 't'],
+    }));
+  }
   describe() {
     const t = this.type, f = (x) => `${+(+x).toFixed(1)}°`;
     const p = this.plan, sup = p && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
+    const lvl = (p && p.level != null ? ` · level ${p.level.toFixed(1)} m` : '') + (p?.legs?.length ? ` · +${p.legs.length} leg${p.legs.length > 1 ? 's' : ''}` : '');
     if (PIECES[t].fixed) return `${PIECES[t].name} · turn ${f(this.yaw)} (mouse wheel) · Esc or a hotbar key to cancel`;
     const up = Math.abs(Math.abs(this.tilt) - 90) < 1 ? ' · standing' : Math.abs(this.tilt) > 0.5 ? ` · tilted ${f(this.tilt)}` : '', side = (((this.twist % 180) + 180) % 180) === 90 ? ' · on its side' : '';
-    return `${PIECES[t].name} ${t === 'stairs' ? `${this.len[t].toFixed(2)} m wide` : `${this.len[t].toFixed(2)} m`} · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)}${up}${side} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${sup}`;
+    return `${PIECES[t].name} ${t === 'stairs' ? `${this.len[t].toFixed(2)} m wide` : `${this.len[t].toFixed(2)} m`} · ${MATERIALS[this.material].name} ×${pieceCost(t, this.len[t])} · turn ${f(this.yaw)}${up}${side} · step ${this.step}° · joins at: ${p?.anchor || PIECES[t].anchors(this.len[t])[this.anchor[t]].name}${lvl}${sup}`;
   }
 }

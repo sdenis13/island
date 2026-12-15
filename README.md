@@ -94,6 +94,9 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   (floors, beams, planks) lose support with each step away from a post, so overhangs need posts or walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
   Removing a support makes whatever loses support fall down, leaving one pile with half its materials.
+- **Floors on hills:** a floor laid on the ground stays level, with its top on a height level every 0.5 m, so floors built
+  near each other line up. Where the ground falls away under it, it brings its own legs down to the ground (you see them
+  in the ghost; they cost a little wood). Snap more floors to its edge to run a deck out over a slope.
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
   Damaged pieces get darker; **Shift+click** repairs one. **0** places a door (cut it wider for a gate; E opens and closes it).
   Spike traps and fire traps (Tab) hurt sea-folk that walk over them (shell or no shell) and wear out.
@@ -197,6 +200,7 @@ node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/building2.mjs # 3 m pieces, solid boards, plank/beam snapping, Q/E turning, stairs, no walking through walls, the bow, compass, quest log, shared drops, no ghost on rejoin
 node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo), the dive set, spear and speargun underwater, windmill/cable/battery/compressor/lamp, the quest trail offline and shared online
 node tests/qa2.mjs       # same-named strangers both stay in, a 30-wall tower collapsing on both screens into one pile, fast chopping, tank bar, axe outline
+node tests/slopes.mjs    # floors on height levels, no gap on gentle ground, legs on slopes, a deck run downhill, no legs on walls
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 
