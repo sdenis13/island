@@ -271,11 +271,16 @@ export class Terrain {
         .replace('#include <common>', '#include <common>\nuniform sampler2D uMask;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           {
-            // A loaded chunk's mesh always covers x0 .. x0+CHUNK-1 (its edge wobbles within the last metre),
-            // so only hide the far terrain there and keep it as a backstop in the last 1 m strip.
+            // A loaded chunk's mesh always covers x0 .. x0+CHUNK-1; its edge wobbles within the last metre, where
+            // the next chunk's mesh takes over seamlessly. So hide the far terrain over a loaded chunk, and in its
+            // last 1 m strip only if the chunk(s) next to that strip are loaded too (else keep it as a backstop).
+            // The far terrain is coarse (8 m), so where it shows it floats over valleys: a see-through "bridge".
             vec2 wq = vWorldD.xz + ${FAR_HALF.toFixed(1)};
             vec2 lq = mod(wq, ${CHUNK.toFixed(1)});
-            if (texture2D(uMask, wq / ${(FAR_HALF * 2).toFixed(1)}).r > 0.5 && lq.x < ${(CHUNK - 1).toFixed(1)} && lq.y < ${(CHUNK - 1).toFixed(1)}) discard;
+            vec2 st = step(vec2(${(CHUNK - 1).toFixed(1)}), lq) * ${CHUNK.toFixed(1)};
+            float iw = 1.0 / ${(FAR_HALF * 2).toFixed(1)};
+            if (texture2D(uMask, wq * iw).r > 0.5 && texture2D(uMask, (wq + vec2(st.x, 0.0)) * iw).r > 0.5
+                && texture2D(uMask, (wq + vec2(0.0, st.y)) * iw).r > 0.5 && texture2D(uMask, (wq + st) * iw).r > 0.5) discard;
           }`);
     };
     mat.customProgramCacheKey = () => 'far-terrain';

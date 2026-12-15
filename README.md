@@ -203,6 +203,7 @@ node tests/building2.mjs # 3 m pieces, solid boards, plank/beam snapping, Q/E tu
 node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo), the dive set, spear and speargun underwater, windmill/cable/battery/compressor/lamp, the quest trail offline and shared online
 node tests/qa2.mjs       # same-named strangers both stay in, a 30-wall tower collapsing on both screens into one pile, fast chopping, tank bar, axe outline
 node tests/slopes.mjs    # floors on height levels, no gap on gentle ground, legs on slopes, a deck run downhill, no legs on walls
+node tests/terrain.mjs   # no coarse far terrain ("grass bridges") where real ground is loaded, and no holes between chunks
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 
