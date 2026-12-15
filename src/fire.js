@@ -57,7 +57,7 @@ function materials() {
         float f = (1.0 - abs(x) / max(w, 1e-3)) * (1.0 - y * 0.6) + (n2 - 0.5) * 0.8 * (0.25 + y);
         f *= smoothstep(0.0, 0.08, y);
         if (f < 0.12) discard;
-        vec3 col = f > 0.7 ? vec3(1.45, 1.0, 0.32) : f > 0.4 ? vec3(1.1, 0.42, 0.05) : vec3(0.78, 0.14, 0.02);
+        vec3 col = f > 0.7 ? vec3(1.25, 0.88, 0.3) : f > 0.4 ? vec3(1.0, 0.4, 0.05) : vec3(0.75, 0.14, 0.02);
         gl_FragColor = vec4(col, 1.0);
       }`,
     side: THREE.DoubleSide, toneMapped: false, fog: false,

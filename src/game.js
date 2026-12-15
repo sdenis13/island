@@ -1380,17 +1380,19 @@ export class Game {
     this.torch.visible = on && !this.player.swimming;
     const flick = 1 + Math.sin(this.time * 17) * 0.06 + Math.sin(this.time * 7.3) * 0.08;
     const L0 = this.lights[0];
-    L0.intensity = on && !this.player.underwater ? 10 * flick : 0;
+    // Fire light matters at night; by day it would only bleach the sand around it white (and bloom), so it's faint.
+    const dim = 0.12 + 0.88 * this.sky.state.night;
+    L0.intensity = on && !this.player.underwater ? 10 * flick * dim : 0;
     if (on) L0.position.set(-0.5, 0.6, 0.1).applyMatrix4(this.camera.matrixWorld); // above the shoulder, so your hands aren't blown out
     // the other lights go to the nearest friends' torches and campfires
     const src = [];
     for (const a of this.avatars.list.values()) if (a.torch && a.root.visible) src.push({ x: a.pos.x, y: a.pos.y + 1.9, z: a.pos.z, i: 10 });
-    for (const f of this.camp.litFires()) src.push({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z, i: 16 });
+    for (const f of this.camp.litFires()) src.push({ x: f.pos.x, y: f.pos.y + 1.4, z: f.pos.z, i: 11 }); // high enough not to burn the ground under it white
     const me = this.player.pos;
     src.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
     for (let i = 1; i < this.lights.length; i++) {
       const sl = src[i - 1], l = this.lights[i];
-      if (sl) { l.position.set(sl.x, sl.y, sl.z); l.intensity = sl.i * flick; } else l.intensity = 0;
+      if (sl) { l.position.set(sl.x, sl.y, sl.z); l.intensity = sl.i * flick * dim; } else l.intensity = 0;
     }
   }
 
