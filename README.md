@@ -204,6 +204,7 @@ node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo)
 node tests/qa2.mjs       # same-named strangers both stay in, a 30-wall tower collapsing on both screens into one pile, fast chopping, tank bar, axe outline
 node tests/slopes.mjs    # floors on height levels, no gap on gentle ground, legs on slopes, a deck run downhill, no legs on walls
 node tests/terrain.mjs   # no coarse far terrain ("grass bridges") where real ground is loaded, and no holes between chunks
+node tests/gardenloop.mjs # the garden from an empty pack with real costs: palms + bush -> compost heap -> compost -> garden bed -> plant; menu prices = placing prices
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
 ```
 

@@ -1,4 +1,5 @@
 // Items, recipes and the crafting menu (Tab).
+import { PIECES } from './pieces.js';
 // The hotbar (keys 1-9, 0). Slot 3 holds whichever weapon you picked: spear, bow or speargun (3 again cycles).
 export const SLOTS = ['rod', 'axe', 'spear', 'plank', 'beam', 'floor', 'wall', 'triangle', 'stairs', 'door'];
 export const slotKeyName = (t) => String((SLOTS.indexOf(t) + 1) % 10);
@@ -67,6 +68,9 @@ export const RECIPES = [
   { id: 'lamp', name: 'Electric lamp', needs: { iron: 1, copper: 1, resin: 1 }, place: 'lamp', bench: true, desc: 'Comes on at dusk when it has power (a little from the battery all night).' },
   { id: 'spearObs', name: 'Obsidian spear', needs: { spear: 1, obsidian: 2, hard: 1 }, gives: { spearObs: 1 }, bench: true, max: 1, desc: 'Nearly twice the damage. Obsidian is on Volcano Island.' },
 ];
+// Something you craft and place is paid for when it's placed, at the piece's own price (PIECES[..].craft), so the
+// menu shows that same price: one list, so the two can't drift apart (the garden bed once still wanted soil).
+for (const r of RECIPES) if (r.place && PIECES[r.place]?.craft) r.needs = { ...PIECES[r.place].craft };
 
 // The crafting menu's sections.
 const GROUPS = [

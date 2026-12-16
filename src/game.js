@@ -640,6 +640,7 @@ export class Game {
       this.toggleCraft(false);
       this.placing = r.place;
       this.tool.setActive(true, r.place);
+      this.tool.cooldown = 0; // the pause after the last thing you built only counts down while building: don't carry it over
       this.tool.restoreRotation(r.place, this.player.yaw);
       this.hud.setSlot(this.slot, true);
       this.hud.toast(`Place the ${PIECES[r.place].name.toLowerCase()}: left click`, 2.5);

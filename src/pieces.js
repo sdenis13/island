@@ -151,7 +151,7 @@ export const PIECES = {
   },
   // Garden bed: a raised 2 m x 2 m box of soil with four planting spots (see src/garden.js).
   garden: {
-    name: 'Garden bed', len: 1, fixed: true, craft: { palm: 1, soil: 4 },
+    name: 'Garden bed', len: 1, fixed: true, craft: { palm: 1, compost: 2 },
     box: () => ({ min: v(-1, 0, -1), max: v(1, 0.32, 1) }),
     features: () => ({ points: [], lines: [] }),
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
