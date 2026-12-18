@@ -4,7 +4,7 @@ A co-op browser game for up to 6 friends: an archipelago of low-poly islands you
 Every world is saved online, so friends can drop in any time with a link. No downloads.
 
 Done so far (see the plan in [DESIGN.md](DESIGN.md)): **milestone 1** (islands, day/night, swimming, shared and saved
-worlds), **milestone 2** (building with snapping pieces), **milestone 3** (gathering, crafting, workbench, rafts, the full
+worlds), **milestone 2** (building; since Dec 2026 on a 3 m grid), **milestone 3** (gathering, crafting, workbench, rafts, the full
 archipelago), **milestone 4** (health, hunger, food and cooking, night crawlers, spear combat, campfires, beds),
 and structural support with collapses from milestone 5. Since then: camp life, predators, the story, diving and salvage,
 electricity (windmills, cable, batteries, an air compressor, lamps) and a shared quest trail.
@@ -15,7 +15,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Tools | 1 fishing rod, 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 plank, 5 beam, 6 floor, 7 wall, 8 triangle, 9 stairs, 0 door |
+| Tools | 1 fishing rod, 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 floor, 5 wall (wheel: wall, doorway, window wall, half wall), 6 stairs, 7 roof (wheel: roof, roof end) |
 | Survival | F eats your best food, H uses a bandage, E on a bed sets where you wake up |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
@@ -33,9 +33,13 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **Explore offline** is a private world where nothing is saved.
 - **No digging.** The ground can't be dug (it was removed in Dec 2026: it felt like a Minecraft copy and wasn't needed). Worlds
   that were dug before keep their old holes. Everything is drawn with smooth shading now, not flat facets.
-- **Building:** pieces snap together at their ends, middles, corners and anywhere along their edges (in 0.25 m steps), at any
-  angle. A yellow dot shows the joint. With nothing to snap to, a piece rests on the ground or on the surface you aim at.
-  You can walk on what you build, and walls block you. Building is shared live and saved.
+- **Building on a grid:** everything is built on a world grid of 3 m squares. Look where a piece should go and left-click:
+  a floor fills a square, a wall (or doorway with its door, window wall, half wall) stands on a square's edge, stairs fill
+  a square climbing away from you, a roof rises one storey over a square. Aim at a wall's top half for the next storey's
+  floor or wall, at a wall's top with a roof for the roof over the house (from both sides they meet at the ridge), at the
+  wall under a roof's side for its roof end. Standing on a floor, aim past (or near) its edge to carry on outwards.
+  The wheel picks the piece, R turns stairs and roofs, V changes the material, middle click copies a piece. No angles or
+  lengths to fiddle with. You can walk on what you build, and walls block you. Building is shared live and saved.
 - **Islands and resources** (shown top left; you start with 12 driftwood):
 
   | Island | What you find there |
@@ -83,20 +87,20 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   shuts her shell; strike while she sings, just before she attacks. They won't come near a campfire, walls keep them out,
   and at dawn they go back to the sea. The more rare plants you carry, the more of them come, and if they kill you they
   take one back. One player's game runs the creatures for everyone; if that player leaves, another takes over.
-- **Pieces:** walls are 3 m tall and floors 3 × 3 m (a 3 m floor or wall costs 1 palm wood, or 8 of the other woods; a palm gives 16 palm wood). Boards are solid; planks
-  are as thick as a floor and snap right alongside each other; a beam is square, as thick as a plank, and snaps onto a
-  plank's end like it carries on (stand it up with E for a post). Stairs climb one storey over one floor. Old poles
-  still stand but can't be made any more. You can't walk through walls or floors.
+- **Pieces:** walls are 3 m tall and floors 3 × 3 m (a palm-wood floor or wall costs 1 palm wood, or 8 of the other woods; a
+  palm gives 16 palm wood). A doorway costs a wall plus its door. Furniture and machines are still placed freely (wheel
+  turns them). Planks, beams and free-standing doors from the old free building still stand in old worlds and can be
+  broken, but can't be made any more. You can't walk through walls or floors.
 - **Drops:** a broken piece drops all it was made of (pieces that fall down drop half); felled trees, broken rocks, cut
   bushes and killed animals drop theirs too. Everyone sees drops and the first to walk over one gets it; they last 30 min.
 - **Compass** under the clock (the quest marker shows on it). **I → Quest log** lists every quest step, done and to come.
-- **Support:** every piece needs a path down to the ground. Upright pieces (posts, walls) carry weight well; horizontal ones
-  (floors, beams, planks) lose support with each step away from a post, so overhangs need posts or walls underneath. Hardwood is
+- **Support:** every piece needs a path down to the ground. Walls carry weight well; floors lose support with each square
+  they stick out with nothing under them, so long overhangs need walls underneath. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
   Removing a support makes whatever loses support fall down, leaving one pile with half its materials.
 - **Floors on hills:** a floor laid on the ground stays level, with its top on a height level every 0.5 m, so floors built
   near each other line up. Where the ground falls away under it, it brings its own legs down to the ground (you see them
-  in the ghost; they cost a little wood). Snap more floors to its edge to run a deck out over a slope.
+  in the ghost; they cost a little wood). Aim past its edge to run a deck out over a slope.
 - **Fire:** campfires and torches burn with flickering cartoon flames (shader: red edge, orange body, yellow core),
   sparks and a wisp of smoke that drifts off (src/fire.js).
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
@@ -146,7 +150,8 @@ If the game stutters, switch to Medium or Low.
 - The terrain is a voxel grid (1 m samples). Chunks of 32×32 m are meshed in Web Workers with "surface nets":
   natural cells give smooth hills; edited cells are solved per axis, which gives sharp cubes.
 - Further away, a low-detail copy of the whole archipelago is drawn so distant islands are always on the horizon.
-- Building pieces join at their "core" (centre line or centre plane), so joints always line up. All pieces of one type and
+- Building: grid pieces are stored like any piece (position, rotation, length); the build tool only works out where on the
+  grid they go (src/building.js aimGrid). All pieces of one type and
   wood are drawn as one instanced mesh, and collisions use the pieces' exact (rotated) boxes.
 - `relay/worker.js` is a Cloudflare Worker that serves the game and runs one Durable Object per world. The Durable Object
   relays player positions, and is the authority for terrain edits and building: it checks them, saves them in its SQLite
@@ -187,11 +192,10 @@ Start the game with `npm run preview`, install Playwright (`npm i -D playwright 
 
 ```bash
 node tests/multi.mjs     # two players share building live; a later player gets the saved world
-node tests/build.mjs     # snapping floors/walls/planks, standing on floors, walls blocking, remove and copy
+node tests/grid.mjs      # building on the grid with real controls: a house (doorway, window, upper floor, roof, roof ends), doors, walls, windows, decks, stairs, support, costs, furniture, old pieces, online
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
-node tests/buildqa.mjs  # building regressions: aiming at pieces on bumpy ground, E while building, no digging, refunds, support, terrain holes
 node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
 node tests/predators.mjs # who lives where, chasing and giving up (outrun, tired, fire), sharks and swimmers, venom and cures, loot
 node tests/camp.mjs     # fire (bow drill, skill, fuel, torches), the shared chest, fish and bird traps, the rod, birds, online sharing
@@ -199,7 +203,7 @@ node tests/story.mjs    # the six plants and their catches, the camellia on the 
 node tests/garden.mjs   # garden beds, planting rules, growing, harvesting, wild seeds, the guide, server rules for plants
 node tests/raids.mjs    # flowers, Rafflesia, wildlife, material health, doors, repair, raids, traps, online sync
 node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
-node tests/building2.mjs # 3 m pieces, solid boards, plank/beam snapping, Q/E turning, stairs, no walking through walls, the bow, compass, quest log, shared drops, no ghost on rejoin
+node tests/building2.mjs # 3 m pieces, the grid hotbar, stairs, no walking through walls, the bow, compass, quest log, shared drops, no ghost on rejoin
 node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo), the dive set, spear and speargun underwater, windmill/cable/battery/compressor/lamp, the quest trail offline and shared online
 node tests/qa2.mjs       # same-named strangers both stay in, a 30-wall tower collapsing on both screens into one pile, fast chopping, tank bar, axe outline
 node tests/slopes.mjs    # floors on height levels, no gap on gentle ground, legs on slopes, a deck run downhill, no legs on walls
@@ -227,8 +231,8 @@ src/terrain.js        chunk streaming, edits, ground/raycast queries, distant-is
 src/water.js          ocean shader: shallows, depth colour, shore foam, sun glints
 src/sky.js            sky dome, sun/moon/stars/clouds and the day/night lighting
 src/vegetation.js     palms, jungle trees, bushes, rocks, grass (instanced)
-src/pieces.js         building piece types: sizes, snap points/lines, joint points, geometry
-src/building.js       placed pieces (storage, instanced drawing, collisions) and the build tool (snapping, ghost)
+src/pieces.js         building piece types: sizes, grid slot (square or edge), hotbar groups, geometry
+src/building.js       placed pieces (storage, instanced drawing, collisions, support) and the build tool (grid placement, ghost)
 src/crafting.js       items, recipes and the crafting menu
 src/vehicles.js       rafts: paddling, smoothing for other players, seats
 src/landmarks.js      the shipwreck, the sunken tender, and the volcano's lava and smoke

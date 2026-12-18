@@ -1,7 +1,7 @@
 // Items, recipes and the crafting menu (Tab).
 import { PIECES } from './pieces.js';
 // The hotbar (keys 1-9, 0). Slot 3 holds whichever weapon you picked: spear, bow or speargun (3 again cycles).
-export const SLOTS = ['rod', 'axe', 'spear', 'plank', 'beam', 'floor', 'wall', 'triangle', 'stairs', 'door'];
+export const SLOTS = ['rod', 'axe', 'spear', 'floor', 'wall', 'stairs', 'roof']; // 4-7 build on the grid (src/pieces.js BUILD_GROUPS)
 export const slotKeyName = (t) => String((SLOTS.indexOf(t) + 1) % 10);
 export const ITEMS = {
   palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil', leaves: 'Leaves', compost: 'Compost',

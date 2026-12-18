@@ -1,4 +1,4 @@
-// Support, collapse, gathering, costs and the plank-on-floor fix (offline), then saving (online).
+// Support, collapse, gathering and costs (offline), then saving (online).
 // Needs the game on :8787 (npm run preview) and Playwright.
 const { chromium } = await import(process.env.PW || 'playwright');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -22,10 +22,10 @@ async function open(query) {
 
 // ---------- offline ----------
 const A = await open('autostart=offline&pos=-205,150,0');
-// 1) cantilever: a 4 m post (an upright beam), then floors reaching out from its top. Each floor loses support.
+// 1) cantilever: a 4 m post (a round leg post), then floors reaching out from its top. Each floor loses support.
 const ids = await A.evaluate(() => {
   const g = window.__game, p = g.player.pos, x = Math.round(p.x) + 2, z = Math.round(p.z) - 1, y = g.gen.height(x, z) - 0.1;
-  const out = { pole: T.put('beam', 4, x, y, z, 0, 90), floors: [] };
+  const out = { pole: T.put('pole', 4, x, y, z), floors: [] };
   for (let i = 0; i < 3; i++) out.floors.push(T.put('floor', 3, x + i * 3, y + 4, z));
   out.x = x; out.y = y + 4; out.z = z;
   return out;
@@ -63,26 +63,10 @@ await A.waitForTimeout(500); await A.evaluate(() => window.__step(2));
 const gone = await A.evaluate((f) => !window.__game.build.pieces.has(f.id), f);
 ok(before && gone, `floor resting on the ground falls when the ground under it is dug away (grounded before: ${before})`);
 
-// 4) plank snapped to the middle of a floor lies on top of it (not inside)
-const onTop = await A.evaluate(() => {
-  const g = window.__game, p = g.player.pos, x = Math.round(p.x) - 2, z = Math.round(p.z) - 7, y = g.gen.height(x + 1.5, z + 1.5) + 0.05;
-  const id = T.put('floor', 3, x, y, z); window.__fl = { id, x, y, z };
-});
-await A.waitForTimeout(200);
-const plank = await A.evaluate(() => {
-  const g = window.__game, f = window.__fl;
-  g.input.pressedSet.add('Digit4'); window.__step(1); g.tool.yaw = 0; g.tool.anchor.plank = 1;
-  g.player.fly = true; g.player.pos.set(f.x + 1.5, f.y + 1.5, f.z + 5); window.__step(1);
-  T.look(f.x + 1.5, f.y + 0.05, f.z + 1.5); // the floor's centre point
-  const pl = g.tool.plan; g.player.fly = false;
-  return { y: pl.pos.y, floorTop: f.y + 0.05, snapped: pl.snapped };
-});
-ok(plank.snapped && Math.abs(plank.y - (plank.floorTop + 0.05)) < 0.01, `plank on a floor's centre rests on top (plank core ${plank.y.toFixed(3)}, floor top ${plank.floorTop.toFixed(3)})`);
-
 // 5) costs: no palm wood -> can't build in palm wood; chop a palm -> 16 palm wood fall to the ground; pick them up and you can
 const cost1 = await A.evaluate(() => {
   const g = window.__game; g.inv.palm = 0; g.inv.drift = 0;
-  g.input.pressedSet.add('Digit6'); window.__step(1); g.tool.material = 'wood';
+  g.input.pressedSet.add('Digit4'); window.__step(1); g.tool.material = 'wood';
   T.look(g.player.pos.x, g.player.pos.y, g.player.pos.z - 3);
   return { valid: g.tool.plan.valid, why: g.tool.plan.why };
 });
@@ -105,7 +89,7 @@ const after = await A.evaluate(async (palm) => {
   return r;
 }, palm);
 ok(after.held === 0 && after.drop?.palm === 16 && after.palm === 16 && after.cut && !after.visible, `chopping a palm drops 16 palm wood (picked up by walking over them) and the palm disappears (${JSON.stringify(after)})`);
-const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit6'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
+const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit4'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
 ok(cost2.valid || !/Needs \d/.test(cost2.why), `with 16 palm wood a floor can be built (${cost2.why || 'valid'})`);
 await A.close();
 

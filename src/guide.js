@@ -186,21 +186,23 @@ export class Guide {
   }
 
   building() {
-    const rows = ['plank', 'beam', 'floor', 'wall', 'triangle', 'stairs', 'door'].map((t) => {
-      const c = pieceCosts(t, PIECES[t].len, 'wood')[0];
-      return [`${key(String((SLOTS.indexOf(t) + 1) % 10))} ${PIECES[t].name}`, `${c.n} wood at ${PIECES[t].len} m${t === 'stairs' ? ' wide' : ''}`];
+    const rows = [['floor', '4'], ['wall', '5'], ['doorway', '5'], ['window', '5'], ['halfwall', '5'], ['stairs', '6'], ['roof', '7'], ['triangle', '7']].map(([t, k]) => {
+      const c = pieceCosts(t, PIECES[t].len, 'wood')[0], door = t === 'doorway' ? pieceCosts('door', PIECES.door.len, 'wood')[0].n : 0;
+      return [`${key(k)} ${PIECES[t].name}`, `${c.n + door} palm wood${door ? ' (with its door)' : ''}`];
     });
     const mats = Object.values(MATERIALS).map((m) => [m.name, item(m.res), m.hp]);
-    return `<p>Pick a piece on the hotbar and left-click to place it; middle-click copies one. Walls are ${GRID} m tall and floors ${GRID} × ${GRID} m; boards are solid, and planks are as thick as a floor. To take a piece down, <b>break it with the axe</b> (${key('2')}): it drops what it was made of, for anyone to pick up.</p>
+    return `<p>Everything is built on a grid of ${GRID} m squares. Pick a piece on the hotbar, look where it should go and left-click. A <b>floor</b> fills a square, a <b>wall</b> stands on a square's edge (${GRID} m tall), <b>stairs</b> climb one storey over one square and a <b>roof</b> rises one storey over one square. To take a piece down, <b>break it with the axe</b> (${key('2')}): it drops what it was made of.</p>
     ${table(['Piece', 'Cost'], rows)}
-    <h3>Snapping and shaping</h3><ul>
-      <li>Pieces join along their middle lines and corners, so planks can cross at any point and angle. Planks also snap right alongside each other, with no gap, and a beam snaps onto the end of a plank as if it carried on.</li>
-      <li>${key('Wheel')} turns (90° steps to start; ${key('T')} changes the step). ${key('Q')} flips the piece onto its side, keeping its direction. ${key('E')} stands it up or lays it down (a beam stood up is a post). ${key('Z')}/${key('X')} tilt it a little, for roofs and ramps. Each kind of piece comes up at the angle, length and joint point you last used it with; ${key('R')} turns it to face you again.</li>
-      <li><b>Stairs</b> climb one storey (${GRID} m) over one floor (${GRID} m): their top edge snaps onto a floor's edge. ${key('Shift')}+${key('Wheel')} sets how wide they are.</li>
-      <li>${key('Shift')}+${key('Wheel')} makes a piece longer or shorter. ${key('G')} picks which point of the piece you hold it by.</li>
-      <li>${key('V')} changes the material.</li></ul>
+    <h3>How to build</h3><ul>
+      <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('5')}; roof and roof end on ${key('7')}. A doorway comes with its door (${key('E')} opens it).</li>
+      <li><b>Floors on the ground</b> sit on a height level (every 0.5 m), so floors next to each other line up. On a slope a floor stays level and grows legs down to the ground.</li>
+      <li>Standing on your floor, aim past its edge to carry on outwards at the same height.</li>
+      <li><b>Walls:</b> look at the edge of a floor. Aim at the top half of a wall for the wall above it.</li>
+      <li><b>Upstairs:</b> aim at the top half of a wall with a floor to lay the next storey's floor on top of it.</li>
+      <li><b>Roofs:</b> aim at the top of a wall: the roof goes over the house, rising from that wall. Do the same from the opposite wall and the two meet at the ridge. Close the ends with <b>roof ends</b>, aimed at the wall under the roof's side.</li>
+      <li><b>Stairs</b> climb away from you; ${key('R')} turns them (and roofs) a quarter. ${key('V')} changes the material, ${key('Middle click')} copies a piece you look at.</li></ul>
     <h3>Materials</h3>${table(['Material', 'Made from', 'Health'], mats)}
-    <h3>Support</h3><p>Everything must connect back to the ground. Upright walls and posts (standing beams) carry weight well; long flat spans don't. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
+    <h3>Support</h3><p>Everything must connect back to the ground. Walls carry weight well; floors sticking out with nothing under them don't. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
   }
 
   defence() {
@@ -210,7 +212,7 @@ export class Guide {
       <li>They want the rare plants back. The more of Mara's six you carry, the more come, from further away, and they go for whoever carries the most.</li></ul>
     <h3>Raids</h3><p>Some nights a pack of them led by the <b>Matriarch</b> (${MOB.brute.hp} health) comes for a camp of 12 or more pieces (6 or more if you carry a rare plant). A horn warns you. They go for the <b>weakest</b> wall or door, smash through it and anything in the way, then come for you.</p>
     <ul><li>Build outer walls from stone or metal; driftwood and palm wood break fast.</li>
-      <li><b>Doors</b> (${key('0')}): ${key('E')} opens and closes them. Make one longer for a gate.</li>
+      <li><b>Doors</b> come with a doorway (${key('5')}, wheel): ${key('E')} opens and closes them.</li>
       <li><b>Spike traps</b> and <b>fire traps</b> (${key('Tab')}) hurt anything that walks over them and wear out.</li>
       <li>Damaged pieces get darker. Hold a building piece and ${key('Shift')}+click a damaged one to repair it.</li>
       <li>The spear (${key('3')}) is your weapon; the obsidian spear hits nearly twice as hard. Traps burn them shell or no shell.</li></ul>`;
@@ -291,7 +293,7 @@ export class Guide {
     const rows = [
       ['Move / sprint / jump', `${key('W')}${key('A')}${key('S')}${key('D')} · ${key('Shift')} · ${key('Space')}`],
       ['Swim up / dive', `${key('Space')} · ${key('C')}`],
-      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} weapon (again: spear → bow → speargun) · ${key('4')} plank · ${key('5')} beam · ${key('6')} floor · ${key('7')} wall · ${key('8')} triangle · ${key('9')} stairs · ${key('0')} door`],
+      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} weapon (again: spear → bow → speargun) · ${key('4')} floor · ${key('5')} wall · ${key('6')} stairs · ${key('7')} roof (${key('Wheel')} picks the piece)`],
       ['Quest trail: fold / unfold', key('J')],
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],

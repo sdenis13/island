@@ -52,7 +52,7 @@ export const QUESTS = [
     how: () => `Stand next to the <b>burning</b> fire, press ${key('Tab')} and pick a recipe under <b>Cooking</b>. Then press ${key('F')} to eat. (Relight the fire with ${key('E')} if it has gone out; ${key('E')} with wood keeps it going.)`,
     done: (g, c) => n(c, 'cook') >= 1, target: (q) => q.nearestPiece('campfire') },
   { id: 'shelter', title: 'Build a shelter',
-    how: () => `Keys ${slot('plank')} to ${slot('door')} are building pieces: ${slot('floor')} floor, ${slot('wall')} wall, ${slot('triangle')} roof triangle, ${slot('stairs')} stairs, ${slot('door')} door. Left click places the green ghost; the mouse wheel turns it, ${key('Q')} flips it on its side, ${key('E')} stands it up. Pieces snap together. To take one down, break it with the axe: it drops what it was made of. Place 6 pieces.`,
+    how: () => `Keys ${slot('floor')} to ${slot('roof')} build on a grid of 3 m squares: ${slot('floor')} floor, ${slot('wall')} wall (the mouse wheel picks a doorway, window or half wall), ${slot('stairs')} stairs, ${slot('roof')} roof. Look where it should go and left click: a floor fills a square, a wall stands on a floor's edge, and aiming at a wall's top puts the roof on. To take one down, break it with the axe: it drops what it was made of. Place 6 pieces.`,
     progress: (g, c) => `${Math.min(6, n(c, 'build'))}/6`, done: (g, c) => n(c, 'build') >= 6 },
   { id: 'bed', title: 'Make a bed',
     how: () => `${key('Tab')} → <b>Bed</b> (${cost('bed')}). Place it in your shelter, then look at it and press ${key('E')}: after dying, you wake up there.`,

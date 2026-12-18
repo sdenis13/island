@@ -9,7 +9,7 @@ const WORLD_HALF = 768;
 const Y_MIN = -32, Y_MAX = 72;
 const MAX_EDITS_PER_MSG = 64; // samples (x,y,z,v) per edit message
 const SEND_BATCH = 4000;      // samples per 'edits' message when sending the saved world
-const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost', 'windmill', 'cable', 'battery', 'compressor', 'lamp', 'stairs']; // must match src/pieces.js
+const PIECE_TYPES = ['plank', 'beam', 'pole', 'floor', 'wall', 'triangle', 'bench', 'campfire', 'bed', 'door', 'spikes', 'firetrap', 'garden', 'chest', 'fishtrap', 'birdtrap', 'compost', 'windmill', 'cable', 'battery', 'compressor', 'lamp', 'stairs', 'doorway', 'window', 'halfwall', 'roof']; // must match src/pieces.js
 const PIECE_MATS = ['wood', 'drift', 'dark', 'stone', 'metal'];
 const MAT_HP = { wood: 120, drift: 80, dark: 180, stone: 300, metal: 500 };   // must match src/pieces.js
 const TYPE_HP = { spikes: 150, firetrap: 250 };

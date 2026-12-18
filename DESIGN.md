@@ -35,7 +35,29 @@ Design doc and handoff. Paste or attach this at the start of a new session.
 - Caves, tunnels, ore veins and buried loot under the surface.
 - Feasibility: proven technique, moderate work. The main cost is re-meshing a chunk after each dig; chunks of 16×16×64 in a worker keep that fast.
 
-## Building: snapping pieces (the heart of the game)
+## Building on a grid (Dec 2026, replaces free snapping)
+The free snapping system (below, kept for history) had too many angles, lengths and joint points; everything is now built
+on a world grid of GRID = 3 m squares (x, z multiples of 3). Pieces: floor (fills a square), wall / doorway / window wall /
+half wall / roof end (stand on a square's edge), stairs (fill a square, climb away from you), roof (a floor-like board at
+45°, ROOF_L = 4.25 m, rising one storey over one square). Hotbar 4-7: floor, wall, stairs, roof; the wheel picks a slot's
+piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the material. No other keys.
+- **Where it goes** (`BuildTool.aimGrid`): a ray hits terrain or a grid piece. On terrain: the square under the hit, height
+  = the floor level there (`groundLevel`: 0.5 m level touching the ground, or a neighbouring floor's top within 1 m). On a
+  floor's top: that square (a floor near an edge goes across it). On a wall: its top half stacks the next edge piece on it
+  / lays a floor on top (square on your side); with a roof, the roof goes on the side of the wall with a floor at its foot
+  (else away from you), rising from the wall. On stairs' upper half a floor goes at their top (a landing). Standing on a
+  floor and aiming past its edge (the ray crosses your floor's height before hitting anything), the piece goes there.
+  Edge pieces take the square edge nearest the aim point. Roof ends turn to be high where an adjacent roof is high.
+- A wall or stairs straight on sloping ground with nothing to stand on sinks to the lowest ground under it.
+- Slots are exclusive (`occupied`): same edge with overlapping heights, or the same square with the same kind of piece.
+- Doorway = frame (`parts`: sub-boxes, so collisions and raycasts see the opening) + a door record placed with it; a
+  broken doorway takes its door down. Windows are frames too. Records are ordinary pieces (p, q, l): support, raids,
+  collapse, axe, saving and the server are unchanged (server knows the 4 new types).
+- Furniture, machines and cables keep free placement (`aimFree`; furniture needs a surface facing up). Planks, beams and
+  free doors are `legacy`: they load and break, can't be built.
+- Ground measurements per square are cached (the terrain doesn't change), so aiming costs ~0.4 ms a frame.
+
+## (History) Building: snapping pieces
 Inspiration: Valheim (snap points + structural support), Sons of the Forest (logs at any angle, cut to length), Raft (floating builds).
 
 **Pieces** (each in several materials: driftwood, bamboo, hardwood, stone, metal sheet):

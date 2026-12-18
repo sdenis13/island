@@ -13,7 +13,7 @@ import { shared } from './shaders.js';
 import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
 import { BuildWorld, BuildTool } from './building.js';
-import { PIECES, MATERIALS, pieceCosts } from './pieces.js';
+import { PIECES, MATERIALS, pieceCosts, groupOf } from './pieces.js';
 import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu, SLOTS, RECIPES } from './crafting.js';
 import { Mobs, MOB } from './mobs.js';
 import { Ambient } from './ambient.js';
@@ -78,7 +78,7 @@ const RARE = {
   rafflesia: 'A Rafflesia! The biggest flower in the world, and it smells of rotting meat.',
   orchid: 'An orchid, growing high on a jungle tree.',
 };
-const VERTICAL = { wall: true, door: true, triangle: true, pole: true };
+const VERTICAL = { wall: true, door: true, triangle: true, pole: true, doorway: true, window: true, halfwall: true };
 const TREES = { palm: true, jungle: true, mangrove: true };
 // Gathering these knocks things to the ground (picked up by walking over them); flowers, driftwood and the like go
 // straight into your pack.
@@ -254,6 +254,10 @@ export class Game {
           }
         }
         if (pc && from === net.id) this.collapse(pc.affected);
+        if (pc && from === net.id && pc.t === 'doorway') { // its door comes down with it (it would stand on the floor on its own)
+          for (const d of this.build.pieces.values()) if (d.t === 'door' && d.a[0] === pc.id && !this.collapsing.has(d.id)) { this.collapsing.add(d.id); (this.delQueue ||= []).push(d.id); }
+          this.flushCollapse(0);
+        }
         this.collapsing.delete(op.id);
       }
       if (pc && !initial && pc.p.distanceTo(this.camera.position) < 40) this.audio.play(op.op === 'add' ? 'build' : op.c ? 'collapse' : 'unbuild', pc.p.clone());
@@ -845,8 +849,8 @@ export class Game {
   selectSlotForce(i, keepRotation = false) {
     this.slot = i;
     const type = SLOTS[i], piece = !!PIECES[type];
-    this.tool.setActive(piece, piece ? type : undefined);
-    if (piece && !keepRotation) this.tool.restoreRotation(type, this.player.yaw); // the angle this piece was last used at
+    this.tool.setActive(piece, piece ? this.tool.typeFor(type) : undefined);
+    if (piece && !keepRotation) this.tool.restoreRotation(type, this.player.yaw); // furniture faces you; grid pieces start unturned
     this.hud.setSlot(i, piece);
   }
 
@@ -972,7 +976,7 @@ export class Game {
     const building = (!!PIECES[SLOTS[this.slot]] || !!this.placing) && playing && !this.ride;
     if (building) this.updateBuilding(dt, dir);
     else this.tool.show(null);
-    if (building && !this.placing && this.tool.type !== SLOTS[this.slot]) this.selectSlot(SLOTS.indexOf(this.tool.type), true); // after a middle-click copy
+    if (building && !this.placing && groupOf(this.tool.type) !== SLOTS[this.slot] && SLOTS.includes(groupOf(this.tool.type))) this.selectSlot(SLOTS.indexOf(groupOf(this.tool.type)), true); // after a middle-click copy
     this.axePiece = null;
     if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
     this.showAxeTarget();
@@ -1059,7 +1063,7 @@ export class Game {
   updateBuilding(dt, dir) {
     const inp = this.input, tool = this.tool, cam = this.camera;
     tool.handleKeys(inp, this.player.yaw);
-    const plan = tool.aim(cam.position, dir, this.terrain, this.player.bodyPoints(), this.creative ? null : this.inv);
+    const plan = tool.aim(cam.position, dir, this.terrain, this.player.bodyPoints(), this.creative ? null : this.inv, this.player.pos);
     const target = plan.hitPiece && plan.hitPiece.p.distanceTo(cam.position) < 8 ? plan.hitPiece : null;
     tool.show(target);
     tool.cooldown -= dt;
@@ -1077,8 +1081,8 @@ export class Game {
       if (plan.valid) {
         const rec = tool.newRecord();
         this.net.sendBuild({ op: 'add', pc: rec });
-        for (const leg of tool.legRecords(rec.id)) this.net.sendBuild({ op: 'add', pc: leg }); // a floor's legs
-        tool.remember(); // the next one of these comes up at this angle
+        for (const ex of tool.extraRecords(rec.id)) this.net.sendBuild({ op: 'add', pc: ex }); // a floor's legs, a doorway's door
+        tool.remember(); // the material and the piece picked on this slot, for next time
         if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
         tool.cooldown = 0.12; this.swing = 1;
         this.quests.count('build', plan.t);
@@ -1087,7 +1091,9 @@ export class Game {
       } else this.hud.toast(plan.why, 1.2);
     }
     if (inp.mousePressed[1] && target) tool.copyFrom(target);
-    this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why);
+    this.hud.setBuildInfo(tool.describe(), plan.valid ? '' : plan.why, tool.keysHelp());
+    const g = groupOf(tool.type);
+    if (g && !this.placing && this.slotLabels?.[g] !== tool.type) { (this.slotLabels ||= {})[g] = tool.type; this.hud.setSlotLabel(SLOTS.indexOf(g), PIECES[tool.type].name); }
     const hp = target ? ` (${Math.ceil(target.h)}/${target.maxH})` : '';
     this.hud.setTargetHint(target ? `${PIECES[target.t].name}${hp}  ·  Left click: build  ·  Axe (${SLOTS.indexOf('axe') + 1}): break it${damaged ? `  ·  Shift+click: repair (${repairCost.map((c) => `${c.n} ${ITEMS[c.res].toLowerCase()}`).join(', ')})` : ''}  ·  Middle click: copy` : 'Left click: build');
   }

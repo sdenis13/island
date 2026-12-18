@@ -1,6 +1,5 @@
-// Building and feedback round (Dec 2026): 3 m walls and 3x3 floors, solid boards, planks as thick as floors that
-// snap side by side with no gap, thin beams that carry on from a plank's end, the new turning keys (Q flips onto
-// the side, E stands up, Z/X tilt), stairs you can walk up, no walking through walls or floors, the bow, the
+// Building and feedback round (Dec 2026): 3 m walls and 3x3 floors, the grid hotbar (floor, wall, stairs, roof),
+// stairs you can walk up, no walking through walls or floors, the bow, the
 // compass and the quest log; online: dropped materials are shared (first to walk over them gets them), and coming
 // back after a dropped connection doesn't leave a ghost of you behind. Needs the game on :8787.
 const { chromium } = await import(process.env.PW || 'playwright');
@@ -47,7 +46,7 @@ const A = await open('autostart=offline&time=0.3');
 const size = await A.evaluate(() => {
   const g = window.__game, P = window.__PIECES || null, S = H.flat(12);
   window.S = S;
-  H.put('floor', S.x, S.h, S.z, 0, 0, 3); H.put('wall', S.x, S.h, S.z, 0, 0, 3); H.put('plank', S.x, S.h + 5, S.z + 6, 0, 0, 3); H.put('beam', S.x, S.h + 5, S.z + 8, 0, 0, 3);
+  H.put('floor', S.x, S.h, S.z, 0, 0, 3); H.put('wall', S.x, S.h, S.z, 0, 0, 3);
   return true;
 });
 await settle(A);
@@ -55,53 +54,10 @@ const dims = await A.evaluate(() => {
   const g = window.__game, out = {};
   for (const pc of g.build.pieces.values()) out[pc.t] = [+(pc.max.x - pc.min.x).toFixed(3), +(pc.max.y - pc.min.y).toFixed(3), +(pc.max.z - pc.min.z).toFixed(3)];
   const slots = [...document.querySelectorAll('#hotbar .slot')].map((s) => s.textContent.replace(/^\d/, ''));
-  return { out, slots, pole: slots.includes('Pole') };
+  return { out, slots };
 });
 ok(dims.out.floor[0] === 3 && dims.out.floor[2] === 3 && dims.out.wall[1] === 3, `walls are 3 m tall and floors 3 × 3 m (${JSON.stringify(dims.out)})`);
-ok(dims.out.plank[1] === dims.out.floor[1] && Math.abs(dims.out.beam[1] - dims.out.plank[1]) < 1e-6 && dims.out.beam[2] === dims.out.beam[1], 'planks are as thick as floors; a beam is square, as thick as a plank');
-ok(!dims.pole && dims.slots.includes('Stairs'), `no more poles on the hotbar; stairs instead (${dims.slots.join(' ')})`);
-
-// ---------- snapping: planks side by side, a beam carrying on from a plank's end ----------
-const snap = await A.evaluate(async () => {
-  const g = window.__game, S = window.S;
-  for (const id of [...g.build.pieces.keys()]) g.build.remove(id);
-  g.creative = true;
-  await new Promise((r) => setTimeout(r, 30));
-  const z = S.z + 4, y = g.gen.height(S.x + 1.5, z) + 0.02; // resting on the ground
-  H.put('plank', S.x, y, z, 0, 0, 3);
-  await new Promise((r) => setTimeout(r, 60)); window.__step(2);
-  H.at(S.x + 1.5, S.h, S.z + 7);
-  H.key('Digit4'); g.tool.yaw = 0; g.tool.tilt = 0; g.tool.twist = 0; g.tool.len.plank = 3; g.tool.anchor.plank = 0;
-  H.look(S.x + 0.02, y, z + 0.25); // the snap line one board-width beside the first plank
-  const p2 = g.tool.plan; H.click();
-  await new Promise((r) => setTimeout(r, 60)); window.__step(2);
-  H.key('Digit5'); g.tool.yaw = 0; g.tool.tilt = 0; g.tool.twist = 0; g.tool.len.beam = 2; g.tool.anchor.beam = 0;
-  H.look(S.x + 3, y, z); // the first plank's far end
-  const p3 = g.tool.plan; H.click();
-  await new Promise((r) => setTimeout(r, 60)); window.__step(2);
-  const ps = [...g.build.pieces.values()];
-  if (ps.length < 3) return { fail: true, n: ps.length, p2: { why: p2.why, snapped: p2.snapped, pos: p2.pos.toArray(), t: p2.t }, p3: { why: p3.why, snapped: p3.snapped } };
-  return { dz: +(ps[1].p.z - ps[0].p.z).toFixed(3), dy: +(ps[1].p.y - ps[0].p.y).toFixed(3), snapped2: p2.snapped, beam: ps[2] && { t: ps[2].t, dx: +(ps[2].p.x - ps[0].p.x).toFixed(3), dy: +(ps[2].p.y - ps[0].p.y).toFixed(3), dz: +(ps[2].p.z - ps[0].p.z).toFixed(3) }, snapped3: p3.snapped };
-});
-if (snap.fail) console.log('DEBUG', JSON.stringify(snap));
-ok(snap.snapped2 && Math.abs(snap.dz) === 0.25 && snap.dy === 0, `a second plank snaps right alongside the first, no gap (${snap.dz} m apart, centre to centre = one board)`);
-ok(!snap.fail && snap.snapped3 && snap.beam?.t === 'beam' && snap.beam.dx === 3 && snap.beam.dy === 0 && snap.beam.dz === 0, `a beam snaps onto the plank's end, carrying on in line (${JSON.stringify(snap.beam)})`);
-
-// ---------- turning keys ----------
-const keys = await A.evaluate(() => {
-  const g = window.__game, t = g.tool, r = () => [t.yaw, t.tilt, t.twist];
-  H.key('Digit4'); t.yaw = 0; t.tilt = 0; t.twist = 0; t.stepIdx = 0;
-  const out = { step: t.step };
-  g.input.wheel = 1; window.__step(1); g.input.wheel = 0; out.wheel = r();
-  t.yaw = 0; H.key('KeyQ'); out.q = r(); H.key('KeyQ'); out.qq = r(); t.twist = 0;
-  H.key('KeyE'); out.e = r(); H.key('KeyE'); out.ee = r();
-  H.key('KeyZ'); out.z = r(); H.key('KeyX'); out.x = r();
-  H.key('KeyE'); out.zE = r(); t.tilt = 0;
-  return out;
-});
-ok(keys.step === 90 && Math.abs(keys.wheel[0]) === 90, `the wheel turns in 90° steps to start (${JSON.stringify(keys.wheel)})`);
-ok(keys.q[2] === 90 && keys.q[1] === 0 && Math.abs(keys.qq[2]) === 180, `Q flips a plank onto its side in one press, keeping its direction (twist ${keys.q[2]}°, again ${keys.qq[2]}°)`);
-ok(keys.e[1] === 90 && keys.ee[1] === 0 && keys.z[1] === 15 && keys.x[1] === 0, `E stands it up and lays it down; Z/X tilt it 15° (${JSON.stringify([keys.e, keys.ee, keys.z, keys.x])})`);
+ok(dims.slots.join(' ') === 'Rod Axe Spear Floor Wall Stairs Roof', `the hotbar builds on the grid: floor, wall, stairs, roof; no planks or beams (${dims.slots.join(' ')})`);
 
 // ---------- stairs ----------
 const stairs = await A.evaluate(async () => {
@@ -113,6 +69,8 @@ const stairs = await A.evaluate(async () => {
   H.put('floor', x + 3, y + 3, z, 0, 0, 3);  // the upper floor at the top
   await new Promise((r) => setTimeout(r, 150)); window.__step(2);
   const st = [...g.build.pieces.values()].find((p) => p.t === 'stairs');
+  H.at(x - 1, y + 0.1, z + 0.75);
+  for (let k = 0; k < 40 && !g.terrain.isLoaded(x - 1, z + 0.75); k++) { await new Promise((r) => setTimeout(r, 100)); window.__step(1); } // the player waits for the ground to load
   H.at(x - 1, y + 0.1, z + 0.75);
   g.player.yaw = -Math.PI / 2; g.player.pitch = 0; // facing +x
   g.input.down.add('KeyW');

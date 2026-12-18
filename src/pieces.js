@@ -1,9 +1,9 @@
-// Building piece types: shape, size, snap features, anchors and geometry.
+// Building piece types: shape, size, geometry.
 //
-// Every piece has a "core": the centre line (planks, beams, poles) or centre plane (floors, walls, triangles).
-// Snapping always joins cores: a point of the new piece (its anchor) is put on a snap point or snap line of
-// a piece already built. Joining cores keeps everything lined up; the thickness simply overlaps at the joint.
-// When there's nothing to snap to, the piece rests on the surface you aim at (anchor lifted by `rest`).
+// Structures are built on a 3 m grid (src/building.js): floors and roofs fill a square, walls (and doorways,
+// windows, half walls, roof ends) stand on a square's edge, stairs fill a square. `grid` says which: 'cell' or
+// 'edge'. Furniture and machines (`fixed`) are placed freely; planks, beams and free-standing doors are from the
+// old free building and only stay so that worlds built with them still load (`legacy`).
 //
 // Local axes: length runs along +X (poles: +Y). Length l is cut in 0.25 m steps.
 import * as THREE from 'three';
@@ -28,6 +28,15 @@ export const maxHp = (t, m) => (PIECES[t]?.hp ?? MATERIALS[m]?.hp ?? 100);
 export const MATERIAL_KEYS = Object.keys(MATERIALS);
 
 const quarters = (l) => [0, l / 4, l / 2, (3 * l) / 4, l];
+const box = (x0, y0, z0, x1, y1, z1) => ({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+// Openings in a wall: a doorway (with a door hung in it) and a window.
+export const DOOR_W = 1.25, DOOR_H = 2.4, DOOR_X = (GRID - DOOR_W) / 2;
+const WIN = { x0: 0.9, x1: GRID - 0.9, y0: 1.0, y1: 2.1 };
+// A roof board climbs one storey over one square: 45 degrees, 3 * sqrt(2) long (rounded up to the 0.25 m length steps).
+export const ROOF_L = 4.25;
+// Hotbar slots for building and the pieces each one offers (the mouse wheel picks one).
+export const BUILD_GROUPS = { floor: ['floor'], wall: ['wall', 'doorway', 'window', 'halfwall'], stairs: ['stairs'], roof: ['roof', 'triangle'] };
+export const groupOf = (t) => Object.keys(BUILD_GROUPS).find((g) => BUILD_GROUPS[g].includes(t)) || null;
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Panel helper: snap points and lines of a rectangle in a plane, given its 4 corners (in order).
@@ -54,7 +63,7 @@ export const PIECES = {
   // A plank: one board, as thick as a floor. Snap lines one board-width to each side (and one thickness above and
   // below) lay the next plank right against it, with no gap.
   plank: {
-    name: 'Plank', len: GRID,
+    name: 'Plank', len: GRID, legacy: true,
     box: (l) => ({ min: v(0, -T / 2, -BOARD / 2), max: v(l, T / 2, BOARD / 2) }),
     features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)], ...[-1, 1].map((sd) => [v(0, 0, sd * BOARD), v(l, 0, sd * BOARD)]), ...[-1, 1].map((sd) => [v(0, sd * T, 0), v(l, sd * T, 0)])] }),
     anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
@@ -62,14 +71,13 @@ export const PIECES = {
   },
   // A beam: square, as thick as a plank (stand it up with E for a post).
   beam: {
-    name: 'Beam', len: GRID,
+    name: 'Beam', len: GRID, legacy: true,
     box: (l) => ({ min: v(0, -T / 2, -T / 2), max: v(l, T / 2, T / 2) }),
     features: (l) => ({ points: quarters(l).map((x) => v(x, 0, 0)), lines: [[v(0, 0, 0), v(l, 0, 0)], ...[-1, 1].map((sd) => [v(0, 0, sd * T), v(l, 0, sd * T)])] }),
     anchors: (l) => [{ name: 'end', p: v(0, 0, 0) }, { name: 'middle', p: v(l / 2, 0, 0) }, { name: 'other end', p: v(l, 0, 0) }],
     rest: T / 2,
   },
-  // A round post. Not on the hotbar (beams stood on end do that job): floors laid over falling ground get these as
-  // legs, and old worlds' poles are the same piece.
+  // A round post: floors laid over falling ground get these as legs (old worlds' poles are the same piece).
   pole: {
     name: 'Leg', len: 2, axisY: true, legacy: true,
     box: (l) => ({ min: v(-0.1, 0, -0.1), max: v(0.1, l, 0.1) }),
@@ -78,21 +86,22 @@ export const PIECES = {
     rest: 0,
   },
   floor: {
-    name: 'Floor', len: GRID,
+    name: 'Floor', len: GRID, grid: 'cell',
     box: (l) => ({ min: v(0, -T / 2, 0), max: v(l, T / 2, GRID) }),
     features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 0, GRID), v(0, 0, GRID)]),
     anchors: (l) => [{ name: 'corner', p: v(0, 0, 0) }, { name: 'edge middle', p: v(l / 2, 0, 0) }, { name: 'centre', p: v(l / 2, 0, GRID / 2) }, { name: 'side middle', p: v(0, 0, GRID / 2) }],
     rest: T / 2,
   },
   wall: {
-    name: 'Wall', len: GRID,
+    name: 'Wall', len: GRID, grid: 'edge', upright: true,
     box: (l) => ({ min: v(0, 0, -T / 2), max: v(l, GRID, T / 2) }),
     features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, GRID, 0), v(0, GRID, 0)]),
     anchors: (l) => [{ name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }, { name: 'side middle', p: v(0, GRID / 2, 0) }, { name: 'top middle', p: v(l / 2, GRID, 0) }],
     rest: 0,
   },
+  // A roof end (gable): fills the triangle under a roof's slope, standing on a wall.
   triangle: {
-    name: 'Triangle', len: GRID, tri: true,
+    name: 'Roof end', len: GRID, tri: true, grid: 'edge', upright: true,
     box: (l) => ({ min: v(0, 0, -T / 2), max: v(l, GRID, T / 2) }),
     features: (l) => {
       const c = [v(0, 0, 0), v(l, 0, 0), v(0, GRID, 0)];
@@ -103,10 +112,9 @@ export const PIECES = {
     anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, GRID, 0) }],
     rest: 0,
   },
-  // Stairs: climb one storey (GRID) over one floor's depth (GRID) in STAIR_STEPS steps; the length is their width.
-  // The top edge snaps onto a floor's edge, the bottom edge onto the floor below.
+  // Stairs: climb one storey (GRID) over one square (GRID) in STAIR_STEPS steps; the length is their width.
   stairs: {
-    name: 'Stairs', len: 1.5, axisZ: true, stairs: true,
+    name: 'Stairs', len: GRID, axisZ: true, stairs: true, grid: 'cell',
     box: (l) => ({ min: v(0, 0, 0), max: v(GRID, GRID, l) }),
     features: (l) => ({ points: [v(0, 0, 0), v(0, 0, l), v(0, 0, l / 2), v(GRID, GRID, 0), v(GRID, GRID, l), v(GRID, GRID, l / 2)], lines: [[v(0, 0, 0), v(0, 0, l)], [v(GRID, GRID, 0), v(GRID, GRID, l)]] }),
     anchors: (l) => [{ name: 'top edge middle', p: v(GRID, GRID, l / 2) }, { name: 'bottom edge middle', p: v(0, 0, l / 2) }, { name: 'top corner', p: v(GRID, GRID, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }],
@@ -127,12 +135,44 @@ export const PIECES = {
     anchors: () => [{ name: 'bottom', p: v(0, 0, 0) }],
     rest: 0,
   },
-  // Door: hinged on its left edge, opened and closed with E. Made wider (Shift+wheel) it becomes a gate.
+  // Door: hinged on its left edge, opened and closed with E. Hung in a doorway when the doorway is built.
   door: {
-    name: 'Door', len: 1.25,
+    name: 'Door', len: DOOR_W,
     box: (l) => ({ min: v(0, 0, -0.04), max: v(l, 2.4, 0.04) }),
     features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 2.4, 0), v(0, 2.4, 0)]),
     anchors: (l) => [{ name: 'hinge corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }],
+    rest: 0,
+  },
+  // A wall with a door-sized opening; building one hangs a door in it.
+  doorway: {
+    name: 'Doorway', len: GRID, grid: 'edge', upright: true,
+    box: (l) => box(0, 0, -T / 2, l, GRID, T / 2),
+    parts: () => [box(0, 0, -T / 2, DOOR_X, GRID, T / 2), box(GRID - DOOR_X, 0, -T / 2, GRID, GRID, T / 2), box(DOOR_X, DOOR_H + 0.05, -T / 2, GRID - DOOR_X, GRID, T / 2)],
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, GRID, 0), v(0, GRID, 0)]),
+    anchors: () => [{ name: 'bottom corner', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  window: {
+    name: 'Window wall', len: GRID, grid: 'edge', upright: true,
+    box: (l) => box(0, 0, -T / 2, l, GRID, T / 2),
+    parts: () => [box(0, 0, -T / 2, WIN.x0, GRID, T / 2), box(WIN.x1, 0, -T / 2, GRID, GRID, T / 2), box(WIN.x0, 0, -T / 2, WIN.x1, WIN.y0, T / 2), box(WIN.x0, WIN.y1, -T / 2, WIN.x1, GRID, T / 2)],
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, GRID, 0), v(0, GRID, 0)]),
+    anchors: () => [{ name: 'bottom corner', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  halfwall: {
+    name: 'Half wall', len: GRID, grid: 'edge', upright: true,
+    box: (l) => box(0, 0, -T / 2, l, GRID / 2, T / 2),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, GRID / 2, 0), v(0, GRID / 2, 0)]),
+    anchors: () => [{ name: 'bottom corner', p: v(0, 0, 0) }],
+    rest: 0,
+  },
+  // A roof: a floor-like board laid at 45 degrees over one square, from a wall's top up to the ridge.
+  roof: {
+    name: 'Roof', len: ROOF_L, grid: 'cell',
+    box: (l) => box(0, -T / 2, 0, l, T / 2, GRID),
+    features: (l) => rectFeatures([v(0, 0, 0), v(l, 0, 0), v(l, 0, GRID), v(0, 0, GRID)]),
+    anchors: () => [{ name: 'low edge', p: v(0, 0, 0) }],
     rest: 0,
   },
   spikes: {
@@ -237,7 +277,7 @@ export const PIECES = {
 export const PIECE_KEYS = Object.keys(PIECES);
 
 // Wood needed per metre of length.
-const COST_PER_M = { plank: 0.5, beam: 0.5, pole: 0.5, floor: 8 / 3, wall: 8 / 3, triangle: 4 / 3, door: 2, stairs: 4 }; // a 3 m floor or wall: 8 wood, one palm tree
+const COST_PER_M = { plank: 0.5, beam: 0.5, pole: 0.5, floor: 8 / 3, wall: 8 / 3, doorway: 8 / 3, window: 8 / 3, halfwall: 4 / 3, roof: 8 / 3, triangle: 4 / 3, door: 2, stairs: 4 }; // a 3 m floor or wall: 8 wood
 // Palm wood is the cheap everyday wood: an eighth of that (a 3 m floor or wall: 1 palm wood).
 const CHEAP = { wood: 8 };
 export const pieceCost = (t, l, m) => Math.max(1, Math.ceil((l * COST_PER_M[t]) / (CHEAP[m] || 1) - 1e-6));
@@ -251,17 +291,20 @@ export function pieceCosts(t, l, m) {
 const _ax = new THREE.Vector3();
 export function supportLoss(t, m, q) {
   if (PIECES[t].fixed) return 0.1;
-  _ax.set(t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 0 : 1, t === 'pole' || t === 'wall' || t === 'triangle' || t === 'floor' ? 1 : 0, 0).applyQuaternion(q);
+  const yUp = t === 'pole' || PIECES[t].upright || t === 'floor' || t === 'roof';
+  _ax.set(yUp ? 0 : 1, yUp ? 1 : 0, 0).applyQuaternion(q);
   let upright = Math.abs(_ax.y);                       // length axis (or wall height) pointing up
-  if (t === 'floor') upright = Math.sqrt(Math.max(0, 1 - _ax.y * _ax.y)); // a floor's local Y is its normal
+  if (t === 'floor' || t === 'roof') upright = Math.sqrt(Math.max(0, 1 - _ax.y * _ax.y)); // a floor's local Y is its normal
   if (t === 'stairs') upright = 0.5; // a flight of stairs leans on what's at each end
   const k = t === 'beam' ? 0.75 : t === 'plank' ? 1.1 : 1;
   return (0.3 - 0.22 * upright) * k * (MATERIALS[m]?.loss ?? 1);
 }
 
 // Is a local point inside the piece's solid shape (with an optional margin)?
+const inBox = (b, p, margin) => !(p.x < b.min.x - margin || p.x > b.max.x + margin || p.y < b.min.y - margin || p.y > b.max.y + margin || p.z < b.min.z - margin || p.z > b.max.z + margin);
 export function insideLocal(type, l, p, margin = 0) {
   const b = PIECES[type].box(l);
+  if (PIECES[type].parts) return PIECES[type].parts(l).some((pb) => inBox(pb, p, margin)); // walls with an opening
   if (p.x < b.min.x - margin || p.x > b.max.x + margin || p.y < b.min.y - margin || p.y > b.max.y + margin || p.z < b.min.z - margin || p.z > b.max.z + margin) return false;
   if (PIECES[type].tri && p.x / l + p.y / GRID > 1 + margin) return false;
   if (PIECES[type].stairs && p.y > stairTop(p.x) + margin) return false;
@@ -313,8 +356,16 @@ function pieceGeometryInner(type) {
       break;
     }
     case 'pole': g = colorize(strip(new THREE.CylinderGeometry(0.1, 0.1, 1, 7).translate(0, 0.5, 0)), 0.9); break;
-    case 'floor': g = boards(1, GRID, 1, T, 'z'); break;
+    case 'floor': case 'roof': g = boards(1, GRID, 1, T, 'z'); break;
     case 'wall': g = boards(1, GRID, 1, T, 'y'); break;
+    case 'halfwall': g = boards(1, GRID / 2, 1, T, 'y'); break;
+    case 'doorway': case 'window': { // the wall's solid parts, at unit length (scaled to GRID along x like a wall)
+      g = mergeGeometries(PIECES[type].parts(GRID).map((b) => {
+        const sz = b.max.clone().sub(b.min), c = b.min.clone().add(b.max).multiplyScalar(0.5);
+        return colorize(strip(new THREE.BoxGeometry(sz.x, sz.y, sz.z).translate(c.x, c.y, c.z)), 0.93);
+      })).scale(1 / GRID, 1, 1);
+      break;
+    }
     case 'bench': {
       const parts = [colorize(strip(new THREE.BoxGeometry(1.4, 0.1, 0.8).translate(0, 0.87, 0)), 1)];
       for (const x of [-0.6, 0.6]) for (const z of [-0.32, 0.32]) parts.push(colorize(strip(new THREE.BoxGeometry(0.1, 0.82, 0.1).translate(x, 0.41, z)), 0.8));

@@ -1,5 +1,5 @@
-// Floors on the ground: height levels every 0.5 m, no gap on gentle ground, legs down to the ground on slopes,
-// extending a deck over a slope, and no legs for a floor on top of walls. Needs the game on :8787.
+// Floors on the ground (on the building grid): height levels every 0.5 m, no gap on gentle ground, legs down to the
+// ground on slopes, extending a deck over a slope, and no legs for a floor on top of walls. Needs the game on :8787.
 const { chromium } = await import(process.env.PW || 'playwright');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
@@ -107,9 +107,9 @@ const upper = await page.evaluate(async () => {
   H.floorMode(); g.tool.anchor.floor = 0;
   H.look(S.x, y + 3, S.z); // a wall's top corner
   const p = g.tool.plan;
-  return { valid: p.valid, why: p.why, snapped: p.snapped, legs: p.legs.length, level: p.level };
+  return { valid: p.valid, why: p.why, legs: p.legs.length, level: p.level, top: +(p.pos.y + 0.05).toFixed(3), wallTop: +(y + 3).toFixed(3) };
 });
-ok(upper.snapped && upper.legs === 0 && upper.level == null, `a floor laid on top of walls gets no legs and keeps the walls' height (${JSON.stringify(upper)})`);
+ok(upper.valid && upper.legs === 0 && upper.level == null && Math.abs(upper.top - upper.wallTop) < 0.01, `a floor laid on top of walls gets no legs and keeps the walls' height (${JSON.stringify(upper)})`);
 
 ok(!errors.length, `no page errors ${errors.slice(0, 3).join(' | ')}`);
 await browser.close();

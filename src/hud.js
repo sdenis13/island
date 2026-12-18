@@ -89,9 +89,10 @@ export class Hud {
     $('death').classList.toggle('hidden', !reason);
     if (reason) $('death-reason').textContent = reason;
   }
-  setBuildInfo(text, why) {
+  setBuildInfo(text, why, keys) {
     if (this.buildEl.textContent !== text) this.buildEl.textContent = text;
     if (this.whyEl.textContent !== why) this.whyEl.textContent = why;
+    if (keys && this.keysEl.textContent !== keys) this.keysEl.textContent = keys;
   }
   setPlayers(names) {
     const html = names.map((n) => `<li>${n.replace(/[<&>]/g, '')}</li>`).join('');
