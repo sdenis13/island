@@ -184,6 +184,7 @@ export class Game {
     this.slot = 1; // start with the axe in hand
     this.avatars = new Avatars(scene);
     this.hud = new Hud(this.terrain, this.gen);
+    for (const [grp, t] of Object.entries(this.tool.pick)) if (SLOTS.includes(grp)) { (this.slotLabels ||= {})[grp] = t; this.hud.setSlotLabel(SLOTS.indexOf(grp), PIECES[t].name); } // the piece each slot was left on
     this.post = createPost(r, scene, camera, q);
 
     this.buildHammer();

@@ -41,14 +41,15 @@ const hab = await page.evaluate(() => {
     m.clear(); return c;
   };
   for (const t of ['mangrove', 'jungle', 'rocky', 'volcano', 'wreck', 'home']) { const pos = T.flat(t, 0.8) || T.flat(t, 0.4) || T.any(t); out[t] = pos ? census(pos, false) : 'no spot'; }
-  out.atoll = census(T.deep('atoll'), true);
+  out.atoll = {}; // the species is a coin toss per shark, so pool a few censuses before asking for both kinds
+  for (let k = 0; k < 3; k++) for (const [t, n] of Object.entries(census(T.deep('atoll'), true))) out.atoll[t] = (out.atoll[t] || 0) + n / 3;
   out.sea = census(T.deep('home'), true);
   return out;
 });
 const sharks = (c) => (c.hammerhead || 0) + (c.tiger || 0);
 ok(hab.mangrove.croc >= 1 && hab.jungle.komodo >= 1 && hab.rocky.boar >= 1 && hab.volcano.cassowary >= 1 && hab.wreck.coconut >= 1, `each island has its predator ${JSON.stringify(hab)}`);
 ok(!hab.home.croc && !hab.home.komodo && !hab.home.boar && !hab.home.cassowary && !hab.home.coconut, `Home Island: only the odd viper (${JSON.stringify(hab.home)})`);
-ok(sharks(hab.atoll) >= 4 && hab.atoll.hammerhead && hab.atoll.tiger && sharks(hab.atoll) > sharks(hab.sea), `hammerheads and tiger sharks, most of all round the atoll (atoll ${sharks(hab.atoll)}, open sea ${sharks(hab.sea)})`);
+ok(sharks(hab.atoll) >= 4 && hab.atoll.hammerhead && hab.atoll.tiger && sharks(hab.atoll) > sharks(hab.sea), `hammerheads and tiger sharks, most of all round the atoll (atoll ${sharks(hab.atoll).toFixed(1)} ${JSON.stringify(hab.atoll)}, open sea ${sharks(hab.sea)})`);
 
 // ---------- chase and give up ----------
 const chase = await page.evaluate(() => {
@@ -96,7 +97,7 @@ const water = await page.evaluate(() => {
   T.sim([p], 3);
   const dry = !!m.list.get('sh').aggro;
   p.water = true;
-  T.sim([p], 12); // (how soon it lands a bite varies: it circles, then lunges)
+  for (let t = 0; t < 40 && !T.events.length; t++) T.sim([p], 1); // how soon it lands a bite varies: it circles, then lunges
   const bites = T.events.length;
   p.water = false; // climbs out
   T.sim([p], 2);

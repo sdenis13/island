@@ -325,6 +325,18 @@ const axe = await page.evaluate(async () => {
 ok(axe.afterRight && axe.outline, `right click leaves a piece alone; the axe outlines it ${axe.outline ? '' : JSON.stringify({ place: axe.place, dbg: axe.dbg })}`);
 ok(axe.gone && axe.drops?.some((d) => d.palm === 1), `${axe.hits} axe hits break a palm-wood wall and its wood drops (${JSON.stringify(axe.drops)})`);
 
+// the hotbar shows the piece each slot was left on, also after a reload
+const lbl = () => page.evaluate(() => document.querySelectorAll('#hotbar .slot')[4]?.textContent || '');
+await page.evaluate(() => { const g = window.__game; g.tool.cooldown = 0; window.__step(1); });
+await page.keyboard.press('Digit5');
+await page.evaluate(() => { const g = window.__game; for (let k = 0; k < 4 && g.tool.type !== 'doorway'; k++) { g.input.wheel = 1; window.__step(1); g.input.wheel = 0; window.__step(1); } g.tool.save?.(); });
+const before = await lbl();
+await page.reload();
+await page.waitForFunction(() => window.__game && window.__game.running, null, { timeout: 120000 });
+const after = await lbl();
+ok(/Doorway/.test(before) && /Doorway/.test(after), `hotbar label keeps the chosen piece across a reload (${before} -> ${after})`);
+await page.evaluate(() => { const g = window.__game; g.post.render = () => {}; g.renderer.render = () => {}; });
+
 // ---------- 7) online: what one player builds, the other sees (door and all) ----------
 await page.close();
 const code = 'G' + Math.random().toString(36).slice(2, 7).toUpperCase();
