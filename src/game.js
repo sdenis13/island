@@ -930,8 +930,11 @@ export class Game {
     if (this.build.version === this.groundVer) return;
     this.groundVer = this.build.version;
     const { boxes, cover } = this.build.groundWork();
-    this.terrain.setCarve(boxes);
-    this.veg.setCover(cover);
+    this.terrain.setCarve(boxes); // (re-meshes only what changed)
+    const old = this.coverMap; // plants are only redrawn when where they may grow changed (furniture doesn't change it)
+    let same = !!old && old.size === cover.size;
+    if (same) for (const [k, v] of cover) if (old.get(k) !== v) { same = false; break; }
+    if (!same) { this.coverMap = cover; this.veg.setCover(cover); }
   }
 
   start() {

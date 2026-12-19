@@ -833,13 +833,20 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           if (terrain.editCols.size && terrain.editCols.has(`${Math.round(it.x)},${Math.round(it.z)}`)) continue;
           if (cover.size) { const top = cover.get(`${Math.floor(it.x * 2)},${Math.floor(it.z * 2)}`); if (top !== undefined && it.y < top + 0.5) continue; }
           if (cut.size && (isCut(it.id) || (it.parentRef && isCut(it.parentRef.id)))) continue;
+          // where floors have cut the ground away beside them, the plant sits on the cut ground, not in the air
+          let lower = 0;
+          if (terrain.carve.size) { // (things growing on a tree, like coconuts, go down with their tree)
+            const ref = it.parentRef || it;
+            if (ref.y > -0.5) { const gy = terrain.carvedSurface(ref.x, ref.z, ref.y); if (gy !== null && gy < ref.y - 0.04) lower = ref.y - gy; }
+          }
+          if (lower > 1.2 && !k.r) continue; // a small plant on a slice of hill that's gone
           if (GATHER[it.kind] && d < 40) nearItems.push(it);
           qu.setFromAxisAngle(up, it.rot);
-          m.compose(p.set(it.x, it.y - (it.kind === 'grass' ? 0.03 : 0.15), it.z), qu, sc.setScalar(it.s));
+          m.compose(p.set(it.x, it.y - lower - (it.kind === 'grass' ? 0.03 : 0.15), it.z), qu, sc.setScalar(it.s));
           const target = k.near && d < SHADOW_DIST && k.near.count < k.near.instanceMatrix.count ? k.near : k.mesh;
           if (target.instanceColor) target.setColorAt(target.count, tintOf(it));
           target.setMatrixAt(target.count++, m);
-          if (k.r && d < 60) colliders.push({ kind: it.kind, s: it.s, x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : BOXES[it.kind] ? BOXES[it.kind][2] : 8 });
+          if (k.r && d < 60) colliders.push({ kind: it.kind, s: it.s, rot: it.rot, x: it.x, z: it.z, r: k.r * it.s, y: it.y - lower, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : BOXES[it.kind] ? BOXES[it.kind][2] : 8 });
         }
       }
     }

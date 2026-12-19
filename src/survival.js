@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { sunDirection } from './sky.js';
 import { SEA } from './gen.js';
+import { PALM_TOP } from './vegetation.js';
 
 // What each drink gives (F drinks when you're thirstier than hungry). Coconuts and boiled water leave you a shell.
 export const DRINK = {
@@ -44,7 +45,12 @@ export class Body {
     for (const c of g.veg.colliders) {
       const cr = CROWNS[c.kind];
       if (!cr) continue;
-      const o = this._o.set(c.x, c.y + cr[0] * (c.s || 1), c.z).sub(eye), r = cr[1] * (c.s || 1);
+      const s = c.s || 1, o = this._o.set(c.x, c.y + cr[0] * s, c.z);
+      if (c.kind === 'palm' && c.rot !== undefined) { // a palm's crown leans out from its trunk
+        const lean = PALM_TOP.x * s;
+        o.x += Math.cos(c.rot) * lean; o.z -= Math.sin(c.rot) * lean;
+      }
+      o.sub(eye); const r = cr[1] * s;
       const t = o.dot(sun);
       if (t > 0 && o.lengthSq() - t * t < r * r) return true;
     }
@@ -92,6 +98,10 @@ export class Body {
     this.warn('thirst', this.water < 20, 'You are thirsty: drink (F). Some palms have coconuts (E to shake them down)', 4.5);
     this.warn('tired', this.energy < 15 && !this.sleeping, 'You are exhausted: sleep in a bed (E) or on the ground (Z)', 4.5);
 
+    // too hot, too thirsty or starving: you wake up (passed out, only once you've come round a little)
+    if (this.sleeping && (this.heat >= 100 || this.water <= 0 || g.food <= 0) && (!this.sleeping.out || this.energy > 15)) {
+      this.wake(this.heat >= 100 ? 'You wake up far too hot: get into the shade!' : this.water <= 0 ? 'You wake up parched: find something to drink' : 'You wake up starving');
+    }
     if (this.sleeping) {
       const wake = this.energy >= 100 || (this.sleeping.t > 1 && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyZ'].some((k) => g.input.pressed(k)));
       if (wake) { this.wake(this.energy >= 100 ? 'You wake up rested' : 'You get up'); this.justWoke = true; }
@@ -108,7 +118,7 @@ export class Body {
     if (this.sleeping || g.dead || g.ride) return false;
     if (!passedOut && this.energy > 90) { g.hud.toast(bed ? 'You are not tired yet' : 'You are not tired yet (sleep when the energy bar runs low)', 2); return false; }
     if (!passedOut && (p.swimming || !p.onGround)) { g.hud.toast('You can only sleep on solid ground', 2); return false; }
-    this.sleeping = { bed, t: 0 };
+    this.sleeping = { bed, t: 0, out: passedOut };
     p.busy = true; p.lying = true;
     g.hud.setSleep?.(true, passedOut ? 'You passed out from exhaustion…' : bed ? 'Sleeping in your bed…' : 'Sleeping on the ground…');
     if (passedOut) g.hud.toast('You passed out from exhaustion', 3);

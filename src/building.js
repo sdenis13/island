@@ -105,7 +105,12 @@ export class BuildWorld {
     const boxes = [], cover = new Map();
     for (const pc of this.pieces.values()) {
       if (pc.t === 'floor' || pc.t === 'stairs') {
-        boxes.push({ x0: Math.floor(pc.min.x + 0.01), x1: Math.ceil(pc.max.x - 0.01), z0: Math.floor(pc.min.z + 0.01), z1: Math.ceil(pc.max.z - 0.01), top: pc.t === 'floor' ? pc.max.y : pc.min.y });
+        const b = { x0: Math.floor(pc.min.x + 0.01), x1: Math.ceil(pc.max.x - 0.01), z0: Math.floor(pc.min.z + 0.01), z1: Math.ceil(pc.max.z - 0.01), top: pc.t === 'floor' ? pc.max.y : pc.min.y };
+        if (pc.t === 'stairs') { // under stairs the cut follows the steps up (just under their front edges), not a pit at the bottom step's height
+          const run = new THREE.Vector3(1, 0, 0).applyQuaternion(pc.q);
+          b.ramp = { x: pc.p.x, z: pc.p.z, dx: run.x, dz: run.z, len: GRID, rise: GRID };
+        }
+        boxes.push(b);
       }
       if (!PIECES[pc.t].grid || pc.t === 'roof') continue;
       const m = 0.25; // plants this close to a wall would stick through it
@@ -419,7 +424,7 @@ export class BuildWorld {
           _v2.set(x, fromY, z).applyMatrix4(pc.inv);
           if (_v2.x < -0.01 || _v2.x > GRID + 0.01 || _v2.z < -0.01 || _v2.z > pc.l + 0.01) continue;
           const lx = Math.max(0, _v2.x), half = GRID / STAIR_STEPS / 2; // through the middle of each step; eased in from 0 at the very bottom
-          const y = pc.p.y + Math.min(GRID, lx < 2 * half ? lx * 1.5 : lx + half);
+          const y = pc.p.y + Math.min(GRID, lx + half * Math.min(1, lx)); // (the half-step lift comes in over the first metre)
           if (y <= fromY + 1e-4 && y >= fromY - maxDown) best = Math.max(best, y);
           continue;
         }

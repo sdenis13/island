@@ -56,11 +56,15 @@ piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the
 - Window wall / Doorway aimed at a plain wall's lower 80%: `planCut` → the `swap` op (server: wall → window/doorway in
   place, broadcast, saved; a doorway's door is added after). Same box and support, so nothing on the wall moves. Free.
 - Ground under buildings (`BuildWorld.groundWork` → `Terrain.setCarve`, recomputed when the buildings change): every floor
-  (and flight of stairs) cuts the ground in its square down to 12 cm under its top and opens everything above, as density
-  overrides between edits and the natural ground (small values, so the cut face lands almost on the floor's edge; with
-  1 m samples a shallow cut leaves a bank up to about 1 m wide). Deterministic from the pieces: nothing extra is saved,
-  and removing the floor brings the hill back. Plants (any vegetation item) under a grid piece's footprint (+25 cm,
-  0.5 m grid, below its top + 0.5) aren't drawn.
+  cuts the ground in its square, and one sample (1 m) around it, down to 12 cm under its top and opens everything above,
+  as density overrides between edits and the natural ground. The extra metre is needed because the mesh has one point
+  per 1 m cell: a cut stopping at the floor's edge rose from half a metre inside it. It doesn't reach into another
+  floor's or stairs' square (at a step up to a higher terrace a lip of up to ~10 cm is left at the foot of the riser).
+  Stairs cut along their slope, 0.42 m under the line of their step fronts. Deterministic from the pieces: nothing is
+  saved, removing the floor brings the hill back. Plants under a grid piece's footprint (+25 cm, 0.5 m grid, below its
+  top + 0.5) aren't drawn; plants near a cut sit on the cut ground (`Terrain.carvedSurface`: the new mesh once its chunk
+  is re-meshed, the density until then; vegetation rebuilds when such a chunk gets its mesh), small ones more than 1.2 m
+  above it are dropped. The plants are only redrawn when the cover changed (not for furniture).
 - Slots are exclusive (`occupied`): same edge with overlapping heights, or overlapping square footprints (stairs fill half).
 - Doorway = frame (`parts`: sub-boxes, so collisions and raycasts see the opening) + a door record placed with it; a
   broken doorway takes its door down. Windows are frames too. Records are ordinary pieces (p, q, l): support, raids,

@@ -183,6 +183,10 @@ const sleep = await page.evaluate(async () => {
   H.sim(30); out.rested = !b.sleeping && b.energy >= 98;
   // something hitting you wakes you up
   b.energy = 40; H.key('KeyZ'); g.hurt(5, null, 'animal:boar'); out.hitWakes = !b.sleeping;
+  // asleep in the midday sun you wake up too hot, before it does you real harm
+  b.energy = 20; b.heat = 85; g.hp = 100; H.key('KeyZ'); let t = 0; while (b.sleeping && t < 60) { H.sim(1); t++; }
+  out.hotWake = !b.sleeping && g.hp > 90 && /too hot/.test(document.getElementById('toast').textContent);
+  b.heat = 0;
   // exhausted: no running; at empty you pass out
   b.energy = 10; H.sim(0.2); out.tired = g.player.tired;
   b.energy = 0.01; H.sim(0.3); out.passedOut = !!b.sleeping;
@@ -195,6 +199,7 @@ ok(sleep.groundRate > 1 && sleep.woke, `energy comes back while you sleep (+${sl
 ok(/E: sleep/.test(sleep.bedHint) && sleep.bed && sleep.spawn && sleep.bedRate > sleep.groundRate * 1.8, `E on a bed: sleep there, about twice as fast (+${sleep.bedRate}/s), and wake there after dying`);
 ok(sleep.rested, 'you wake up by yourself when rested');
 ok(sleep.hitWakes, 'being attacked wakes you');
+ok(sleep.hotWake, 'asleep in the midday sun you wake up too hot, not dead');
 ok(sleep.tired && sleep.passedOut && sleep.passedRested, 'exhausted you can\'t run; at empty you pass out, and come round later');
 
 // ---------- 5) online: water, energy and heat are saved with the player ----------

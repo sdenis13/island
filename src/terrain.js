@@ -70,6 +70,24 @@ export class Terrain {
   }
   solid(x, y, z) { return this.sample(x, y, z) > 0; }
 
+  // Where the ground is at (x, z) near yHint, when floors have cut it away there (null where nothing is cut nearby).
+  carvedSurface(x, z, yHint) {
+    if (!this.carve.size) return null;
+    const ix = Math.floor(x), iz = Math.floor(z);
+    let near = false;
+    for (let dx = -1; dx <= 2 && !near; dx++) for (let dz = -1; dz <= 2; dz++) if (this.carveCols.has(`${ix + dx},${iz + dz}`)) { near = true; break; }
+    if (!near) return null;
+    // the drawn ground, once its chunk has its new mesh; until then the density (close, but not the same)
+    const c = this.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`);
+    if (c && c.mesh && !c.pending && !c.dirty) { const gy = this.groundAt(x, yHint + 0.6, z, 5); if (typeof gy === 'number') return gy; }
+    let lo = null, y = yHint + 0.3;
+    for (; y > yHint - 4; y -= 0.1) if (this.density(x, y, z) > 0) { lo = y; break; }
+    if (lo === null) return null;
+    let a = lo, b = lo + 0.1; // a solid, b air
+    for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (this.density(x, m, z) > 0) a = m; else b = m; }
+    return (a + b) / 2;
+  }
+
   // ---------- edits ----------
   // flat [x,y,z,v,...]; returns true if anything changed.
   applyEdits(flat) {
@@ -108,11 +126,18 @@ export class Terrain {
   // inside is lowered to just under `top` and everything above it opened up. Worked out the same way by everyone
   // from the buildings, so it needs no saving; take the floor away and the hill is back.
   setCarve(boxes) {
-    const next = new Map(), CUT = -10; // small (not -HARD): the cut face lands almost exactly on the floor's edge
+    const next = new Map(), CUT = -10; // small (not -HARD): the cut face lands close to where the samples change
+    // The cut reaches one sample (1 m) past each floor: the ground mesh has one point per 1 m cell, so a cut that stopped
+    // at the floor's edge would rise from half a metre inside it and show through. Not into another floor's square.
+    const own = new Set();
+    for (const b of boxes) for (let x = b.x0; x <= b.x1; x++) for (let z = b.z0; z <= b.z1; z++) own.add(`${x},${z}`);
     for (const b of boxes) {
-      const s = b.top - 0.12, k = Math.floor(s), f = s - k; // the ground's new surface: between samples k and k+1
-      const base = Math.max(1, Math.min(120, Math.round((-CUT * f) / Math.max(0.01, 1 - f)))); // crossing at k + f
-      for (let x = b.x0; x <= b.x1; x++) for (let z = b.z0; z <= b.z1; z++) {
+      for (let x = b.x0 - 1; x <= b.x1 + 1; x++) for (let z = b.z0 - 1; z <= b.z1 + 1; z++) {
+        if ((x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) && own.has(`${x},${z}`)) continue;
+        let top = b.top;
+        if (b.ramp) { const r = b.ramp, lx = Math.max(0, Math.min(r.len, (x - r.x) * r.dx + (z - r.z) * r.dz)); top += Math.max(0, lx * (r.rise / r.len) - 0.3); }
+        const s = top - 0.12, k = Math.floor(s), f = s - k; // the ground's new surface: between samples k and k+1
+        const base = Math.max(1, Math.min(120, Math.round((-CUT * f) / Math.max(0.01, 1 - f)))); // crossing at k + f
         const h = this.heightN(x, z);
         if (h < k - 1) continue; // the ground is well below this floor (it stands on legs)
         const put = (y, v) => { const key = `${x},${y},${z}`, cur = next.get(key); if (cur === undefined || v < cur) next.set(key, v); };
@@ -224,8 +249,11 @@ export class Terrain {
       this.setMask(c, 255);
     }
     if (c.dirty) { this.queue.unshift(c); }
+    // a chunk with cut ground got its new mesh: plants beside the cut settle onto it (vegetation rebuilds on editVersion)
+    if ((this.chunkCarve.has(m.id) || c.wasCut) && !c.dirty) { this.editVersion++; c.wasCut = this.chunkCarve.has(m.id); }
     this.onChunkReady?.(c);
   }
+  get busyCount() { let n = 0; for (const c of this.chunks.values()) if (!c.mesh || c.pending || c.dirty) n++; return n; } // (tests: wait for re-meshing too)
   isLoaded(x, z) { const c = this.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`); return !!(c && c.mesh); }
   get pendingCount() { let n = 0; for (const c of this.chunks.values()) if (!c.mesh) n++; return n; }
 

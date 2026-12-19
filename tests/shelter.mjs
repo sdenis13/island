@@ -89,7 +89,7 @@ const st = await page.evaluate(async () => {
     const topAt = feet.indexOf(Math.max(...feet)); // (then off the top: there's no landing, so you drop back down)
     let jumps = 0, jerk = 0;
     for (let i = 1; i <= topAt; i++) { if (ys[i] - ys[i - 1] > 0.2) jumps++; if (i > 1) jerk += Math.abs(ys[i] - 2 * ys[i - 1] + ys[i - 2]); }
-    return { climbed: +(feet[topAt] - f.max.y).toFixed(2), jumps, jerk: +jerk.toFixed(2) };
+    return { climbed: +(feet[topAt] - f.max.y).toFixed(2), jumps, jerk: +jerk.toFixed(2), trace: ys.slice(0, topAt + 1).map((y, i) => `${(feet[i] - f.max.y).toFixed(2)}/${(y - f.max.y).toFixed(2)}`).join(' ') };
   };
   out.now = walk();
   // the same walk the old way, with the steps snapping the feet up 0.3 m at a time
@@ -104,7 +104,7 @@ ok(st.s1.valid && st.a && st.a.w === 1.5 && st.a.z0 === 1.5 && st.a.len === 3, `
 ok(st.s2.valid && st.b && st.b.w === 1.5 && st.b.z0 === 0 && st.b.sameWay, `aiming at them puts a second flight beside them, climbing the same way (${st.s2.why || 'ok'} ${JSON.stringify(st.b)})`);
 ok(!st.p3.valid && st.p3.why === 'Already built' && !st.p4.valid && st.p4.why === 'Already built', `with both halves taken: "Already built" (${st.p3.why} / ${st.p4.why})`);
 ok(st.climbed > 2.8, `you walk up the double stairs (climbed ${st.climbed} m)`);
-ok(st.now.jumps <= 1 && st.now.jerk < st.old.jerk / 2, `the view rises smoothly up the stairs: ${st.now.jumps} jump(s) of the view over 0.2 m and total jerk ${st.now.jerk} m, against ${st.old.jumps} and ${st.old.jerk} with the old step-by-step climb`);
+ok(st.now.jumps <= 1 && st.now.jerk < st.old.jerk / 2, `the view rises smoothly up the stairs: ${st.now.jumps} jump(s) of the view over 0.2 m and total jerk ${st.now.jerk} m, against ${st.old.jumps} and ${st.old.jerk} with the old step-by-step climb ${st.now.jumps > 1 ? st.now.trace : ''}`);
 
 // ---------- 2) cutting a window and a doorway into walls that hold a roof up ----------
 const cut = await page.evaluate(async () => {
@@ -154,6 +154,11 @@ const carve = await page.evaluate(async () => {
   out.found = !!D;
   if (!D) return out;
   await H.go(D.x + 4.5, D.z + 1.5);
+  for (let k = 0; k < 60 && g.terrain.busyCount; k++) { await H.wait(100); window.__step(1); }
+  // the plants around, before: how high each sits over the drawn ground
+  const M0 = new g.camera.matrix.constructor(), P0 = g.camera.position.clone(), vb = new Map();
+  const plants = (fn) => { for (const [kind, k] of Object.entries(g.veg.kinds)) for (const mesh of [k.mesh, k.near]) { if (!mesh || kind === 'coconut') continue; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, M0); P0.setFromMatrixPosition(M0); if (Math.abs(P0.x - D.x) > 7 || P0.z < D.z - 3 || P0.z > D.z + 6) continue; const gy = g.terrain.groundAt(P0.x, P0.y + 3, P0.z, 8); if (gy != null) fn(`${kind}|${P0.x.toFixed(2)},${P0.z.toFixed(2)}`, P0.y - gy); } } };
+  plants((key, v) => vb.set(key, v));
   H.key('Digit4'); H.look(D.x + 1.5, H.ground(D.x + 1.5, D.z + 1.5), D.z + 1.5); out.first = await H.click();
   const f1 = H.all('floor').find((p) => Math.abs(p.min.x - D.x) < 0.01 && Math.abs(p.min.z - D.z) < 0.01);
   if (!f1) return out;
@@ -167,8 +172,10 @@ const carve = await page.evaluate(async () => {
   let nat = -1e9; for (let x = D.x - 3; x <= D.x + 3; x += 0.5) for (let z = D.z; z <= D.z + 3; z += 0.5) nat = Math.max(nat, g.gen.height(x, z));
   out.hillOver = +(nat - top).toFixed(2);
   // wait for the chunks to be meshed again
-  for (let k = 0; k < 60 && g.terrain.pendingCount; k++) { await H.wait(100); window.__step(1); }
+  for (let k = 0; k < 60 && g.terrain.busyCount; k++) { await H.wait(100); window.__step(1); }
   await H.wait(300); window.__step(2);
+  // plants beside the cut sit on the cut ground, not in the air where the hill was
+  out.floating = []; plants((key, v) => { const was = vb.get(key); if (was !== undefined && v - was > 0.1) out.floating.push(`${key.split('|')[0]} +${(v - was).toFixed(2)}`); });
   // the ground inside the floors, from the mesh (what you see and walk on): under the floor's top everywhere
   let worst = -1e9, solidAbove = 0;
   for (let x = D.x - 2.9; x <= D.x + 2.9; x += 0.4) for (let z = D.z + 0.1; z <= D.z + 2.9; z += 0.4) {
@@ -177,8 +184,8 @@ const carve = await page.evaluate(async () => {
     for (const dy of [0.05, 0.5, 1.5]) if (g.terrain.density(x, top + dy, z) > 0) solidAbove++;
   }
   out.worst = +worst.toFixed(3); out.solidAbove = solidAbove;
-  // a metre outside the floors the hill is still there (a cut with a bank, not a crater)
-  const ox = D.x - 4.1, oz = D.z + 1.5;
+  // 2.5 m outside the floors the hill is still there (the cut reaches a metre past the floor, then a bank: not a crater)
+  const ox = D.x - 5.5, oz = D.z + 1.5;
   out.outsideHill = +(g.terrain.groundAt(ox, top + 4, oz, 8) - top).toFixed(2);
   out.natOutside = +(g.gen.height(ox, oz) - top).toFixed(2);
   // grass and small plants: none inside the floors
@@ -201,10 +208,38 @@ if (!carve.found) ok(false, 'found a slope to build into');
 else {
   ok(carve.first?.valid && carve.second?.valid, `a deck carried on into a hill (${carve.first?.why || 'ok'} / ${carve.second?.why || 'ok'}); the hill rose ${carve.hillOver} m above its floor`);
   ok(carve.hillOver > 0.3 && carve.worst <= 0 && carve.solidAbove === 0, `no ground shows through the floors: highest ground inside is ${carve.worst} m from the top, ${carve.solidAbove} solid points above`);
-  ok(carve.natOutside > 0.3 && Math.abs(carve.outsideHill - carve.natOutside) < 0.35, `a metre outside the floor the hill is untouched: the cut stays at the floor's edge (${carve.outsideHill} m up there, naturally ${carve.natOutside})`);
+  ok(carve.natOutside > 0.3 && Math.abs(carve.outsideHill - carve.natOutside) < 0.35, `2.5 m outside the floor the hill is untouched: the cut stays close to the floor (${carve.outsideHill} m up there, naturally ${carve.natOutside})`);
   ok(carve.tufts === 0, `no grass or plants poke through the floors (${carve.tufts})`);
+  ok(carve.floating.length === 0, `plants beside the cut sit on the cut ground, none left in the air (${carve.floating.slice(0, 4).join(', ') || 'none'})`);
   ok(Math.abs(carve.back) < 0.3, `take the floor away and the hill is back (${carve.back} m off)`);
 }
+
+// ---------- 3b) stairs on a hillside: the ground under them follows the steps, nothing pokes through ----------
+const sts = await page.evaluate(async () => {
+  const g = window.__game, out = {}, isl = g.gen.islands[0]; let S = null;
+  for (let r = 8; r < 200 && !S; r += 3) for (let a = 0; a < 6.28; a += 0.2) {
+    const x = Math.floor((isl.x + Math.cos(a) * r) / 3) * 3, z = Math.floor((isl.z + Math.sin(a) * r) / 3) * 3;
+    if (g.gen.height(x, z) < 2.5 || H.all().some((p) => Math.hypot(p.p.x - x, p.p.z - z) < 20)) continue;
+    const rise = g.gen.height(x - 0.2, z + 0.75) - g.gen.height(x + 3, z + 0.75);
+    if (rise > 1 && rise < 2.4) { S = { x, z }; break; }
+  }
+  if (!S) return out;
+  await H.go(S.x + 5, S.z + 0.75);
+  H.key('Digit6'); H.look(S.x + 1.5, g.gen.height(S.x + 1.5, S.z + 0.7), S.z + 0.7); out.r = await H.click();
+  const st = H.all('stairs').find((q) => Math.hypot(q.center.x - S.x - 1.5, q.center.z - S.z - 0.75) < 2.5);
+  if (!st) return out;
+  for (let k = 0; k < 60 && g.terrain.busyCount; k++) { await H.wait(100); window.__step(1); }
+  await H.wait(300); window.__step(2);
+  let poke = 0, n = 0;
+  for (let lx = 0.1; lx < 3; lx += 0.2) for (let lz = 0.1; lz < st.l; lz += 0.2) {
+    const w = new st.p.constructor(lx, 0, lz).applyMatrix4(st.world), gy = g.terrain.groundAt(w.x, st.min.y + 6, w.z, 10);
+    if (gy == null) continue; n++;
+    if (gy > st.p.y + (Math.floor(lx / 0.3) + 1) * 0.3 - 0.02) poke++;
+  }
+  out.poke = poke; out.n = n;
+  return out;
+});
+ok(sts.r?.valid && sts.n > 50 && sts.poke === 0, `stairs on a hillside: no ground pokes through the steps (${sts.poke ?? '?'} of ${sts.n ?? 0} points; ${sts.r?.why || 'ok'})`);
 
 // ---------- 4) online: a cut window reaches the other player and is saved ----------
 await page.close();

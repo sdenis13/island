@@ -42,8 +42,9 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   wall under a roof's side for its roof end. Standing on a floor, aim past (or near) its edge to carry on outwards.
   The wheel picks the piece, R turns stairs and roofs, V changes the material, middle click copies a piece. No angles or
   lengths to fiddle with. You can walk on what you build, and walls block you. Building is shared live and saved.
-  A floor built into a slope cuts the hill back to just under it, so no sand or grass shows through; plants don't grow
-  through floors or walls. Stairs walk like a smooth ramp, and the view eases over any step.
+  A floor built into a slope cuts the hill back to just under it (with a metre's strip around it, then a bank of
+  earth), so no sand or grass shows through; stairs on a hillside cut it along their slope. Plants don't grow through
+  floors or walls, and those beside a cut sit on the cut ground. Stairs walk like a smooth ramp, and the view eases over any step.
 - **Islands and resources** (shown top left; you start with 12 driftwood):
 
   | Island | What you find there |
