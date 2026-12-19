@@ -12,11 +12,7 @@
     "run_worker_first": ["/world/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "WORLDS", "class_name": "Island" }]
+    "bindings": [{ "name": "WORLDS", "class_name": "World" }]
   },
-  // v2 (December 2026) deleted every world made so far, by deleting the old World class with all its storage.
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["World"] },
-    { "tag": "v2", "new_sqlite_classes": ["Island"], "deleted_classes": ["World"] }
-  ]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World"] }]
 }

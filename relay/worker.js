@@ -1,5 +1,5 @@
 // Cloudflare Worker: serves the game files and runs one Durable Object per world code.
-// The Island object relays player messages and is the authority for terrain edits:
+// The World object relays player messages and is the authority for terrain edits:
 // it orders them, stores them in its SQLite storage, and sends the saved world to anyone who joins.
 import { DurableObject } from 'cloudflare:workers';
 
@@ -68,8 +68,10 @@ export default {
 
 const chunkKey = (x, z) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 
-// (The class was called World until December 2026; that class and every world in it were deleted by migration v2.)
-export class Island extends DurableObject {
+// Bump this to wipe every world: each one is emptied (building, players, plants, edits, everything) the first time
+// it's opened afterwards. 2: December 2026, a fresh start for the body/shelter update.
+const WORLD_EPOCH = '2';
+export class World extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -81,6 +83,12 @@ export class Island extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS vehicles (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS plants (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS drops (id TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL)');
+    let epoch = null;
+    for (const row of this.sql.exec("SELECT v FROM meta WHERE k = 'epoch'")) epoch = row.v;
+    if (epoch !== WORLD_EPOCH) { // a world from before the last wipe (or a brand-new one): start it empty
+      for (const t of ['chunks', 'meta', 'pieces', 'players', 'cut', 'vehicles', 'plants', 'drops']) this.sql.exec(`DELETE FROM ${t}`);
+      this.sql.exec("INSERT INTO meta (k, v) VALUES ('epoch', ?)", WORLD_EPOCH);
+    }
     this.plants = null; // id -> plant record, loaded on first use
     this.lastSave = new Map(); // ws -> time of last player save
     this.seats = new Map();    // vehicle id -> [player id or null] x4 (not stored; everyone stands up when the world empties)
