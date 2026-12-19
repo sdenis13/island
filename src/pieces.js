@@ -1,7 +1,7 @@
 // Building piece types: shape, size, geometry.
 //
 // Structures are built on a 3 m grid (src/building.js): floors and roofs fill a square, walls (and doorways,
-// windows, half walls, roof ends) stand on a square's edge, stairs fill a square. `grid` says which: 'cell' or
+// windows, half walls, roof ends) stand on a square's edge, stairs fill half a square. `grid` says which: 'cell' or
 // 'edge'. Furniture and machines (`fixed`) are placed freely; planks, beams and free-standing doors are from the
 // old free building and only stay so that worlds built with them still load (`legacy`).
 //
@@ -112,9 +112,10 @@ export const PIECES = {
     anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, GRID, 0) }],
     rest: 0,
   },
-  // Stairs: climb one storey (GRID) over one square (GRID) in STAIR_STEPS steps; the length is their width.
+  // Stairs: climb one storey (GRID) over one square (GRID) in STAIR_STEPS steps; the length is their width: half a
+  // square, so two flights side by side make a wide staircase.
   stairs: {
-    name: 'Stairs', len: GRID, axisZ: true, stairs: true, grid: 'cell',
+    name: 'Stairs', len: GRID / 2, axisZ: true, stairs: true, grid: 'cell',
     box: (l) => ({ min: v(0, 0, 0), max: v(GRID, GRID, l) }),
     features: (l) => ({ points: [v(0, 0, 0), v(0, 0, l), v(0, 0, l / 2), v(GRID, GRID, 0), v(GRID, GRID, l), v(GRID, GRID, l / 2)], lines: [[v(0, 0, 0), v(0, 0, l)], [v(GRID, GRID, 0), v(GRID, GRID, l)]] }),
     anchors: (l) => [{ name: 'top edge middle', p: v(GRID, GRID, l / 2) }, { name: 'bottom edge middle', p: v(0, 0, l / 2) }, { name: 'top corner', p: v(GRID, GRID, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }],

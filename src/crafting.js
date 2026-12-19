@@ -22,9 +22,11 @@ export const ITEMS = {
   meatRaw: 'Raw meat', meatCooked: 'Roast meat',
   // diving, salvage and electricity
   scuba: 'Dive set', bow: 'Bow', arrow: 'Arrows', speargun: 'Speargun', bolt: 'Spear bolts', copper: 'Copper wire', parts: 'Machine parts', cable: 'Cable', tinned: 'Tinned food',
+  // water
+  cocoShell: 'Coconut shell', freshwater: 'Fresh water',
 };
-// Food: how much hunger each fills (F eats the best you have).
-export const FOOD = { meatCooked: 45, tinned: 30, fishCooked: 35, birdCooked: 32, crabCooked: 30, coconut: 15, tea: 14, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
+// Food: how much hunger each fills (F eats the best you have; drinks are in src/survival.js DRINK).
+export const FOOD = { meatCooked: 45, tinned: 30, fishCooked: 35, birdCooked: 32, crabCooked: 30, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
 export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone'];
 export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -51,7 +53,8 @@ export const RECIPES = [
   { id: 'fishCooked', name: 'Cook fish', needs: { fishRaw: 1 }, gives: { fishCooked: 1 }, fire: true, desc: 'Cooked fish fills 35 hunger (raw: 8).' },
   { id: 'draught', name: 'The draught', needs: { specRafflesia: 1, specGhost: 1, specSilver: 1, specBrighamia: 1, specMoon: 1, specCamellia: 1 }, gives: {}, fire: true, story: true,
     desc: 'Brew all six rare plants over a fire, then choose: pour it into the sea (the Accord) or burn it (the Bane). It decides for the whole world.' },
-  { id: 'tea', name: 'Hibiscus tea', needs: { hibiscus: 2 }, gives: { tea: 1 }, fire: true, desc: 'Fills 14 hunger and heals 10 health.' },
+  { id: 'tea', name: 'Hibiscus tea', needs: { hibiscus: 2 }, gives: { tea: 1 }, fire: true, desc: 'A drink (F): 25 water, 14 food and 10 health, and it cures venom.' },
+  { id: 'freshwater', name: 'Boil water', needs: { cocoShell: 1 }, gives: { freshwater: 1 }, fire: true, desc: 'Scoop seawater into a coconut shell and boil it at a fire: fresh water (F: +40 water). Drinking it gives the shell back.' },
   { id: 'meatCooked', name: 'Roast meat', needs: { meatRaw: 1 }, gives: { meatCooked: 1 }, fire: true, desc: 'From boar, Komodo, crocodile, cassowary. Fills 45 hunger (raw: 8).' },
   { id: 'birdCooked', name: 'Roast bird', needs: { birdRaw: 1 }, gives: { birdCooked: 1 }, fire: true, desc: 'Roast bird fills 32 hunger (raw: 6).' },
   { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },

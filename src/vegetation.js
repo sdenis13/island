@@ -44,6 +44,7 @@ function merge(parts) {
 }
 
 const CELL = 32;
+const _up = new THREE.Vector3(0, 1, 0);
 
 function vcol(geo, fn) {
   const pos = geo.attributes.position, n = pos.count, arr = new Float32Array(n * 3), c = new THREE.Color();
@@ -92,13 +93,17 @@ function palmGeometry(rand) {
     g.computeVertexNormals();
     parts.push(g);
   }
-  for (let i = 0; i < 3; i++) {
-    const g = new THREE.IcosahedronGeometry(0.17, 0);
-    g.translate(top.x + Math.cos(i * 2.1) * 0.22, top.y - 0.25, Math.sin(i * 2.1) * 0.22);
-    vcol(g, (c) => lin(c, 0.42, 0.3, 0.14)); g.computeVertexNormals();
-    parts.push(g);
-  }
-  return merge(parts);
+  return merge(parts); // (coconuts are separate: only some palms have them, and they can be shaken down)
+}
+// Where a palm's crown is (local, before its size and turn): its coconuts hang just under it.
+export const PALM_TOP = new THREE.Vector3(1.6, 7, 0);
+function coconutGeometry() {
+  const g = new THREE.IcosahedronGeometry(0.17, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 1.12); // a little longer than wide
+  vcol(g, (c, x, y) => lin(c, 0.36 + y * 0.3, 0.42 + y * 0.2, 0.12)); // green-brown, darker at the stalk end
+  g.computeVertexNormals();
+  return g;
 }
 
 function jungleTreeGeometry(rand) {
@@ -546,6 +551,7 @@ export const REGROW_MS = 45 * 60 * 1000;
 export function createVegetation(scene, gen, terrain, q, now = () => Date.now()) {
   const rand = mulberry32(gen.seed ^ 0x51ed);
   const kinds = {
+    coconut: { geo: coconutGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: Math.round(1500 * q.trees), dist: Math.min(q.treeDist, 150) },
     palm: { geo: palmGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.004, start: 2, freq: 1.1 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.35 },
     jungle: { geo: jungleTreeGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.45 },
     bush: { geo: bushGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.03, start: 0.3, freq: 1.5 }), max: Math.round(1200 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
@@ -740,6 +746,19 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
       }
     }
     for (const sp of dives) if (Math.floor(sp.x / CELL) === cx && Math.floor(sp.z / CELL) === cz) items.push({ ...sp });
+    // Coconuts on about a third of the palms (their own random numbers, added last so the ids above stay the same).
+    const r7 = mulberry32((gen.seed ^ (cx * 3432918353) ^ (cz * 461845907) ^ 0xc0c0) >>> 0);
+    for (const palm of items.filter((it) => it.kind === 'palm')) {
+      if (r7() > 0.35) continue;
+      const n = 1 + Math.floor(r7() * 3);
+      palm.nuts = [];
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.1 + r7() * 0.6;
+        const v = new THREE.Vector3(PALM_TOP.x + Math.cos(a) * 0.24, PALM_TOP.y - 0.28, Math.sin(a) * 0.24).multiplyScalar(palm.s).applyAxisAngle(_up, palm.rot);
+        const nut = { kind: 'coconut', x: palm.x + v.x, z: palm.z + v.z, y: palm.y - 0.15 + v.y + 0.15, s: palm.s, rot: a, parentRef: palm };
+        palm.nuts.push(nut); items.push(nut);
+      }
+    }
     items.forEach((it, i) => { it.id = `${key},${i}`; });
     cells.set(key, items);
     return items;
@@ -791,6 +810,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const nearItems = [];            // things you can chop or pick up, near the player
   const cut = new Map();           // item id -> time it was cut (ms, world clock)
   let cutVersion = 0, lastCutVer = -1, lastRegrowCheck = 0;
+  let cover = new Map();           // "i,k" (0.5 m squares) -> top of the building there: nothing grows through it
   const isCut = (id) => { const at = cut.get(id); return at !== undefined && now() - at < REGROW_MS; };
   const GATHER = { palm: true, jungle: true, rock: true, drift: true, bush: true, ore: true, obsidian: true, mangrove: true, crate: true, rafflesia: true, orchid: true, banana: true,
     hibiscus: true, frangipani: true, wildflower: true, morningglory: true, fern: true, mushroom: true,
@@ -811,6 +831,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           const d = Math.hypot(it.x - px, it.z - pz);
           if (d > k.dist || (it.nd && d > it.nd)) continue;
           if (terrain.editCols.size && terrain.editCols.has(`${Math.round(it.x)},${Math.round(it.z)}`)) continue;
+          if (cover.size) { const top = cover.get(`${Math.floor(it.x * 2)},${Math.floor(it.z * 2)}`); if (top !== undefined && it.y < top + 0.5) continue; }
           if (cut.size && (isCut(it.id) || (it.parentRef && isCut(it.parentRef.id)))) continue;
           if (GATHER[it.kind] && d < 40) nearItems.push(it);
           qu.setFromAxisAngle(up, it.rot);
@@ -818,7 +839,7 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
           const target = k.near && d < SHADOW_DIST && k.near.count < k.near.instanceMatrix.count ? k.near : k.mesh;
           if (target.instanceColor) target.setColorAt(target.count, tintOf(it));
           target.setMatrixAt(target.count++, m);
-          if (k.r && d < 60) colliders.push({ x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : BOXES[it.kind] ? BOXES[it.kind][2] : 8 });
+          if (k.r && d < 60) colliders.push({ kind: it.kind, s: it.s, x: it.x, z: it.z, r: k.r * it.s, y: it.y, h: it.kind === 'rock' || it.kind === 'ore' || it.kind === 'obsidian' ? it.s * 0.9 : it.kind === 'crate' ? 0.7 : BOXES[it.kind] ? BOXES[it.kind][2] : 8 });
         }
       }
     }
@@ -882,6 +903,9 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     colliders, nearItems, pick, cut,
     kinds,
     setCut(id, at) { cut.set(id, at); cutVersion++; },
+    setCover(c) { cover = c; cutVersion++; },
+    nutsOn: (palm) => (palm && palm.nuts && !isCut(palm.id) ? palm.nuts.filter((n) => !isCut(n.id)) : []), // coconuts still up there
+    covered: (x, z, y) => { const top = cover.get(`${Math.floor(x * 2)},${Math.floor(z * 2)}`); return top !== undefined && y < top + 0.5; },
     // Glowing mushrooms, the ghost orchid (all but invisible by day, glowing at night), moonflowers opening.
     setNight(n) {
       kinds.mushroom.mat.emissiveIntensity = 0.15 + n * 1.6;

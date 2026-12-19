@@ -35,6 +35,7 @@
           <p><b>Quest trail</b> (top right, <b>J</b> folds it): step by step, what to do and how, with a marker showing where. Shared by everyone in the world.</p>
           <p><b>1</b> Fishing rod (craft one first): cast with a left click, strike when the float goes under, hold to reel.</p>
           <p><b>2</b> Axe: chop palms (palm wood) and jungle trees (hardwood), break rocks (stone), pick up driftwood on beaches. Trees grow back after 45 minutes.</p>
+          <p><b>Staying alive:</b> watch food, <b>water</b>, <b>energy</b> and <b>heat</b> (bottom left). <b>F</b> eats or drinks. Some palms have coconuts: <b>E</b> shakes them down (your first water); later, boil seawater in a coconut shell at a fire. Sleep in a bed (<b>E</b>) or on the ground (<b>Z</b>). The midday sun heats you up: get into the shade or the sea.</p>
           <p><b>Tab</b> Crafting: rope, torch, workbench, raft, sail raft, iron tools. <b>E</b> board a raft (Shift+E picks it up), <b>L</b> torch.
             Each island has its own resources: hardwood on Jungle Island, iron ore on Rocky Isle, resin in the Mangrove Swamp,
             cloth at the Wreck Islets, obsidian on Volcano Island.</p>
@@ -149,12 +150,17 @@
       <div class="slot"><b>5</b>Wall</div><div class="slot"><b>6</b>Stairs</div><div class="slot"><b>7</b>Roof</div>
     </div>
     <div id="bars">
+      <div class="bar-row" id="temp-row"><span></span><em id="temp"></em></div>
       <div class="bar-row"><span>Health</span><div class="bar"><div id="bar-hp"></div></div></div>
       <div class="bar-row"><span>Food</span><div class="bar"><div id="bar-food"></div></div></div>
+      <div class="bar-row"><span>Water</span><div class="bar"><div id="bar-water"></div></div></div>
+      <div class="bar-row"><span>Energy</span><div class="bar"><div id="bar-energy"></div></div></div>
+      <div class="bar-row" id="bar-heat-row"><span>Heat</span><div class="bar"><div id="bar-heat"></div></div></div>
       <div class="bar-row hidden" id="bar-breath-row"><span>Air</span><div class="bar"><div id="bar-breath"></div></div></div>
       <div class="bar-row hidden" id="bar-tank-row"><span>Tank</span><div class="bar"><div id="bar-tank"></div><em id="tank-time"></em></div></div>
     </div>
     <div id="hurt"></div>
+    <div id="sleep" class="hidden"><div><p id="sleep-text">Sleeping…</p><p class="muted">W, A, S, D, Space or E to get up</p></div></div>
     <div id="death" class="hidden"><div><h1>You died</h1><p id="death-reason"></p><p class="muted">Waking up…</p></div></div>
     <div id="map" class="hidden">
       <canvas id="map-canvas" width="640" height="640"></canvas>

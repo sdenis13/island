@@ -164,7 +164,7 @@ const heal = await A.evaluate(() => {
   g.inv.salve = 1; g.inv.bandage = 1; g.hp = 30; g.bandage(); const salve = { hp: g.hp, bandage: g.inv.bandage, salve: g.inv.salve };
   return { tea, salve };
 });
-ok(heal.tea.hp === 60 && heal.tea.food === 64 && heal.salve.hp === 90 && heal.salve.salve === 0 && heal.salve.bandage === 1, 'hibiscus tea fills 14 and heals 10; H uses a salve (+60) before bandages');
+ok(heal.tea.hp === 60 && heal.tea.food === 64 && heal.salve.hp === 90 && heal.salve.salve === 0 && heal.salve.bandage === 1, `hibiscus tea fills 14 and heals 10; H uses a salve (+60) before bandages (${JSON.stringify(heal)})`);
 
 // ---------- the guide ----------
 await A.evaluate(() => H.key('KeyI'));

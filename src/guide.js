@@ -156,15 +156,17 @@ export class Guide {
   start() {
     return `<p>You've washed up on an archipelago with nothing but an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
     <h3>Your first day</h3><ol>
-      <li><b>Gather.</b> Hold the axe (${key('2')}) and chop palms for palm wood and coconuts, cut bushes for fibre, pick up driftwood on the beach.</li>
+      <li><b>Gather.</b> Hold the axe (${key('2')}) and chop palms for palm wood, cut bushes for fibre, pick up driftwood on the beach. Some palms have <b>coconuts</b>: ${key('E')} shakes them down. They're your first water.</li>
       <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks rafts and iron tools; a <b>campfire</b> cooks food and keeps the sea-folk away.</li>
-      <li><b>Build.</b> Pick a piece (${key('4')}–${key('0')}) and click to place it. Pieces snap together at many points and angles.</li>
+      <li><b>Build.</b> Pick a piece (${key('4')}–${key('7')}) and click to place it. Everything sits on a 3 m grid; the wheel picks the kind of piece (wall, doorway, window...), ${key('R')} turns it.</li>
       <li><b>Before night.</b> The conch maidens come out of the sea after dark. Have a fire, walls, a spear (${key('3')}) and a bed (wake up there if you die).</li>
       <li><b>Plant a garden.</b> Craft a garden bed and plant what you gather; it keeps growing while you're away.</li>
     </ol>
     <h3>Staying alive</h3>
-    <p><b>Health</b> drops when the sea-folk hit you, when you fall from high up, starve or run out of air. It comes back slowly while you're well fed.
-    <b>Food</b> empties over about 45 minutes: eat with ${key('F')}. <b>Air</b> shows when you dive.</p>
+    <p><b>Health</b> drops when the sea-folk hit you, when you fall from high up, starve, go thirsty, overheat or run out of air. It comes back slowly while you're fed and watered (faster asleep).
+    <b>Food</b> empties over about 45 minutes and <b>water</b> over about 30 (faster in the heat): ${key('F')} eats or drinks, whichever you need more.
+    <b>Energy</b> runs down over about two days: sleep in a bed (${key('E')}) or on the ground (${key('Z')}, slower). Exhausted, you can't run, and at empty you pass out.
+    <b>Heat</b> builds up in the midday sun (the temperature shows above the bars): get into the shade (a roof, a tree, a hill) or go for a swim to cool off. Overheated, you lose health. <b>Air</b> shows when you dive.</p>
     <p>If you die you lose half your resources (not tools or crafted gear) and wake at your bed, or on the beach.</p>
     <p class="note">Everything you build and plant is saved in the world. Your position and backpack are saved under your name.</p>`;
   }
@@ -277,8 +279,14 @@ export class Guide {
   }
   food() {
     const rows = Object.entries(FOOD).map(([k, n]) => [ITEMS[k], `+${n}`, { fishCooked: 'Rod, fish trap or spear; cook at a campfire', birdCooked: 'Spear a bird or trap one; roast at a campfire', crabCooked: 'Spear crabs on the beach, cook at a campfire', tea: 'Also heals 10 health', coconut: 'Palms, or grow your own', banana: 'Banana plants', berries: 'Grow a berry bush', mushroom: 'Pick or grow glow mushrooms' }[k] || (k.endsWith('Raw') ? 'Cook it at a campfire' : '')]);
-    return `<p>Press ${key('F')} to eat; it picks the best food you have.</p>${table(['Food', 'Hunger', 'Notes'], rows)}
-    <h3>Healing</h3><ul><li>Health comes back slowly while your food bar is more than half full.</li>
+    return `<p>Press ${key('F')} to eat or drink: it picks whichever you need more, and the best you have.</p>${table(['Food', 'Hunger', 'Notes'], rows)}
+    <h3>Water</h3>${table(['Drink', 'Water', 'Notes'], [
+      ['Coconut', '+30', `Shake them down from palms that have them (${key('E')}); also +6 food. Leaves you the shell.`],
+      ['Fresh water', '+40', 'Boil seawater in a coconut shell at a campfire (Tab). Leaves you the shell again.'],
+      ['Hibiscus tea', '+25', 'Brewed at a campfire; also +14 food, +10 health, and it cures venom.'],
+    ])}
+    <p class="note">You get thirstier in the heat and when you run. A drink also cools you down a little.</p>
+    <h3>Healing</h3><ul><li>Health comes back slowly while your food bar is more than half full and you aren't thirsty; faster while you sleep.</li>
       <li>${key('H')} uses a <b>herbal salve</b> (+60) if you have one, otherwise a <b>bandage</b> (+35).</li>
       <li>Hibiscus tea, brewed at a campfire, heals a little as well.</li></ul>`;
   }
@@ -300,10 +308,11 @@ export class Guide {
       ['Crafting', key('Tab')],
       ['Mara\'s diary and field notes', key('I')],
       ['Map', key('M')],
-      ['Eat / heal', `${key('F')} · ${key('H')}`],
+      ['Eat or drink / heal', `${key('F')} · ${key('H')}`],
+      ['Sleep on the ground (a bed: E)', key('Z')],
       ['Torch', key('L')],
-      ['Build: turn, flip on its side, stand up, tilt', `${key('Wheel')} · ${key('Q')} · ${key('E')} · ${key('Z')}/${key('X')}`],
-      ['Build: length, joint, angle step, reset', `${key('Shift')}+${key('Wheel')} · ${key('G')} · ${key('T')} · ${key('R')}`],
+      ['Build: pick the piece (wall, doorway, window...) / turn it', `${key('Wheel')} · ${key('R')}`],
+      ['Build: cut a window or doorway into a wall', 'pick Window wall or Doorway, aim at the wall, left click'],
       ['Build: material, copy, repair', `${key('V')} · middle click · ${key('Shift')}+click`],
       ['Take a piece down', `the axe (${key('2')}), left click until it breaks`],
       ['Raft: paddle and steer / get off / pick up', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}`],

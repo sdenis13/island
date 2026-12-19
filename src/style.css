@@ -93,6 +93,14 @@ summary { cursor: pointer; }
 #bar-food { height: 100%; background: linear-gradient(90deg, #c87a1c, #ffb042); width: 100%; transition: width 0.5s; }
 #bar-breath { height: 100%; background: linear-gradient(90deg, #2a7ac8, #6ac8ff); width: 100%; }
 #bars.low #bar-hp { animation: pulse 0.8s infinite; }
+#bar-water { height: 100%; background: linear-gradient(90deg, #1f8fa8, #5fe0f0); width: 100%; transition: width 0.5s; }
+#bar-energy { height: 100%; background: linear-gradient(90deg, #6a52c0, #a890ff); width: 100%; transition: width 0.5s; }
+#bar-heat { height: 100%; background: linear-gradient(90deg, #e8a020, #ff4a20); width: 0%; transition: width 0.4s; }
+#bar-heat-row.hot #bar-heat { animation: pulse 0.7s infinite; }
+#temp-row em { font-style: normal; color: #ffe7b8; font-size: 12px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+#temp-row.sun em { color: #ffcf6a; } #temp-row.shade em, #temp-row.night em { color: #cfe8ff; } #temp-row.water em { color: #8fe6ff; }
+#sleep { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,8,20,0.82); text-align: center; color: #dfe8ff; font-size: 20px; letter-spacing: 1px; transition: opacity 0.6s; }
+#sleep .muted { font-size: 13px; opacity: 0.7; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(160,0,0,0) 40%, rgba(170,0,0,0.75) 100%); }
 #death { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(40,0,0,0.55); text-align: center; }
 #death h1 { color: #ff9080; letter-spacing: 8px; }

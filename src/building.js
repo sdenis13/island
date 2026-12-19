@@ -1,6 +1,6 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_STEP, GRID, T, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp, BUILD_GROUPS, groupOf, DOOR_W, DOOR_X } from './pieces.js';
+import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_STEP, GRID, T, STAIR_STEPS, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp, BUILD_GROUPS, groupOf, DOOR_W, DOOR_X } from './pieces.js';
 import { patchPiece } from './shaders.js';
 import { hashString } from './noise.js';
 
@@ -86,6 +86,36 @@ export class BuildWorld {
     pc.affected = this.recompute(nbs);
     this.version++;
     return pc;
+  }
+
+  // A plain wall becomes a window or doorway wall where it stands: same box, same support, so nothing on it moves.
+  swapType(id, to) {
+    const pc = this.pieces.get(id);
+    if (!pc || !PIECES[to] || pc.t === to) return null;
+    this.batchRemove(pc);
+    pc.t = to; pc.rec = { ...pc.rec, t: to };
+    this.batchAdd(pc);
+    this.version++;
+    return pc;
+  }
+  // What the ground under buildings has to make way for: a box per floor and flight of stairs (sample columns x0..x1,
+  // z0..z1 and the height the ground is cut down to), and where small plants mustn't poke through (a 0.5 m grid of
+  // the tallest piece over each spot).
+  groundWork() {
+    const boxes = [], cover = new Map();
+    for (const pc of this.pieces.values()) {
+      if (pc.t === 'floor' || pc.t === 'stairs') {
+        boxes.push({ x0: Math.floor(pc.min.x + 0.01), x1: Math.ceil(pc.max.x - 0.01), z0: Math.floor(pc.min.z + 0.01), z1: Math.ceil(pc.max.z - 0.01), top: pc.t === 'floor' ? pc.max.y : pc.min.y });
+      }
+      if (!PIECES[pc.t].grid || pc.t === 'roof') continue;
+      const m = 0.25; // plants this close to a wall would stick through it
+      for (let i = Math.floor((pc.min.x - m) * 2); i <= Math.floor((pc.max.x + m) * 2); i++)
+        for (let k = Math.floor((pc.min.z - m) * 2); k <= Math.floor((pc.max.z + m) * 2); k++) {
+          const key = `${i},${k}`, cur = cover.get(key);
+          if (cur === undefined || pc.max.y > cur) cover.set(key, pc.max.y);
+        }
+    }
+    return { boxes, cover };
   }
 
   // ----- structural support -----
@@ -372,7 +402,9 @@ export class BuildWorld {
     return false;
   }
   // Highest piece surface under (x, z) between fromY and fromY - maxDown, sampled at the centre and around the feet.
-  groundAt(x, fromY, z, maxDown, radius) {
+  // ramp: stairs count as a smooth slope through the middle of each step (the player walks up them without being
+  // bumped up a step at a time).
+  groundAt(x, fromY, z, maxDown, radius, ramp = false) {
     const ids = this.near(x - radius, z - radius, x + radius, z + radius);
     if (!ids.size) return -Infinity;
     let best = -Infinity;
@@ -382,6 +414,15 @@ export class BuildWorld {
       for (const id of ids) {
         const pc = this.pieces.get(id);
         if (o.x < pc.min.x || o.x > pc.max.x || o.z < pc.min.z || o.z > pc.max.z || pc.min.y > fromY || pc.max.y < fromY - maxDown) continue;
+        if (ramp && PIECES[pc.t].stairs) {
+          if (ox || oz) continue; // the middle of the feet only: the edge of the body would climb ahead of you
+          _v2.set(x, fromY, z).applyMatrix4(pc.inv);
+          if (_v2.x < -0.01 || _v2.x > GRID + 0.01 || _v2.z < -0.01 || _v2.z > pc.l + 0.01) continue;
+          const lx = Math.max(0, _v2.x), half = GRID / STAIR_STEPS / 2; // through the middle of each step; eased in from 0 at the very bottom
+          const y = pc.p.y + Math.min(GRID, lx < 2 * half ? lx * 1.5 : lx + half);
+          if (y <= fromY + 1e-4 && y >= fromY - maxDown) best = Math.max(best, y);
+          continue;
+        }
         const h = this.rayPiece(pc, o, down, maxDown);
         if (h) best = Math.max(best, fromY - h.t);
       }
@@ -565,6 +606,9 @@ export class BuildTool {
       if (tp > 0 && tp <= REACH_GRID && (!hit || tp < hit.distance - 0.05)) { P = origin.clone().addScaledVector(dir, tp); L = stand; hit = null; gp = null; plane = true; }
     }
     const horiz = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+    // A window or doorway aimed at a plain wall (below its top bit): cut the opening into that wall where it stands.
+    if (gp && gp.t === 'wall' && (t === 'window' || t === 'doorway') && hit.point.y < gp.min.y + GRID * 0.8) return this.planCut(gp, origin);
+    let sameYaw = null; // stairs next to stairs: they climb the same way
     if (gp) {
       const hd = PIECES[gp.t], n = hit.normal, top = gp.max.y, bottom = gp.min.y;
       P = hit.point.clone();
@@ -587,7 +631,13 @@ export class BuildTool {
       } else if (gp.t === 'stairs') {
         const up = new THREE.Vector3(1, 0, 0).applyQuaternion(gp.q).setY(0).normalize();
         if (t === 'floor' && hit.point.y > bottom + GRID / 2) { L = top; P = gp.center.clone().addScaledVector(up, GRID); } // a landing at the top
-        else L = bottom;
+        else if (t === 'stairs') { // the other half of the square: a second flight beside this one makes them wide
+          L = bottom; sameYaw = quarterYaw(up.x, up.z);
+          const across = new THREE.Vector3(-up.z, 0, up.x), c = gp.center.clone().setY(0);
+          const a = c.clone().addScaledVector(across, GRID / 2), b = c.clone().addScaledVector(across, -GRID / 2);
+          const same = (v) => cellOf(v.x) === cellOf(c.x) && cellOf(v.z) === cellOf(c.z);
+          P = same(a) ? a : b;
+        } else L = bottom;
       } else if (gp.t === 'roof') {
         L = bottom;
         if (t === 'roof') { // the next square along the roof, rising the same way
@@ -626,14 +676,21 @@ export class BuildTool {
       q = YAW(yaw);
     } else if (t === 'floor') q = new THREE.Quaternion();
     else {
-      const yaw = (rise ?? quarterYaw(horiz.x, horiz.z)) + this.turn * 90;
+      const yaw = sameYaw ?? (rise ?? quarterYaw(horiz.x, horiz.z)) + this.turn * 90;
       q = YAW(yaw); if (t === 'roof') q.multiply(ROOF_TILT);
+    }
+    // Stairs are half a square wide: they take the half you aim at (across the way they climb).
+    if (t === 'stairs') {
+      const run = new THREE.Vector3(1, 0, 0).applyQuaternion(q), acrossX = Math.abs(run.z) > 0.5;
+      const u = acrossX ? P.x - slot.x0 : P.z - slot.z0, half = u >= GRID / 2 ? 1 : 0;
+      if (acrossX) slot.x0 += half * GRID / 2; else slot.z0 += half * GRID / 2;
+      slot.half = half;
     }
     let pos = fitSlot(t, l, q, slot);
     // Straight on the ground with nothing to stand on (a wall or stairs on a slope): sink it to the lowest ground under
     // it, so it touches. Next to a floor it keeps the floor's height and stands on that instead.
     if (onGround && t !== 'floor' && w.previewSupport(t, this.material, l, pos, q) <= 0) {
-      const { mn, mx } = rotatedBounds(t, l, q), key = `${t}|${slot.kind}|${slot.axis}|${slot.x0},${slot.z0}`;
+      const { mn, mx } = rotatedBounds(t, l, q), key = `${t}|${slot.kind}|${slot.axis}|${slot.x0},${slot.z0}|${q.y.toFixed(2)}`;
       let low = this.cache('low', key);
       if (low === undefined) {
         low = Infinity;
@@ -669,6 +726,15 @@ export class BuildTool {
     else if (missing) why = `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()}${legs ? ` (${legs > 1 ? `${legs} legs` : 'a leg'} included)` : ''} (you have ${inv[missing.res] || 0}). V changes the material.`;
     const pieceAimed = hitP && (!hitT || hitP.distance <= hitT.distance + 0.05 || (hitP.distance - hitT.distance < 1.5 && w.nearBox(hitP.piece, hitT.point, 0.25, 0.8)));
     this.plan = { t, l, m: this.material, pos, q, slot, attach: gp ? [gp.id] : ['t'], level: plane || gp ? null : (t === 'floor' ? L : null), extras, legs: extras.filter((e) => e.t === 'pole'), valid: !why, why, costs, support, hitPiece: pieceAimed ? hitP.piece : null, grid: true };
+    return this.plan;
+  }
+  // Cutting a window or doorway into a built wall: no wood needed (you take boards out), and it stays standing.
+  planCut(wall, origin) {
+    const t = this.type, extras = [];
+    if (t === 'doorway') extras.push({ t: 'door', l: DOOR_W, pos: new THREE.Vector3(DOOR_X, 0, 0).applyQuaternion(wall.q).add(wall.p), q: wall.q.clone() });
+    let why = '';
+    if (wall.center.distanceTo(origin) > REACH_GRID + 2.5) why = 'Too far';
+    this.plan = { t, l: wall.l, m: wall.m, pos: wall.p.clone(), q: wall.q.clone(), slot: null, attach: [wall.id], level: null, extras, legs: [], valid: !why, why, costs: [], support: 1, hitPiece: wall, grid: true, cut: wall.id };
     return this.plan;
   }
   // The height a floor laid on the ground in square (i, j) puts its top at: a 0.5 m level just touching the ground,
@@ -736,13 +802,13 @@ export class BuildTool {
   occupied(t, l, pos, q) {
     const def = PIECES[t], { mn, mx } = rotatedBounds(t, l, q);
     const c = new THREE.Vector3().addVectors(mn, mx).multiplyScalar(0.5).add(pos), y0 = pos.y + mn.y, y1 = pos.y + mx.y;
-    for (const id of this.world.near(c.x - 0.5, c.z - 0.5, c.x + 0.5, c.z + 0.5)) {
+    for (const id of this.world.near(pos.x + mn.x + 0.2, pos.z + mn.z + 0.2, pos.x + mx.x - 0.2, pos.z + mx.z - 0.2)) {
       const pc = this.world.pieces.get(id), od = PIECES[pc.t];
       if (od.grid !== def.grid) continue;
       const ox = (pc.min.x + pc.max.x) / 2, oz = (pc.min.z + pc.max.z) / 2;
       if (def.grid === 'edge') {
         if (Math.abs(ox - c.x) < 0.3 && Math.abs(oz - c.z) < 0.3 && Math.min(y1, pc.max.y) - Math.max(y0, pc.min.y) > 0.2) return true;
-      } else if (Math.abs(ox - c.x) < 0.6 && Math.abs(oz - c.z) < 0.6) {
+      } else if (Math.min(pos.x + mx.x, pc.max.x) - Math.max(pos.x + mn.x, pc.min.x) > 0.3 && Math.min(pos.z + mx.z, pc.max.z) - Math.max(pos.z + mn.z, pc.min.z) > 0.3) { // footprints overlap (stairs fill half a square)
         const flatA = t === 'floor', flatB = pc.t === 'floor';
         if (flatA && flatB) { if (Math.abs(pc.max.y - y1) < 0.4) return true; }
         else if (flatA || flatB) { const fy = flatA ? y1 : pc.max.y, lo = flatA ? pc.min.y : y0, hi = flatA ? pc.max.y : y1; if (fy > lo + 0.3 && fy < hi - 0.3) return true; }
@@ -901,6 +967,7 @@ export class BuildTool {
     const cost = p?.costs?.length ? p.costs.map((c) => `${c.n}`).join('+') : pieceCost(t, def.len, this.material);
     const sup = p && p.valid && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
     const lvl = (p && p.level != null ? ` · level ${p.level.toFixed(1)} m` : '') + (p?.legs?.length ? ` · +${p.legs.length} leg${p.legs.length > 1 ? 's' : ''}` : '') + (t === 'doorway' ? ' · with a door' : '');
+    if (p?.cut) return `${def.name}${pick} · cut into this wall (free)${t === 'doorway' ? ' · with a door' : ''}`;
     return `${def.name}${pick} · ${MATERIALS[this.material].name} ×${cost}${lvl}${sup}`;
   }
   keysHelp() {

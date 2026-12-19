@@ -4,7 +4,8 @@ import { createWorldGen, SEA, HARD } from './gen.js';
 import { Terrain } from './terrain.js';
 import { createSky, DAY_LENGTH, clockText } from './sky.js';
 import { createWater } from './water.js';
-import { createVegetation } from './vegetation.js';
+import { createVegetation, REGROW_MS } from './vegetation.js';
+import { Body, DRINK } from './survival.js';
 import { Player, RADIUS, HEIGHT } from './player.js';
 import { Avatars } from './avatars.js';
 import { Hud } from './hud.js';
@@ -35,10 +36,11 @@ export { SLOTS };
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
 // Resources you lose half of when you die (tools and crafted gear are kept).
 const LOSE_ON_DEATH = ['tinned', 'palm', 'hard', 'drift', 'stone', 'soil', 'leaves', 'compost', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'berries', 'mushroom'];
+const _dirTmp = new THREE.Vector3();
 const HUNGER_MINUTES = 45; // full to empty
 // What gathering gives: hits needed (halved with the iron axe) and the reward.
 export const GATHER = {
-  palm: { hits: 4, give: { palm: 16, coconut: 2, leaves: 3 }, name: 'palm' }, jungle: { hits: 5, give: { hard: 10, seedTree: 1, leaves: 3 }, name: 'tree' },
+  palm: { hits: 4, give: { palm: 16, leaves: 3 }, name: 'palm' } /* and its coconuts, if it has any */, jungle: { hits: 5, give: { hard: 10, seedTree: 1, leaves: 3 }, name: 'tree' },
   rock: { hits: 5, give: { stone: 3 }, name: 'rock' }, drift: { hits: 1, give: { drift: 2 }, name: 'driftwood', verb: 'pick up' },
   bush: { hits: 1, give: { fiber: 2, cutting: 1, leaves: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
   obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 4, propagule: 1, leaves: 2 }, name: 'mangrove' },
@@ -101,6 +103,7 @@ export class Game {
     this.hits = new Map(); this.debris = []; this.collapsing = new Set();
     this.saveTimer = 0; this.savedKey = '';
     this.hp = 100; this.food = 100; this.breath = 1; this.dead = false; this.spawnPos = null;
+    this.body = new Body(this); // water, energy, heat
     this.attackCool = 0; this.thrust = 0; this.mobSendT = 0;
   }
 
@@ -230,6 +233,7 @@ export class Game {
       if (op.op === 'fire' || op.op === 'collect' || op.op === 'chest' || op.op === 'compost') { this.camp.onBuild(op, from); return; }
       if (op.op === 'power') { this.power.onBuild(op); return; }
       if (op.op === 'hp') { this.build.setHp(op.id, op.h); return; }
+      if (op.op === 'swap') { const sw = this.build.swapType(op.id, op.to); if (sw && !initial && sw.p.distanceTo(this.camera.position) < 40) this.audio.play('unbuild', sw.center.clone()); return; }
       if (op.op === 'toggle') { // server sends the new state; offline we flip it here
         const cur = this.build.pieces.get(op.id);
         if (cur) { this.build.setOpen(op.id, op.o !== undefined ? !!op.o : !cur.o); this.audio.play('door', cur.p.clone()); }
@@ -278,6 +282,16 @@ export class Game {
       this.veg.setCut(id, at);
       const it = this.veg.find(id);
       if (!it) return;
+      if (it.kind === 'coconut') { // shaken down from its palm: it falls, and lands at the foot of the tree for whoever shook it
+        const palm = it.parentRef, gy = this.gen.height(palm.x, palm.z), fall = Math.sqrt(Math.max(0.5, 2 * (it.y - gy) / 14));
+        if (Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z) < 120) {
+          const k = this.veg.kinds.coconut, mesh = new THREE.Mesh(k.geo, k.mat); mesh.scale.setScalar(it.s); mesh.position.set(it.x, it.y - 0.15, it.z);
+          this.scene.add(mesh);
+          this.debris.push({ obj: mesh, fall: true, vel: new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8), spin: new THREE.Vector3(Math.random() * 6, 0, Math.random() * 6), life: fall });
+        }
+        if (from === net.id) setTimeout(() => this.drops.spawn({ coconut: 1 }, new THREE.Vector3(it.x + (Math.random() - 0.5) * 0.6, gy + 0.3, it.z + (Math.random() - 0.5) * 0.6)), fall * 1000);
+        return;
+      }
       if (Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z) < 120) this.spawnGatherDebris(it);
       if (from === net.id) {
         this.quests.count('gather', it.kind);
@@ -287,7 +301,8 @@ export class Game {
         // a blooming wild Rafflesia also gives the specimen for the draught; the other story plants give theirs
         const sp = SPECIES_BY_KIND[it.kind];
         if (!sp && FELLED[it.kind]) { // what a felled tree, broken rock or cut bush gives falls to the ground, to be picked up
-          this.drops.spawn(g.give, new THREE.Vector3(it.x, it.y + (TREES[it.kind] ? 0.5 : 0.2), it.z));
+          const nuts = it.kind === 'palm' ? (it.nuts || []).filter((n) => !this.veg.cut.has(n.id) || this.net.now() - this.veg.cut.get(n.id) >= REGROW_MS).length : 0;
+          this.drops.spawn(nuts ? { ...g.give, coconut: nuts } : g.give, new THREE.Vector3(it.x, it.y + (TREES[it.kind] ? 0.5 : 0.2), it.z));
           if (first) { this.hud.toast(`Rare find: ${RARE[it.kind]}`, 5); this.audio.play('join'); }
           return;
         }
@@ -418,6 +433,7 @@ export class Game {
   hurt(dmg, from, why) {
     if (this.dead || this.creative || dmg <= 0) return;
     this.hp -= dmg;
+    if (this.body.sleeping && why !== 'hunger' && why !== 'thirst' && why !== 'heat') this.body.wake('Something woke you!');
     this.hud.flashHurt(Math.min(1, dmg / 25));
     this.audio.play('hurt');
     if (from) { // knocked back away from the creature
@@ -425,7 +441,7 @@ export class Game {
       if (!this.ride) { this.player.vel.addScaledVector(d, 5); this.player.vel.y = Math.max(this.player.vel.y, 2.5); }
     }
     const beast = why?.startsWith('animal:') ? MOB[why.slice(7)]?.name : null;
-    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : why === 'venom' ? 'The venom got you' : beast ? `${/^[aeiou]/i.test(beast) ? 'An' : 'A'} ${beast} got you` : 'The conch maidens got you', why);
+    if (this.hp <= 0) this.die(why === 'fall' ? 'You fell too far' : why === 'drown' ? 'You drowned' : why === 'hunger' ? 'You starved' : why === 'thirst' ? 'You died of thirst' : why === 'heat' ? 'You collapsed in the heat' : why === 'venom' ? 'The venom got you' : beast ? `${/^[aeiou]/i.test(beast) ? 'An' : 'A'} ${beast} got you` : 'The conch maidens got you', why);
   }
   die(reason, why) {
     this.hp = 0; this.dead = true; this.deathT = 4;
@@ -436,6 +452,7 @@ export class Game {
       if (sp) { this.inv[sp.item]--; this.invChanged = true; this.stolen = sp; reason += `, and took your ${sp.name} back to the sea`; }
     }
     if (this.ride) this.leaveRaft(true);
+    this.body.wake();
     this.torchOn = false;
     this.hud.showDeath(reason);
     this.sendState();
@@ -450,7 +467,7 @@ export class Game {
     }
     if (!sp) sp = this.gen.spawnPoint();
     this.player.spawn(sp); this.player.swimming = false;
-    this.hp = 100; this.food = Math.max(this.food, 60); this.breath = 1; this.dead = false;
+    this.hp = 100; this.food = Math.max(this.food, 60); this.breath = 1; this.dead = false; this.body.respawn();
     this.hud.showDeath(null);
     this.hud.toast(this.stolen ? `You lost half of your resources, and the ${this.stolen.name}. Find another: it grows where you found it.` : 'You lost half of your resources', this.stolen ? 6 : 3);
     this.saveNow(true);
@@ -460,9 +477,21 @@ export class Game {
       this.inv.tea--; this.invChanged = true; this.food = Math.min(100, this.food + FOOD.tea); this.hp = Math.min(100, this.hp + 10);
       this.poison = null; this.audio.play('eat'); this.hud.toast('Hibiscus tea: the venom is gone', 2); return;
     }
-    if (this.food >= 98) { this.hud.toast('You are full', 1.2); return; }
-    const best = Object.keys(FOOD).find((k) => this.inv[k] > 0);
-    if (!best) { this.hud.toast('No food: coconuts from palms, fish and crabs with a spear', 2.5); return; }
+    // F eats or drinks, whichever you need more (and have)
+    const b = this.body, drink = b.bestDrink(), food = Object.keys(FOOD).find((k) => this.inv[k] > 0);
+    const thirsty = b.water < 97, hungry = this.food < 98;
+    if (drink && thirsty && (!food || !hungry || 100 - b.water >= 100 - this.food)) {
+      b.drink(drink); this.audio.play('eat');
+      this.hud.toast(`Drank ${drink === 'coconut' ? 'a coconut' : ITEMS[drink].toLowerCase()}${DRINK[drink].shell ? ' (you keep the shell: boil seawater in it at a fire)' : ''}`, DRINK[drink].shell && !this.shellTold ? 3 : 1.2);
+      if (DRINK[drink].shell) this.shellTold = true;
+      return;
+    }
+    if (!hungry) { this.hud.toast(thirsty ? 'Nothing to drink: shake coconuts down from a palm (E), or boil water in a coconut shell' : 'You are full', 2.2); return; }
+    const best = food;
+    // a drink that feeds you (tea +14, a coconut +6) counts as food too, when it fills more than the best food you have
+    const fill = ['tea', 'coconut'].find((k) => this.inv[k] > 0 && DRINK[k].food > (best ? FOOD[best] : 0));
+    if (fill) { b.drink(fill); this.audio.play('eat'); this.hud.toast(`Drank ${fill === 'coconut' ? 'a coconut' : ITEMS[fill].toLowerCase()}`, 1.2); return; }
+    if (!best) { this.hud.toast('No food: fish and crabs with a spear or rod, bananas, berries', 2.5); return; }
     this.inv[best]--; this.invChanged = true;
     this.food = Math.min(100, this.food + FOOD[best]);
     if (best === 'tea') this.hp = Math.min(100, this.hp + 10);
@@ -492,13 +521,14 @@ export class Game {
     this.hud.setPoison?.(!!this.poison);
     this.food = Math.max(0, this.food - dt * (100 / (HUNGER_MINUTES * 60)));
     if (this.food <= 0) this.hurt(dt * 1.2, null, 'hunger');
-    else if (this.food > 50 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * 0.5);
+    else if (this.food > 50 && this.body.water > 30 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * (this.body.sleeping ? 1.5 : 0.5)); // sleep heals faster
+    if (!this.dead) this.body.update(dt, this.dayPhase());
     if (this.diving.breathe(dt)) this.breath = Math.min(1, this.breath + dt / 3); // breathing from the tank
     else if (this.player.underwater) {
       this.breath = Math.max(0, this.breath - dt / 25);
       if (this.breath <= 0) this.hurt(dt * 12, null, 'drown');
     } else this.breath = Math.min(1, this.breath + dt / 3);
-    this.hud.setBars(this.hp, this.food, this.breath);
+    this.hud.setBars(this.hp, this.food, this.breath, this.body);
   }
   // ----- creatures -----
   hostHit(id, dmg, by) {
@@ -619,6 +649,13 @@ export class Game {
   }
   removeFire(id) { const f = this.fires.get(id); if (f) { this.scene.remove(f.flame); this.fires.delete(id); } }
   nearFire() { return this.camp.nearLitFire(4); } // cooking needs a burning fire
+  // A palm with coconuts on it, in front of you and close enough to shake: its coconuts (null if none).
+  aimedCoconuts() {
+    const hit = this.veg.pick(this.camera.position, this.player.lookDir(_dirTmp), 3.6);
+    if (!hit || hit.item.kind !== 'palm') return null;
+    const nuts = this.veg.nutsOn(hit.item);
+    return nuts.length ? nuts : null;
+  }
   nearBed() {
     const p = this.player.pos;
     for (const id of this.build.near(p.x - 3, p.z - 3, p.x + 3, p.z + 3)) { const pc = this.build.pieces.get(id); if (pc.t === 'bed' && pc.p.distanceTo(p) < 2.8) return pc; }
@@ -701,6 +738,8 @@ export class Game {
   updateRide(dt) {
     const inp = this.input, r = this.ride, p = this.player;
     if (r && !this.vehicles.list.has(r.v.id)) { this.ride = null; p.seated = false; }
+    if (this.body.sleeping || this.body.justWoke) return; // asleep: the keys wake you (src/survival.js)
+    if (inp.pressed('KeyZ') && !this.ride && !this.dead) { this.body.sleep(false); return; }
     if (inp.pressed('KeyE')) {
       if (this.ride) { this.leaveRaft(true); return; }
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
@@ -711,9 +750,20 @@ export class Game {
       if (this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
       const door = this.aimedDoor();
       if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
+      const nuts = this.aimedCoconuts();
+      if (nuts) {
+        for (const n of nuts) this.net.sendGather(n.id);
+        this.swing = 1; this.audio.play('chop', new THREE.Vector3(nuts[0].parentRef.x, nuts[0].parentRef.y + 1, nuts[0].parentRef.z));
+        this.hud.toast(`You shake the palm: ${nuts.length > 1 ? `${nuts.length} coconuts fall` : 'a coconut falls'}`, 1.8);
+        return;
+      }
       const v = this.vehicles.nearest(p.pos);
       const bed = !v && this.nearBed();
-      if (bed) { this.spawnPos = bed.p.clone(); this.saveNow(true); this.hud.toast('You will wake up here after dying', 2.5); this.quests.count('bed'); }
+      if (bed) {
+        const first = !this.spawnPos || this.spawnPos.distanceTo(bed.p) > 0.5;
+        this.spawnPos = bed.p.clone(); this.saveNow(true); this.quests.count('bed');
+        if (!this.body.sleep(true) && first) this.hud.toast('You will wake up here after dying', 2.5);
+      }
       if (v) {
         if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight')) {
           if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.net.sendVeh({ op: 'del', id: v.id });
@@ -728,9 +778,11 @@ export class Game {
       const door = this.aimedDoor();
       this.raftHint = this.camp.hint() || this.power.hint() || this.diving.hint();
       if (this.raftHint) return;
+      const nutsHint = !door && this.aimedCoconuts();
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
+      else if (nutsHint) this.raftHint = `E: shake the palm (${nutsHint.length > 1 ? `${nutsHint.length} coconuts` : 'a coconut'} up there)`;
       else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
-      else if (this.nearBed()) this.raftHint = 'E: sleep here (wake up here after dying)';
+      else if (this.nearBed()) this.raftHint = `E: sleep${this.body.energy > 90 ? ' (when you are tired)' : ''}, and wake up here after dying`;
       if (!this.raftHint) this.raftHint = this.gardenHint();
       return;
     }
@@ -818,6 +870,9 @@ export class Game {
     if (Array.isArray(saved.p) && saved.p[1] < -0.5) this.player.swimming = true;
     if (typeof saved.hp === 'number') this.hp = Math.max(20, saved.hp);
     if (typeof saved.food === 'number') this.food = saved.food;
+    if (typeof saved.water === 'number') this.body.water = Math.max(20, saved.water);
+    if (typeof saved.energy === 'number') this.body.energy = Math.max(20, saved.energy);
+    if (typeof saved.heat === 'number') this.body.heat = saved.heat;
     if (Array.isArray(saved.spawn)) this.spawnPos = new THREE.Vector3().fromArray(saved.spawn);
     if (saved.skills) this.skills = { fire: +saved.skills.fire || 0, fish: +saved.skills.fish || 0 };
     if (Number.isFinite(saved.tank)) this.diving.tank = Math.max(0, Math.min(TANK_MAX, saved.tank));
@@ -836,10 +891,10 @@ export class Game {
   saveNow(force = false) {
     if (this.net.offline) return;
     const p = this.player.pos;
-    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)}|${JSON.stringify(this.story)}|${JSON.stringify(this.skills)}|${Math.round(this.diving.tank / 5)}`;
+    const key = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}|${JSON.stringify(this.inv)}|${Math.round(this.hp / 5)},${Math.round(this.food / 5)},${Math.round(this.body.water / 5)},${Math.round(this.body.energy / 5)}|${JSON.stringify(this.story)}|${JSON.stringify(this.skills)}|${Math.round(this.diving.tank / 5)}`;
     if (!force && key === this.savedKey) return;
     this.savedKey = key;
-    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined, story: this.story, skills: this.skills, tank: Math.round(this.diving.tank) });
+    this.net.send({ t: 'save', p: [p.x, p.y, p.z], y: this.player.yaw, inv: this.inv, hp: Math.max(1, this.hp), food: this.food, water: this.body.water, energy: this.body.energy, heat: this.body.heat, spawn: this.spawnPos ? this.spawnPos.toArray() : undefined, story: this.story, skills: this.skills, tank: Math.round(this.diving.tank) });
   }
 
   selectSlot(i, keepRotation = false) {
@@ -867,7 +922,16 @@ export class Game {
       if (this.terrain.isLoaded(p.x, p.z) && near >= 9 && done / total > 0.6) break;
       await new Promise((res) => setTimeout(res, 80));
     }
+    this.updateGroundWork();
     this.veg.update(p.x, p.z);
+  }
+  // Buildings changed: cut the ground away under floors built into a slope, and keep plants from poking through.
+  updateGroundWork() {
+    if (this.build.version === this.groundVer) return;
+    this.groundVer = this.build.version;
+    const { boxes, cover } = this.build.groundWork();
+    this.terrain.setCarve(boxes);
+    this.veg.setCover(cover);
   }
 
   start() {
@@ -941,6 +1005,7 @@ export class Game {
     if (p.swimming && !wasSwim) this.audio.play('splash', p.pos);
     if (p.swimming && p.speed > 1) { this.strokeT = (this.strokeT || 0) + dt; if (this.strokeT > 0.9) { this.strokeT = 0; this.audio.play('stroke'); } }
 
+    this.updateGroundWork();
     this.terrain.update(p.pos.x, p.pos.z);
     this.veg.update(p.pos.x, p.pos.z);
     this.garden.update(dt, p.pos.x, p.pos.z);
@@ -1079,7 +1144,12 @@ export class Game {
         this.net.sendBuild({ op: 'repair', id: target.id, h: target.maxH }); this.swing = 1; this.audio.play('build', target.p.clone());
       }
     } else if (inp.mousePressed[0] && tool.cooldown <= 0) {
-      if (plan.valid) {
+      if (plan.valid && plan.cut) { // a window or doorway cut into a wall that's already there
+        this.net.sendBuild({ op: 'swap', id: plan.cut, to: plan.t });
+        for (const ex of tool.extraRecords(plan.cut)) this.net.sendBuild({ op: 'add', pc: ex }); // the doorway's door
+        tool.remember(); tool.cooldown = 0.2; this.swing = 1;
+        this.quests.count('build', plan.t);
+      } else if (plan.valid) {
         const rec = tool.newRecord();
         this.net.sendBuild({ op: 'add', pc: rec });
         for (const ex of tool.extraRecords(rec.id)) this.net.sendBuild({ op: 'add', pc: ex }); // a floor's legs, a doorway's door

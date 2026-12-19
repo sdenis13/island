@@ -16,15 +16,15 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
 | Tools | 1 fishing rod, 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 floor, 5 wall (wheel: wall, doorway, window wall, half wall), 6 stairs, 7 roof (wheel: roof, roof end) |
-| Survival | F eats your best food, H uses a bandage, E on a bed sets where you wake up |
+| Survival | F eats or drinks (whichever you need more), H uses a salve or bandage, E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
 | Crafting | Tab opens the crafting menu |
 | Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off, Shift+E picks it up |
 | Torch | L lights or puts out your torch |
 | Build | Left click builds the green ghost, middle click copies a piece; break a piece with the axe (it outlines the piece it will hit) and it drops what it was made of |
-| Rotate | Mouse wheel turns (90° steps; T: 45° → 15° → 5°), Q flips it onto its side, E stands it up / lays it down, Z/X tilt it 15°, R resets |
-| Shape | Shift + mouse wheel cuts the length (0.5–6 m in 0.25 m steps; stairs: the width), G picks which point of the piece joins, V changes the wood |
+| Piece | Mouse wheel picks the piece on a build slot (wall, doorway, window wall, half wall; roof, roof end), R turns stairs, roofs, roof ends and doorways, V changes the material; Window wall or Doorway aimed at a built wall cuts the opening into it |
+| Furniture | Mouse wheel turns it, R faces it to you (cables: Shift + wheel sets the length) |
 | Map | M (shows islands and your friends) |
 | Menu | Esc (invite link, settings, leave) |
 
@@ -35,11 +35,15 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   that were dug before keep their old holes. Everything is drawn with smooth shading now, not flat facets.
 - **Building on a grid:** everything is built on a world grid of 3 m squares. Look where a piece should go and left-click:
   a floor fills a square, a wall (or doorway with its door, window wall, half wall) stands on a square's edge, stairs fill
-  a square climbing away from you, a roof rises one storey over a square. Aim at a wall's top half for the next storey's
+  half a square climbing away from you (aim at a flight for a second one beside it: wide stairs), a roof rises one storey
+  over a square. With Window wall or Doorway picked, aim at a wall you've built to cut the opening into it (free; whatever
+  stands on the wall stays up). Aim at a wall's top half for the next storey's
   floor or wall, at a wall's top with a roof for the roof over the house (from both sides they meet at the ridge), at the
   wall under a roof's side for its roof end. Standing on a floor, aim past (or near) its edge to carry on outwards.
   The wheel picks the piece, R turns stairs and roofs, V changes the material, middle click copies a piece. No angles or
   lengths to fiddle with. You can walk on what you build, and walls block you. Building is shared live and saved.
+  A floor built into a slope cuts the hill back to just under it, so no sand or grass shows through; plants don't grow
+  through floors or walls. Stairs walk like a smooth ramp, and the view eases over any step.
 - **Islands and resources** (shown top left; you start with 12 driftwood):
 
   | Island | What you find there |
@@ -75,8 +79,18 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   you get far enough away, tire, stray too far from home, or you stand by a burning fire. Salve or tea cures venom.
   Kill them with the spear for raw meat (roast it at a fire).
 - **Chest:** shared storage for everyone in the world (E; click moves one, Shift+click moves all).
-- **Survival:** health, food (empties in about 45 minutes) and air when diving. Long falls hurt. Food: coconuts from palms,
-  and crabs (beaches) and fish (shallow water) caught with the spear; cook them at a campfire to fill up much more.
+- **Survival:** health, food (empties in about 45 minutes), water (about 30, faster in the heat), energy and heat, and air
+  when diving. Long falls hurt. Food: crabs (beaches) and fish (shallow water) caught with the spear; cook them at a
+  campfire to fill up much more. F eats or drinks, whichever you need more.
+- **Water:** about a third of the palms have 1-3 coconuts in the crown: look at the palm and press E to shake them down
+  (they're the first water, +30, and leave a shell). Boil seawater in a coconut shell at a campfire for fresh water
+  (+40, shell back); hibiscus tea is a drink too.
+- **Heat and the temperature:** the air is about 24 °C at night and 32 °C at midday (shown above the bars, with where you
+  are: sun, shade, water, by the fire). The midday sun heats you up (full in about 2.5 minutes); shade (a roof, a tree's
+  crown, a hill) and a swim cool you down. Overheated you lose health and can't run.
+- **Energy and sleep:** energy runs down over about two days and nights awake (faster running). Sleep in a bed (E, about
+  30 s to rested; you also wake there after dying) or on the ground (Z, slower). Exhausted you can't run; at empty you pass
+  out. Being attacked wakes you.
   Bandages (fibre + resin) heal. If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
 - **The story:** you wash up with a waterlogged diary (I). Find the six rare plants of the islands (one per island,
   each with a catch: a Rafflesia that blooms one day in three, a ghost orchid you can only see at night, a silversword
@@ -192,6 +206,8 @@ Start the game with `npm run preview`, install Playwright (`npm i -D playwright 
 
 ```bash
 node tests/multi.mjs     # two players share building live; a later player gets the saved world
+node tests/shelter.mjs   # half-width stairs side by side, cutting windows and doorways into walls, the ground cut away under floors, smooth stairs
+node tests/body.mjs      # temperature and heat (sun, shade, sea, night), water and drinks, coconuts on palms, sleep (ground, bed, passing out), saved
 node tests/grid.mjs      # building on the grid with real controls: a house (doorway, window, upper floor, roof, roof ends), doors, walls, windows, decks, stairs, support, costs, furniture, old pieces, online
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands

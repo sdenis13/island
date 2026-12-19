@@ -38,7 +38,7 @@ Design doc and handoff. Paste or attach this at the start of a new session.
 ## Building on a grid (Dec 2026, replaces free snapping)
 The free snapping system (below, kept for history) had too many angles, lengths and joint points; everything is now built
 on a world grid of GRID = 3 m squares (x, z multiples of 3). Pieces: floor (fills a square), wall / doorway / window wall /
-half wall / roof end (stand on a square's edge), stairs (fill a square, climb away from you), roof (a floor-like board at
+half wall / roof end (stand on a square's edge), stairs (half a square wide, climb away from you), roof (a floor-like board at
 45°, ROOF_L = 4.25 m, rising one storey over one square). Hotbar 4-7: floor, wall, stairs, roof; the wheel picks a slot's
 piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the material. No other keys.
 - **Where it goes** (`BuildTool.aimGrid`): a ray hits terrain or a grid piece. On terrain: the square under the hit, height
@@ -49,7 +49,19 @@ piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the
   floor and aiming past its edge (the ray crosses your floor's height before hitting anything), the piece goes there.
   Edge pieces take the square edge nearest the aim point. Roof ends turn to be high where an adjacent roof is high.
 - A wall or stairs straight on sloping ground with nothing to stand on sinks to the lowest ground under it.
-- Slots are exclusive (`occupied`): same edge with overlapping heights, or the same square with the same kind of piece.
+- Stairs take the half of the square you aim at (across the way they climb). Aimed at a flight with stairs: the other half,
+  same direction (wide stairs from two). For walking, `BuildWorld.groundAt(..., ramp)` treats stairs as a smooth slope
+  through the middle of each step (only the player asks for that), and `Player.stepOff` eases the eyes over any snap
+  bigger than the ground's slope explains.
+- Window wall / Doorway aimed at a plain wall's lower 80%: `planCut` → the `swap` op (server: wall → window/doorway in
+  place, broadcast, saved; a doorway's door is added after). Same box and support, so nothing on the wall moves. Free.
+- Ground under buildings (`BuildWorld.groundWork` → `Terrain.setCarve`, recomputed when the buildings change): every floor
+  (and flight of stairs) cuts the ground in its square down to 12 cm under its top and opens everything above, as density
+  overrides between edits and the natural ground (small values, so the cut face lands almost on the floor's edge; with
+  1 m samples a shallow cut leaves a bank up to about 1 m wide). Deterministic from the pieces: nothing extra is saved,
+  and removing the floor brings the hill back. Plants (any vegetation item) under a grid piece's footprint (+25 cm,
+  0.5 m grid, below its top + 0.5) aren't drawn.
+- Slots are exclusive (`occupied`): same edge with overlapping heights, or overlapping square footprints (stairs fill half).
 - Doorway = frame (`parts`: sub-boxes, so collisions and raycasts see the opening) + a door record placed with it; a
   broken doorway takes its door down. Windows are frames too. Records are ordinary pieces (p, q, l): support, raids,
   collapse, axe, saving and the server are unchanged (server knows the 4 new types).
@@ -263,6 +275,15 @@ land predators. Venom: poison ticks until it wears off; salve (H) or tea (F) cur
 2. ✅ **Snap building core** (done, Dec 2026): plank, beam, pole, floor (boards), wall (boards), triangle; three wood colours; snap points and snap lines (0.25 m steps), turn/tilt/twist in 15° (or 5°/45°/90°) steps, cut to length 0.5–4 m, choosable joint point, green/red ghost, remove, copy a piece (middle click). You can stand on pieces and walls block you. Shared live and saved in the Durable Object (one row per piece, 30,000 pieces per world). How snapping works: pieces join at their core (centre line / centre plane), so joints always line up and thicknesses overlap at the joint; with nothing to snap to, a piece rests on the surface you aim at. Not yet: free placement mode without snapping, copy/paste/mirror/blueprints (milestone 6), structural support (milestone 5), building costs resources (milestone 3).
    ✅ **Pulled forward (Dec 2026):** axe gathering (palm wood, hardwood, stone, driftwood pickups; trees regrow after 45 min, shared and saved), building costs wood (refunded on removal), soil from digging pays for filling, saved player position and inventory per world (by name), structural support with collapses (from milestone 5), and the plank-on-floor fix (pieces snapped to the middle of a panel rest on top of it).
 3. ✅ **Gathering and crafting** (done, Dec 2026): inventory, hotbar, axe gathering, crafting menu (rope, torch, workbench, raft, sail raft, iron axe, iron shovel), rafts for up to 4 players (driver simulates, seats handed out by the server, saved where left), torches with shared light, and the full archipelago: Mangrove Swamp (resin), Coral Atoll, Wreck Islets (cloth and scrap from crates, a shipwreck), Volcano Island (obsidian, iron, glowing crater) added in open sea so existing worlds keep their terrain. Resin and obsidian have no recipe yet (boats and the escape will use them).
+   ✅ **Body (Dec 2026):** `src/survival.js`. Air temperature (24 °C night, ~32 °C midday, cooler up high) and felt
+   temperature (+10 × sun height in the sun; shade = a piece, the terrain or a tree crown between you and the sun; −7 in
+   the water; +5 by a fire). Heat 0-100 rises above 33 °C felt (0.065/s per degree, +3 running) and falls below it; at 100:
+   −1.5 hp/s, no running. Water 0-100 over 30 min (×1 + heat/100, running more; F drinks: coconut +30, boiled water +40,
+   tea +25; coconuts and boiled water leave a shell; Boil water = shell at a fire). Energy over 40 min awake (running
+   ×1.6); sleep: bed 30 s / ground (Z) 70 s to full, lying still, screen dark; at 0 you pass out; damage from outside
+   wakes you. Saved with the player (water, energy, heat). Coconuts: ~35% of palms get 1-3 (`palm.nuts`, items appended
+   last in the cell so other ids stay put), E on the palm sends a gather per coconut, they fall and drop under the crown;
+   a felled palm drops the ones still on it.
 4. ✅ **Survival** (done, Dec 2026): health, hunger (45 min), air underwater, fall damage; coconuts, crabs and fish, cooking at a campfire; bandages (resin); crawlers that climb out of the sea at night (or out of the undergrowth inland), hunt players, avoid campfires, are stopped by walls and go back to sea at dawn; spear and obsidian spear (the axe works too); beds set where you wake up; death costs half your resources (tools kept). Creatures run on the host's game with host migration; hits go to the host, bites to the bitten player. Not yet: thirst, sleeping through the night, ranged weapons (bow, thrown spear), blocking/dodging, more creature types (diggers, climbers, flyers).
 5. ✅ **Raids and defence** (done, Dec 2026): material tiers with health (driftwood 80 < palm 120 < hardwood 180 < stone 300 < metal 500; damaged pieces darken), doors and gates (a door is cut to length, E opens it, shared), spike and fire traps that wear out, Shift+click repair (costs the missing share of the piece), and night raids: on some nights, a base of 12+ pieces gets 3–10 crawlers led by a brute. They spawn out beyond the base's weakest upright piece (lowest health, then nearest), walk to it and smash it, smash any piece in their way, then go for the player. Damage is reported by the host only and the server only lets health go down (repair only up); a piece at 0 health is removed and whatever it held collapses. Structural support was already done. Honest note: "path-find to the weakest point" is done as steering to the weakest piece plus breaking whatever blocks them, not a full navmesh; it behaves the same for bases on open ground, but raiders can get stuck on cliffs. Not yet: diggers and climbers.
    ✅ **Nature pass (Dec 2026):** flowers (hibiscus, frangipani, wildflowers, morning glory), ferns, banana plants (food), glowing mushrooms at night, orchids on some jungle trees, and a rare **Rafflesia** (a few per world, deep in the jungle; picking one is announced). Reefs with coral, seagrass and starfish. Local wildlife on each player's own game (not shared, costs no network): gulls and frigatebirds, hornbills over the jungle, manta and spotted eagle rays, sea turtles, a reef fish school, dolphins jumping, a rare whale breach, butterflies by day, fireflies at night; crickets and birdsong.

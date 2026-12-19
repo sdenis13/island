@@ -17,6 +17,9 @@ export class Terrain {
     this.chunkEdits = new Map();  // chunk key -> Set of edit keys whose sample touches that chunk's mesh
     this.editCols = new Set();    // "x,z" columns that have any edit (vegetation avoids them)
     this.editVersion = 0;
+    this.carve = new Map();       // "x,y,z" -> density: ground cut away under floors (worked out from the buildings)
+    this.chunkCarve = new Map();  // chunk key -> Set of carve keys that chunk's mesh uses
+    this.carveCols = new Set();   // "x,z" columns with any cut
     this.chunks = new Map();      // chunk key -> { cx, cz, mesh, pending, dirty }
     this.queue = [];
     this.colH = new Float32Array((WORLD_HALF * 2 + 1) ** 2).fill(NaN);
@@ -46,8 +49,9 @@ export class Terrain {
     return h;
   }
   sample(x, y, z) {
-    const e = this.edits.get(`${x},${y},${z}`);
+    const key = `${x},${y},${z}`, e = this.edits.get(key);
     if (e !== undefined) return e;
+    if (this.carve.size) { const c = this.carve.get(key); if (c !== undefined) return c; }
     if (y < Y_MIN) return HARD;
     if (y > Y_MAX) return -HARD;
     return this.gen.natural(this.heightN(x, z), y);
@@ -93,11 +97,51 @@ export class Terrain {
     return changed;
   }
   editsFor(ck) {
-    const s = this.chunkEdits.get(ck);
-    if (!s) return [];
+    const s = this.chunkEdits.get(ck), c = this.chunkCarve.get(ck);
     const out = [];
-    for (const key of s) { const [x, y, z] = key.split(',').map(Number); out.push(x, y, z, this.edits.get(key)); }
+    if (c) for (const key of c) { if (s && s.has(key)) continue; const [x, y, z] = key.split(',').map(Number); out.push(x, y, z, this.carve.get(key)); } // digging wins
+    if (s) for (const key of s) { const [x, y, z] = key.split(',').map(Number); out.push(x, y, z, this.edits.get(key)); }
     return out;
+  }
+  // Floors built into a slope: the ground over each one is cut away so none of it shows through the floor, leaving a
+  // clean face of earth at the floor's edge. boxes: [{ x0, x1, z0, z1 (sample columns, inclusive), top }]; the ground
+  // inside is lowered to just under `top` and everything above it opened up. Worked out the same way by everyone
+  // from the buildings, so it needs no saving; take the floor away and the hill is back.
+  setCarve(boxes) {
+    const next = new Map(), CUT = -10; // small (not -HARD): the cut face lands almost exactly on the floor's edge
+    for (const b of boxes) {
+      const s = b.top - 0.12, k = Math.floor(s), f = s - k; // the ground's new surface: between samples k and k+1
+      const base = Math.max(1, Math.min(120, Math.round((-CUT * f) / Math.max(0.01, 1 - f)))); // crossing at k + f
+      for (let x = b.x0; x <= b.x1; x++) for (let z = b.z0; z <= b.z1; z++) {
+        const h = this.heightN(x, z);
+        if (h < k - 1) continue; // the ground is well below this floor (it stands on legs)
+        const put = (y, v) => { const key = `${x},${y},${z}`, cur = next.get(key); if (cur === undefined || v < cur) next.set(key, v); };
+        const at = this.gen.natural(h, k);
+        if (at > base) put(k, base);
+        for (let y = k + 1; y <= Y_MAX; y++) { if (this.gen.natural(h, y) <= CUT) break; put(y, CUT); }
+      }
+    }
+    // what changed: re-mesh the chunks that use those samples
+    const touched = new Set();
+    for (const [key, v] of next) if (this.carve.get(key) !== v) touched.add(key);
+    for (const key of this.carve.keys()) if (!next.has(key)) touched.add(key);
+    if (!touched.size) return false;
+    this.carve = next;
+    this.chunkCarve.clear(); this.carveCols.clear();
+    const addTo = (key, x, z, mark) => {
+      for (let cx = Math.ceil((x - CHUNK) / CHUNK); cx <= Math.floor((x + 1) / CHUNK); cx++) {
+        for (let cz = Math.ceil((z - CHUNK) / CHUNK); cz <= Math.floor((z + 1) / CHUNK); cz++) {
+          const ck = `${cx},${cz}`;
+          if (!mark) { let st = this.chunkCarve.get(ck); if (!st) this.chunkCarve.set(ck, (st = new Set())); st.add(key); continue; }
+          const c = this.chunks.get(ck);
+          if (c) { c.dirty = true; if (!c.pending) this.queue.unshift(c); }
+        }
+      }
+    };
+    for (const key of next.keys()) { const [x, , z] = key.split(','); this.carveCols.add(`${x},${z}`); addTo(key, +x, +z, false); }
+    for (const key of touched) { const [x, , z] = key.split(','); addTo(key, +x, +z, true); }
+    this.editVersion++; this.pump();
+    return true;
   }
   // Edits for digging out (or filling) one 1 m cell. The 3x3x3 block around it is made "hard"
   // so the result is drawn with crisp cube edges.

@@ -1,5 +1,5 @@
 // Cloudflare Worker: serves the game files and runs one Durable Object per world code.
-// The World object relays player messages and is the authority for terrain edits:
+// The Island object relays player messages and is the authority for terrain edits:
 // it orders them, stores them in its SQLite storage, and sends the saved world to anyone who joins.
 import { DurableObject } from 'cloudflare:workers';
 
@@ -23,7 +23,7 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'seedTree', 'propagule', 'cutting', 'sucker', 'hibiscus', 'frangipani', 'wildflower', 'morningglory', 'fern', 'mushroom', 'berries', 'tea', 'salve',
   'specRafflesia', 'specGhost', 'specSilver', 'specBrighamia', 'specMoon', 'specCamellia',
   'rod', 'birdRaw', 'birdCooked', 'feather', 'meatRaw', 'meatCooked', 'leaves', 'compost',
-  'scuba', 'speargun', 'bolt', 'copper', 'parts', 'cable', 'tinned', 'bow', 'arrow']; // must match src/crafting.js
+  'scuba', 'speargun', 'bolt', 'copper', 'parts', 'cable', 'tinned', 'bow', 'arrow', 'cocoShell', 'freshwater']; // must match src/crafting.js
 // Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
 const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
 const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.
@@ -68,7 +68,8 @@ export default {
 
 const chunkKey = (x, z) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 
-export class World extends DurableObject {
+// (The class was called World until December 2026; that class and every world in it were deleted by migration v2.)
+export class Island extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -325,6 +326,15 @@ export class World extends DurableObject {
       if (pc.t === 'garden') this.clearBed(pc.id, me);
       return;
     }
+    if (msg.op === 'swap') { // cut a window or a doorway into a plain wall, in place (whatever stands on it stays up)
+      const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
+      if (!pc || pc.t !== 'wall' || (msg.to !== 'window' && msg.to !== 'doorway')) return;
+      pc.t = msg.to;
+      this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+      const out = JSON.stringify({ t: 'build', op: 'swap', id: pc.id, to: pc.t, from: me.id });
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
     if (msg.op === 'del') {
       if (typeof msg.id !== 'string' || !this.pieces.has(msg.id)) return;
       const gone = this.pieces.get(msg.id);
@@ -510,7 +520,8 @@ export class World extends DurableObject {
     this.lastSave.set(ws, now);
     const rec = { p: msg.p.map((x) => +x.toFixed(2)), y: +msg.y.toFixed(3), inv, t: now };
     const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 100);
-    rec.hp = pct(msg.hp); rec.food = pct(msg.food);
+    rec.hp = pct(msg.hp); rec.food = pct(msg.food); rec.water = pct(msg.water); rec.energy = pct(msg.energy);
+    rec.heat = typeof msg.heat === 'number' && Number.isFinite(msg.heat) ? Math.max(0, Math.min(100, Math.round(msg.heat))) : 0;
     if (fin(msg.spawn, 3) && Math.abs(msg.spawn[0]) <= WORLD_HALF && Math.abs(msg.spawn[2]) <= WORLD_HALF) rec.spawn = msg.spawn.map((x) => +x.toFixed(2));
     // the diary: which species you've found (in order), and plants you've hand-pollinated (item id -> when)
     const st = msg.story;

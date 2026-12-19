@@ -84,7 +84,7 @@ export class Player {
     fx /= len; fz /= len;
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const wx = fx * cos + fz * sin, wz = -fx * sin + fz * cos;
-    const sprint = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
+    const sprint = (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight')) && !this.tired; // too tired or too hot to run
 
     if (this.fly) {
       const sp = sprint ? 40 : 12;
@@ -99,7 +99,7 @@ export class Player {
     else if (this.swimming && depth < 1.0 && this.onGround) this.swimming = false;
 
     const fin = this.fins && this.swimming ? 1.5 : 1; // a dive set's fins
-    const target = this.swimming ? (sprint ? 4.2 : 2.8) * fin : (sprint ? 7.2 : 4.5);
+    const target = (this.swimming ? (sprint ? 4.2 : 2.8) * fin : (sprint ? 7.2 : 4.5)) * (this.tired ? 0.88 : 1);
     const accel = this.onGround || this.swimming ? 12 : 3;
     this.vel.x += (wx * target - this.vel.x) * Math.min(1, accel * dt);
     this.vel.z += (wz * target - this.vel.z) * Math.min(1, accel * dt);
@@ -121,6 +121,7 @@ export class Player {
 
     // horizontal movement, one axis at a time so we slide along walls, in small steps so a fast player (or a slow
     // frame) can't skip through a thin wall
+    const hx0 = this.pos.x, hz0 = this.pos.z;
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(this.vel.x), Math.abs(this.vel.z)) * dt / 0.04));
     for (let i = 0; i < steps; i++) {
       const nx = this.pos.x + (this.vel.x * dt) / steps;
@@ -140,16 +141,19 @@ export class Player {
     const reach = STEP + 0.1 + Math.max(0, -this.vel.y * dt);
     const g = t.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach);
     let ground = typeof g === 'number' ? g : -Infinity;
-    if (this.build && this.build.pieces.size) ground = Math.max(ground, this.build.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach, RADIUS * 0.8));
+    if (this.build && this.build.pieces.size) ground = Math.max(ground, this.build.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach, RADIUS * 0.8, true));
     if (ground === -Infinity) { // off the centre ray: still standing if the ground under our edge is solid
       for (const [ox, oz] of RING) if (t.density(this.pos.x + ox * RADIUS * 0.9, this.pos.y - 0.04, this.pos.z + oz * RADIUS * 0.9) > 0) { ground = this.pos.y; break; }
     }
-    const wasGround = this.onGround;
+    const wasGround = this.onGround, y0 = this.pos.y;
     if (this.vel.y <= 0.01 && (ny <= ground + 0.001 || (wasGround && !this.swimming && ny - ground < 0.35))) {
       this.pos.y = ground; this.vel.y = 0; this.onGround = true;
     } else {
       this.pos.y = ny; this.onGround = this.swimming ? false : (ny - ground < 0.05);
     }
+    // stepping up or down onto something (a floor's edge, a step): the body moves at once, the eyes follow smoothly
+    // (a slope or the stairs' ramp rises at most about 1:1, so only a bigger change than that counts as a step)
+    if (wasGround && this.onGround && Math.abs(this.pos.y - y0) > Math.hypot(this.pos.x - hx0, this.pos.z - hz0) * 1.15 + 0.08) this.stepOff = Math.max(-0.7, Math.min(0.7, (this.stepOff || 0) - (this.pos.y - y0)));
     if (!wasGround && this.onGround && this.lastFallV < -7) this.onLand?.(this.lastFallV);
     this.lastFallV = this.vel.y;
     // stuck inside the ground (e.g. a friend filled a cell on us): nudge up
@@ -174,7 +178,9 @@ export class Player {
     this.bob = moving ? this.bob + dt * this.speed * 2.2 : this.bob * Math.max(0, 1 - 8 * dt);
     const bobY = moving ? Math.sin(this.bob) * 0.045 : 0;
     const swimY = this.swimming ? Math.sin(performance.now() * 0.0018) * 0.05 : 0;
-    this.camera.position.set(this.pos.x, this.pos.y + (this.seated ? 1.05 : EYE) + bobY + swimY, this.pos.z);
+    this.stepOff = (this.stepOff || 0) * Math.exp(-14 * dt);
+    if (Math.abs(this.stepOff) < 1e-3 || this.seated || this.fly) this.stepOff = 0;
+    this.camera.position.set(this.pos.x, this.pos.y + (this.lying ? 0.35 : this.seated ? 1.05 : EYE) + bobY + swimY + this.stepOff, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 

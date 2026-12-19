@@ -1,0 +1,147 @@
+// The body: water (thirst), energy (tiredness and sleep) and heat (the sun), and the air temperature around you.
+// Health and food live in game.js; this adds the rest and is ticked from Game.updateSurvival.
+import * as THREE from 'three';
+import { sunDirection } from './sky.js';
+import { SEA } from './gen.js';
+
+// What each drink gives (F drinks when you're thirstier than hungry). Coconuts and boiled water leave you a shell.
+export const DRINK = {
+  freshwater: { water: 40, shell: 1 },
+  coconut: { water: 30, food: 6, shell: 1 },
+  tea: { water: 25, food: 14, hp: 10 },
+};
+export const THIRST_MINUTES = 30;  // full to empty (faster when hot or running)
+export const AWAKE_MINUTES = 40;   // energy, full to empty: about two days and nights awake
+const SLEEP_BED = 30, SLEEP_GROUND = 70; // seconds of sleep from empty to rested
+const COMFORT = 33;                // feels hotter than this: you heat up; cooler: you cool down
+
+// A tree's crown, as a ball the sun can be behind: [height up the trunk, radius], times the tree's size.
+const CROWNS = { palm: [6.8, 2.6], jungle: [6.8, 3], mangrove: [3.2, 2.2], banana: [3, 1.6] };
+
+export class Body {
+  constructor(game) {
+    this.g = game;
+    this.water = 100; this.energy = 100; this.heat = 0;
+    this.air = 28; this.felt = 28; this.where = 'shade';
+    this.sleeping = null;         // { bed, t } while asleep
+    this.shadeT = 0; this.shade = false;
+    this.warned = {};
+    this._sun = new THREE.Vector3(); this._o = new THREE.Vector3();
+  }
+
+  // ----- the weather on your skin -----
+  // Air: 24 °C at night, about 32 °C at midday, a little cooler up a mountain.
+  airTemp(phase, y) {
+    const sun = sunDirection(phase, this._sun);
+    const day = Math.max(0, sun.y / 0.935);
+    return 24 + 8.5 * Math.pow(day, 0.8) - Math.max(0, y - 10) * 0.06;
+  }
+  // Is something between you and the sun? A roof or floor, a hill, a tree's crown. Checked a few times a second.
+  inShade(eye, sun) {
+    const g = this.g;
+    if (g.build.pieces.size && g.build.raycast(eye, sun, 40)) return true;
+    if (g.terrain.raycast(eye, sun, 60)) return true;
+    for (const c of g.veg.colliders) {
+      const cr = CROWNS[c.kind];
+      if (!cr) continue;
+      const o = this._o.set(c.x, c.y + cr[0] * (c.s || 1), c.z).sub(eye), r = cr[1] * (c.s || 1);
+      const t = o.dot(sun);
+      if (t > 0 && o.lengthSq() - t * t < r * r) return true;
+    }
+    return false;
+  }
+
+  // ----- every frame -----
+  update(dt, phase) {
+    const g = this.g, p = g.player, eye = g.camera.position;
+    this.justWoke = false;
+    const sun = sunDirection(phase, this._sun), day = Math.max(0, sun.y / 0.935);
+    this.air = this.airTemp(phase, p.pos.y);
+    this.shadeT -= dt;
+    if (this.shadeT <= 0) { this.shadeT = 0.25; this.shade = day > 0.05 && this.inShade(eye, sun); }
+    const wet = p.swimming || p.pos.y < SEA - 0.4 || p.underwater;
+    const fire = g.nearFire?.();
+    const running = !this.sleeping && p.onGround && p.speed > 5.5;
+    let felt = this.air, where = day < 0.05 ? 'night' : this.shade ? 'shade' : 'sun';
+    if (wet) { felt -= 7; where = 'water'; }         // a swim cools you right down, sun or not
+    else if (where === 'sun') felt += 10 * day;     // standing in the sun
+    if (fire) { felt += 5; if (where !== 'water') where = 'fire'; }
+    this.felt = felt; this.where = where;
+
+    // heat: builds up above COMFORT (faster running), cools off below it (fast in the water)
+    const effective = felt + (running ? 3 : 0);
+    if (effective > COMFORT) this.heat += (effective - COMFORT) * 0.065 * dt; // full midday sun: about 2.5 minutes to overheat
+    else this.heat -= ((COMFORT - effective) * 0.9 + 0.6) * dt;
+    this.heat = Math.max(0, Math.min(100, this.heat));
+
+    // thirst and tiredness
+    const hot = 1 + this.heat / 100 + (running ? 0.3 : 0);
+    this.water = Math.max(0, this.water - dt * (100 / (THIRST_MINUTES * 60)) * hot * (this.sleeping ? 0.5 : 1));
+    if (this.sleeping) {
+      this.sleeping.t += dt;
+      this.energy = Math.min(100, this.energy + dt * (100 / (this.sleeping.bed ? SLEEP_BED : SLEEP_GROUND)));
+    } else this.energy = Math.max(0, this.energy - dt * (100 / (AWAKE_MINUTES * 60)) * (running ? 1.6 : 1));
+
+    // what it does to you
+    if (this.water <= 0) g.hurt(dt * 1.2, null, 'thirst');
+    if (this.heat >= 100) g.hurt(dt * 1.5, null, 'heat');
+    p.tired = this.energy < 15 || this.heat >= 100; // no sprinting; a bit slower
+    if (!this.sleeping && this.energy <= 0) { this.sleep(false, true); }
+    this.warn('heat', this.heat > 70, 'You are getting very hot: find some shade or go for a swim', 4);
+    this.warn('cook', this.heat >= 100, 'You are overheating! Get out of the sun, now', 4);
+    this.warn('thirst', this.water < 20, 'You are thirsty: drink (F). Some palms have coconuts (E to shake them down)', 4.5);
+    this.warn('tired', this.energy < 15 && !this.sleeping, 'You are exhausted: sleep in a bed (E) or on the ground (Z)', 4.5);
+
+    if (this.sleeping) {
+      const wake = this.energy >= 100 || (this.sleeping.t > 1 && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyZ'].some((k) => g.input.pressed(k)));
+      if (wake) { this.wake(this.energy >= 100 ? 'You wake up rested' : 'You get up'); this.justWoke = true; }
+    }
+  }
+  warn(key, on, text, secs) {
+    if (on && !this.warned[key]) { this.warned[key] = true; this.g.hud.toast(text, secs); }
+    else if (!on) this.warned[key] = false;
+  }
+
+  // ----- sleep -----
+  sleep(bed, passedOut = false) {
+    const g = this.g, p = g.player;
+    if (this.sleeping || g.dead || g.ride) return false;
+    if (!passedOut && this.energy > 90) { g.hud.toast(bed ? 'You are not tired yet' : 'You are not tired yet (sleep when the energy bar runs low)', 2); return false; }
+    if (!passedOut && (p.swimming || !p.onGround)) { g.hud.toast('You can only sleep on solid ground', 2); return false; }
+    this.sleeping = { bed, t: 0 };
+    p.busy = true; p.lying = true;
+    g.hud.setSleep?.(true, passedOut ? 'You passed out from exhaustion…' : bed ? 'Sleeping in your bed…' : 'Sleeping on the ground…');
+    if (passedOut) g.hud.toast('You passed out from exhaustion', 3);
+    return true;
+  }
+  wake(text) {
+    const g = this.g, p = g.player;
+    if (!this.sleeping) return;
+    this.sleeping = null;
+    p.busy = false; p.lying = false;
+    g.hud.setSleep?.(false);
+    if (text) g.hud.toast(text, 1.5);
+  }
+
+  // ----- drinking -----
+  drink(key) {
+    const g = this.g, d = DRINK[key];
+    if (!d || !(g.inv[key] > 0)) return false;
+    g.inv[key]--;
+    if (d.shell) g.inv.cocoShell = (g.inv.cocoShell || 0) + 1;
+    g.invChanged = true;
+    this.water = Math.min(100, this.water + d.water);
+    this.heat = Math.max(0, this.heat - 8); // a cool drink
+    if (d.food) g.food = Math.min(100, g.food + d.food);
+    if (d.hp) g.hp = Math.min(100, g.hp + d.hp);
+    return true;
+  }
+  bestDrink() { return Object.keys(DRINK).find((k) => this.g.inv[k] > 0) || null; }
+
+  // what the HUD shows next to the bars
+  tempText() {
+    const w = { sun: 'in the sun', shade: 'in the shade', water: 'in the water', fire: 'by the fire', night: 'at night' }[this.where];
+    return `${Math.round(this.felt)}°C ${w}`;
+  }
+  respawn() { this.water = Math.max(this.water, 60); this.energy = Math.max(this.energy, 60); this.heat = 0; this.wake(); }
+}

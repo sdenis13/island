@@ -38,11 +38,23 @@ export class Hud {
     $('inventory').innerHTML = Object.keys(names).filter((k) => always.includes(k) || inv[k] > 0)
       .map((k) => `<div class="res res-${k}"><span>${names[k]}</span><b>${inv[k] > 9000 ? '∞' : inv[k]}</b></div>`).join('');
   }
-  setBars(hp, food, breath) {
+  setBars(hp, food, breath, body) {
     const set = (id, v) => { const el = $(id); const w = `${Math.max(0, Math.min(100, v)).toFixed(0)}%`; if (el.style.width !== w) el.style.width = w; };
     set('bar-hp', hp); set('bar-food', food); set('bar-breath', breath * 100);
     $('bar-breath-row').classList.toggle('hidden', breath >= 0.999);
     $('bars').classList.toggle('low', hp < 30);
+    if (body) {
+      set('bar-water', body.water); set('bar-energy', body.energy); set('bar-heat', body.heat);
+      $('bar-heat-row').classList.toggle('hot', body.heat > 85);
+      const t = body.tempText(), el = $('temp'), row = $('temp-row');
+      if (el.textContent !== t) el.textContent = t;
+      if (row.dataset.w !== body.where) { row.className = `bar-row ${body.where}`; row.dataset.w = body.where; }
+    }
+  }
+  // Asleep: the screen goes dark (text: what's happening), or back to normal.
+  setSleep(on, text) {
+    $('sleep').classList.toggle('hidden', !on);
+    if (text) $('sleep-text').textContent = text;
   }
   // The dive tank: frac 0..1 (null: no dive set). Shown underwater (and while the compressor fills it).
   setTank(frac, secs, under) {
