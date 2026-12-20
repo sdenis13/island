@@ -120,3 +120,13 @@ await P.close();
 
 ok(!errors.length, `no page errors ${errors.slice(0, 3).join(' | ')}`);
 await browser.close();
+
+// A browser without 3D graphics says so on the menu (it used to hang on "Washing ashore…")
+const flat = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis'] });
+const no3d = await flat.newPage();
+await no3d.goto('http://localhost:8787/');
+await no3d.click('#btn-offline');
+await no3d.waitForFunction(() => document.getElementById('menu-error').textContent, null, { timeout: 15000 }).catch(() => {});
+const told = await no3d.evaluate(() => ({ msg: document.getElementById('menu-error').textContent, menu: !document.getElementById('menu').classList.contains('hidden') }));
+ok(told.menu && /3D graphics/.test(told.msg), `without WebGL you're back at the menu with a reason ("${told.msg}")`);
+await flat.close();

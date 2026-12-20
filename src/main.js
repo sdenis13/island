@@ -55,7 +55,7 @@ async function enter(code, offline) {
   } catch (e) {
     game?.dispose(); game = null; net?.close();
     show('loading', false); show('menu', true);
-    $('menu-error').textContent = e.message || String(e);
+    $('menu-error').textContent = /WebGL/i.test(e.message) ? 'This browser can\'t show 3D graphics (WebGL). Turn on hardware acceleration in its settings, or try another browser.' : e.message || String(e);
     return;
   }
   game.onDisconnect = () => { input.enabled = false; document.exitPointerLock?.(); show('disconnected', true); };

@@ -1542,10 +1542,10 @@ export class Game {
   dispose() {
     this.running = false;
     removeEventListener('resize', this.onResize);
-    this.terrain.dispose();
-    this.build.dispose();
+    this.terrain?.dispose(); // (any of these can be missing if starting up failed)
+    this.build?.dispose();
     this.post?.dispose();
-    this.renderer.dispose();
+    this.renderer?.dispose();
   }
 }
 
