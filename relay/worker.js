@@ -50,6 +50,21 @@ const CROP_PERENNIAL = { banana: 1, bush: 1, hibiscus: 1, frangipani: 1, fern: 1
 const CROP_GROUND = { palm: 1, jungle: 1, mangrove: 1, banana: 1, bush: 1, rafflesia: 1 };
 const MAX_PLANTS = 5000;
 const MAX_VEHICLES = 40;
+// Blueprints: what a raft or a machine takes before it's finished. Must match src/vehicles.js (RAFT_COST) and src/pieces.js (craft, BLUEPRINTS).
+const RAFT_COST = { raft: { palm: 3, rope: 4 }, sail: { palm: 3, rope: 6, hard: 2, cloth: 3 } };
+const raftCost = (v) => RAFT_COST[v.sail || v.up ? 'sail' : 'raft'];
+const PIECE_COST = {
+  windmill: { hard: 6, iron: 4, cloth: 3, parts: 2, copper: 2 }, battery: { iron: 3, copper: 2, resin: 2, parts: 1 },
+  compressor: { iron: 6, copper: 3, parts: 3, rope: 1 }, lamp: { iron: 1, copper: 1, resin: 1 },
+};
+// Put up to n of item k into a blueprint. Returns how many it took; rec.bp goes once everything is in.
+function feedBlueprint(rec, cost, k, n) {
+  if (!rec.bp || !Object.hasOwn(cost, k)) return 0;
+  const take = Math.max(0, Math.min(n, cost[k] - (rec.bp[k] || 0)));
+  if (take) rec.bp[k] = (rec.bp[k] || 0) + take;
+  if (Object.entries(cost).every(([r, c]) => (rec.bp[r] || 0) >= c)) delete rec.bp;
+  return take;
+}
 // Things lying on the ground (dropped by broken pieces, felled trees, killed animals): anyone can pick them up.
 const DROP_MS = 30 * 60 * 1000, MAX_DROPS = 1500, DROP_KINDS = 12, DROP_MAX = 500;
 
@@ -92,6 +107,7 @@ export class World extends DurableObject {
     this.plants = null; // id -> plant record, loaded on first use
     this.lastSave = new Map(); // ws -> time of last player save
     this.seats = new Map();    // vehicle id -> [player id or null] x4 (not stored; everyone stands up when the world empties)
+    this.carried = new Map();  // vehicle id -> id of the player carrying it (not stored: it stays where it was if they leave)
     this.vehSaved = new Map(); // vehicle id -> time its position was last written
     this.chunks = null; // chunkKey -> Map("x,y,z" -> v), loaded on first use
     this.pieces = null; // id -> piece record, loaded on first use
@@ -164,7 +180,7 @@ export class World extends DurableObject {
     const cut = [];
     for (const row of this.sql.exec('SELECT id, at FROM cut')) cut.push([row.id, row.at]);
     const vehicles = [];
-    for (const row of this.sql.exec('SELECT data FROM vehicles')) vehicles.push(JSON.parse(row.data));
+    for (const row of this.sql.exec('SELECT data FROM vehicles')) { const v = JSON.parse(row.data), by = this.carried.get(v.id); vehicles.push(by ? { ...v, by } : v); }
     this.sql.exec('DELETE FROM drops WHERE at < ?', Date.now() - DROP_MS);
     const drops = [];
     for (const row of this.sql.exec('SELECT data FROM drops')) drops.push(JSON.parse(row.data));
@@ -314,13 +330,25 @@ export class World extends DurableObject {
       for (const p of this.peers()) p.send(out);
       return;
     }
+    if (msg.op === 'feed') { // materials for a machine's blueprint
+      const pc = typeof msg.id === 'string' && this.pieces.get(msg.id), n = msg.n;
+      if (typeof msg.k !== 'string' || !Number.isInteger(n) || n < 1 || n > 99) return;
+      const take = pc && PIECE_COST[pc.t] ? feedBlueprint(pc, PIECE_COST[pc.t], msg.k, n) : 0;
+      const reply = { t: 'build', op: 'feed', id: msg.id, k: msg.k, n: take, sent: n, bp: pc?.bp || null, from: me.id };
+      if (!take) { ws.send(JSON.stringify(reply)); return; } // nothing taken: the sender gets it back
+      if (!pc.bp && pc.t === 'battery') { pc.e = reply.e = 0; pc.c = reply.c = Date.now(); } // a new battery starts flat
+      this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+      const out = JSON.stringify(reply);
+      for (const p of this.peers()) p.send(out);
+      return;
+    }
     if (msg.op === 'fire' || msg.op === 'collect' || msg.op === 'chest' || msg.op === 'compost' || msg.op === 'power') { this.camp(ws, me, msg); return; }
     if (msg.op === 'hit') { // a player breaking a piece with the axe: at 0 it comes down (the breaker drops what it was made of)
       if (!this.rateOk(ws)) return;
       const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
       if (!pc || typeof msg.dmg !== 'number' || !Number.isFinite(msg.dmg) || msg.dmg <= 0 || msg.dmg > 80) return;
       if (pc.t === 'chest' && pc.items && Object.keys(pc.items).length) { ws.send(JSON.stringify({ t: 'notice', text: 'Empty the chest before you break it.' })); return; }
-      const h = (typeof pc.h === 'number' ? pc.h : pieceMax(pc)) - msg.dmg;
+      const h = pc.bp ? 0 : (typeof pc.h === 'number' ? pc.h : pieceMax(pc)) - msg.dmg; // a blueprint comes down at a touch
       if (h > 0) {
         pc.h = Math.round(h); this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
         const out = JSON.stringify({ t: 'build', op: 'hp', id: pc.id, h: pc.h, from: me.id });
@@ -367,6 +395,8 @@ export class World extends DurableObject {
     const a = Array.isArray(pc.a) ? pc.a.filter((x) => typeof x === 'string' && x.length <= 12).slice(0, 4) : [];
     if (this.pieces.size >= MAX_PIECES) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has reached its building limit.' })); return; }
     const rec = { id: pc.id, t: pc.t, m: pc.m, l: pc.l, p: pc.p.map((x) => +x.toFixed(3)), q: pc.q.map((x) => +x.toFixed(5)), a };
+    if (rec.t === 'floor' && pc.s) rec.s = 1; // put up on posts of its own (src/building.js)
+    if (pc.bp && PIECE_COST[rec.t]) rec.bp = {}; // a blueprint: it starts empty
     if (TRAPS[rec.t]) rec.c = Date.now();   // traps start catching from when they're set
     if (rec.t === 'chest') rec.items = {};
     if (rec.t === 'compost') { rec.lv = 0; rec.cp = 0; rec.c = Date.now(); }
@@ -417,7 +447,7 @@ export class World extends DurableObject {
       pc.c = now; save();
       send({ op: 'collect', c: now, n, k: tr.item });
     } else if (msg.op === 'power') { // a battery's charge, worked out by the players' games (wind is the same for everyone)
-      if (pc.t !== 'battery' || typeof msg.e !== 'number' || !Number.isFinite(msg.e) || msg.e < 0 || msg.e > BATTERY_CAP) return;
+      if (pc.t !== 'battery' || pc.bp || typeof msg.e !== 'number' || !Number.isFinite(msg.e) || msg.e < 0 || msg.e > BATTERY_CAP) return;
       if (typeof msg.c !== 'number' || Math.abs(msg.c - now) > 60000) return;
       pc.e = Math.round(msg.e * 100) / 100; pc.c = Math.round(msg.c); save();
       send({ op: 'power', e: pc.e, c: pc.c });
@@ -559,7 +589,9 @@ export class World extends DurableObject {
     for (const p of this.peers()) p.send(out);
   }
 
-  // Rafts: launch (add), pick up (del), and position updates from whoever sits in seat 0.
+  // Rafts. add: put one down (bp: as an empty blueprint). feed: materials for a blueprint. upgrade: a finished raft gets
+  // a sail blueprint. carry: pick it up (on) or let go of it where it was. place: put the one you carry down. del: take
+  // it apart (you get back what's in it). move: where it is, from whoever sits in seat 0.
   vehicle(ws, me, msg) {
     const fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
     const inWorld = (p) => Math.abs(p[0]) <= WORLD_HALF && Math.abs(p[2]) <= WORLD_HALF;
@@ -577,30 +609,65 @@ export class World extends DurableObject {
       return;
     }
     if (!this.rateOk(ws)) return;
+    const all = (o) => { const out = JSON.stringify({ t: 'veh', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
+    const save = (v) => this.sql.exec('UPDATE vehicles SET data = ? WHERE id = ?', JSON.stringify(v), v.id);
+    const spot = (o) => fin(o.p, 3) && inWorld(o.p) && o.p[1] >= Y_MIN && o.p[1] <= Y_MAX && typeof o.yaw === 'number' && Number.isFinite(o.yaw);
     if (msg.op === 'add') {
       const v = msg.v;
-      if (!v || typeof v.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(v.id) || get(v.id) || !fin(v.p, 3) || !inWorld(v.p) || typeof v.yaw !== 'number' || !Number.isFinite(v.yaw)) return;
+      if (!v || typeof v.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(v.id) || get(v.id) || !spot(v)) return;
       let n = 0; for (const row of this.sql.exec('SELECT COUNT(*) AS n FROM vehicles')) n = row.n;
       if (n >= MAX_VEHICLES) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has too many rafts.' })); return; }
-      const rec = { id: v.id, type: 'raft', sail: !!v.sail, p: v.p.map((x) => +x.toFixed(2)), yaw: +v.yaw.toFixed(3) };
+      const rec = { id: v.id, type: 'raft', sail: !!v.sail, p: v.p.map((x) => +x.toFixed(2)), yaw: +v.yaw.toFixed(3), land: v.land ? 1 : 0 };
+      if (v.bp) rec.bp = {};
       this.sql.exec('INSERT INTO vehicles (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
-      const out = JSON.stringify({ t: 'veh', op: 'add', v: rec, from: me.id });
-      for (const p of this.peers()) p.send(out);
+      all({ op: 'add', v: rec });
+      return;
+    }
+    const v = typeof msg.id === 'string' ? get(msg.id) : null;
+    if (msg.op === 'feed') {
+      const n = msg.n;
+      if (typeof msg.k !== 'string' || !Number.isInteger(n) || n < 1 || n > 99) return;
+      const take = v ? feedBlueprint(v, raftCost(v), msg.k, n) : 0;
+      const o = { op: 'feed', id: msg.id, k: msg.k, n: take, sent: n, bp: v?.bp || null };
+      if (!take) { ws.send(JSON.stringify({ t: 'veh', ...o, from: me.id })); return; } // nothing taken: the sender gets it back
+      if (!v.bp && v.up) { v.sail = true; delete v.up; }
+      save(v);
+      all(o);
+      return;
+    }
+    if (!v) return;
+    const aboard = (this.seats.get(v.id) || []).some((x) => x), by = this.carried.get(v.id);
+    if (msg.op === 'carry') {
+      if (msg.on ? aboard || (by && by !== me.id) : by !== me.id) { ws.send(JSON.stringify({ t: 'veh', op: 'carry', id: v.id, by: by || null, from: me.id })); return; }
+      if (msg.on) this.carried.set(v.id, me.id); else this.carried.delete(v.id);
+      all({ op: 'carry', id: v.id, by: msg.on ? me.id : null });
+      return;
+    }
+    if (aboard || (by && by !== me.id)) return; // someone is on it, or has it in their hands
+    if (msg.op === 'place') {
+      if (!spot(msg)) return;
+      v.p = msg.p.map((x) => +x.toFixed(2)); v.yaw = +msg.yaw.toFixed(3); v.land = msg.land ? 1 : 0;
+      this.carried.delete(v.id);
+      save(v);
+      all({ op: 'place', v });
+    } else if (msg.op === 'upgrade') {
+      if (v.sail || v.bp) return;
+      v.up = 1; v.bp = { ...RAFT_COST.raft };
+      save(v);
+      all({ op: 'upgrade', v });
     } else if (msg.op === 'del') {
-      if (typeof msg.id !== 'string' || !get(msg.id)) return;
-      if ((this.seats.get(msg.id) || []).some((x) => x)) return; // someone is aboard
-      this.sql.exec('DELETE FROM vehicles WHERE id = ?', msg.id);
-      this.seats.delete(msg.id);
-      const out = JSON.stringify({ t: 'veh', op: 'del', id: msg.id, from: me.id });
-      for (const p of this.peers()) p.send(out);
+      this.sql.exec('DELETE FROM vehicles WHERE id = ?', v.id);
+      this.seats.delete(v.id); this.carried.delete(v.id);
+      all({ op: 'del', id: v.id, items: v.bp || raftCost(v) });
     }
   }
   // Take a seat (seat 0..3) or stand up (seat -1). The server decides, so two players can't share a seat.
   seat(ws, me, msg) {
     if (typeof msg.id !== 'string' || !Number.isInteger(msg.seat) || msg.seat < -1 || msg.seat > 3) return;
-    let exists = false;
-    for (const row of this.sql.exec('SELECT id FROM vehicles WHERE id = ?', msg.id)) exists = true;
-    if (!exists) return;
+    let v = null;
+    for (const row of this.sql.exec('SELECT data FROM vehicles WHERE id = ?', msg.id)) v = JSON.parse(row.data);
+    if (!v) return;
+    if (msg.seat >= 0 && ((v.bp && !v.up) || v.land || this.carried.has(v.id))) return; // not finished, not in the water, or in someone's hands
     const seats = this.seats.get(msg.id) || [null, null, null, null];
     for (const [vid, ss] of this.seats) for (let i = 0; i < 4; i++) if (ss[i] === me.id) ss[i] = null; // one seat at a time
     if (msg.seat >= 0) { if (seats[msg.seat]) return this.broadcastSeats(); seats[msg.seat] = me.id; }
@@ -622,6 +689,11 @@ export class World extends DurableObject {
     let freed = false;
     for (const ss of this.seats.values()) for (let i = 0; i < 4; i++) if (ss[i] === me.id) { ss[i] = null; freed = true; }
     const hostId = this.hostId(ws);
+    for (const [vid, by] of this.carried) if (by === me.id) { // they were carrying a raft: it's back where it was
+      this.carried.delete(vid);
+      const out = JSON.stringify({ t: 'veh', op: 'carry', id: vid, by: null, from: me.id });
+      for (const p of this.peers(ws)) p.send(out);
+    }
     if (freed) { const out = JSON.stringify({ t: 'seats', seats: Object.fromEntries(this.seats) }); for (const p of this.peers(ws)) p.send(out); }
     const msg = JSON.stringify({ t: 'leave', id: me.id, hostId });
     for (const p of this.peers(ws)) p.send(msg);

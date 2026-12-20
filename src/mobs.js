@@ -8,10 +8,11 @@ import { mulberry32 } from './noise.js';
 import { PIECES } from './pieces.js';
 import { conchMesh } from './conch.js';
 import { PREDATORS, predatorMesh, predatorStep, spawnPredators, waterMove, renderPredator } from './predators.js';
+import { navMethods, STEP, SUB } from './nav.js';
 
 export const MOB = {
   crawler: { name: 'conch maiden', hp: 45, speed: 3.0, radius: 0.7, height: 1.9, dmg: 12, breaks: 8, song: 1.1 },
-  brute: { name: 'Matriarch', hp: 160, speed: 2.3, radius: 1.2, height: 3.0, dmg: 25, breaks: 30, song: 1.4 },   // leads raids, smashes walls
+  brute: { name: 'Matriarch', hp: 160, speed: 2.3, radius: 1.2, body: 0.75, height: 3.0, dmg: 25, breaks: 30, song: 1.4 },   // leads raids, smashes walls
   crab: { name: 'crab', hp: 5, speed: 2.6, radius: 0.3, height: 0.3 },
   // fish: `wary` is how close you can get before they dart off (less if you move slowly), `loot` raw fish each
   fish: { name: 'reef fish', hp: 5, speed: 1.8, radius: 0.3, height: 0.25, fish: true, wary: 3, dart: 2.2, loot: 1 },
@@ -142,13 +143,16 @@ export class Mobs {
       }
     }
     if (g === null) g = nearY - 4;
-    if (this.build.pieces.size) g = Math.max(g, this.build.groundAt(x, nearY + 1.2, z, 2.5, 0.2));
+    if (this.build.pieces.size) g = Math.max(g, this.build.groundAt(x, nearY + STEP + 0.05, z, 2.5, 0.2)); // (a floor any higher is overhead, or in the way: src/nav.js)
     return g;
   }
-  blocked(m, x, z, y) {
-    const h = MOB[m.type].height;
-    if (this.build.pieces.size && (this.build.pointInside(x, y + h * 0.6, z) || this.build.pointInside(x, y + h, z))) return true;
-    return this.terrain.density(x, y + Math.max(0.6, h), z) > 0; // a step too high (e.g. a 1 m cube)
+  defOf(m) { return MOB[m.type]; }
+  // Where each kind will set foot.
+  walkable(m, def, gy) {
+    if (m.type === 'crab' && gy < SEA - 0.3) return false;                 // crabs stay on the beach
+    if (def.bird && gy < SEA - 0.05) return false;                         // birds don't wade
+    if (def.predator && !def.water && gy < SEA - 0.4) return false;        // land predators stay out of the sea
+    return true;
   }
 
   // ---------------- host: the simulation ----------------
@@ -157,13 +161,15 @@ export class Mobs {
     const events = [];
     this.spawnT -= dt;
     if (this.spawnT <= 0) { this.spawnT = 1.5; this.spawnAround(players, night, hostId); }
+    this.runSearches(); // paths round buildings (src/nav.js)
     for (const m of [...this.list.values()]) {
       const def = MOB[m.type];
       // despawn when no player is near, fish that ended up ashore, crawlers that made it back to sea at dawn
       let nearest = null, nd = Infinity;
       for (const p of players) { if (!p.alive) continue; const d = m.pos.distanceTo(p.pos); if (d < nd) { nd = d; nearest = p; } }
       if (nd > 95 || ((m.type === 'crawler' || m.type === 'brute') && night < 0.25 && m.pos.y < SEA - 1.2)) { this.remove(m.id); continue; }
-      m.cool -= dt; m.flash = Math.max(0, m.flash - dt * 3);
+      m.cool -= dt; m.flash = Math.max(0, m.flash - dt * 3); m.hit = null; m.lurk = false;
+      if (!def.fish && !m.inWater && m.fly !== undefined && def.water !== 'only') this.unstick(m, def, dt);
       let goal = null, speed = def.speed;
       if (def.predator) { // src/predators.js
         if (!def.water) this.traps(m, dt, events);
@@ -183,17 +189,27 @@ export class Mobs {
         const target = players.find((p) => p.id === m.raid.player && p.alive) || nearest;
         goal = pc ? pc.center : target ? target.pos : null;
         if (pc && this.distToPiece(m, pc) < def.radius + 0.6) { speed = 0; this.smash(m, pc, dt); }
-        if (target && m.pos.distanceTo(target.pos) < 1.6 + def.radius * 0.5 && m.cool <= 0 && m.wind <= 0) m.wind = def.song;
+        if (target && m.pos.distanceTo(target.pos) < 1.6 + def.radius * 0.5 && m.cool <= 0 && m.wind <= 0 && !this.wallBetween(m, def, target.pos)) m.wind = def.song;
         if (m.wind > 0) {
           m.wind -= dt; speed = 0;
-          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (target && m.pos.distanceTo(target.pos) < 2.2 + def.radius * 0.5) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type }); }
+          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (target && m.pos.distanceTo(target.pos) < 2.2 + def.radius * 0.5 && !this.wallBetween(m, def, target.pos)) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type }); }
         }
-        const moved = this.step(m, goal, speed, dt);
-        if (!moved && speed > 0) { // blocked: break through
-          const f = this.build.pieceAt(m.pos.x - Math.sin(m.yaw) * (def.radius + 0.4), m.pos.y + def.height * 0.6, m.pos.z - Math.cos(m.yaw) * (def.radius + 0.4));
-          if (f) this.smash(m, f, dt);
-          else m.yaw += (this.rand() < 0.5 ? 1 : -1) * 0.9; // blocked by the ground: try another way
-        }
+        if (goal && speed > 0) {
+          const d0 = Math.hypot(goal.x - m.pos.x, goal.z - m.pos.z);
+          if (m.nav?.path) this.navigate(m, goal, speed, dt); // on its way round a cliff
+          else this.step(m, goal, speed, dt);
+          const stopped = d0 < 0.8 ? Math.abs(goal.y - m.pos.y) > 1.6 : d0 - Math.hypot(goal.x - m.pos.x, goal.z - m.pos.z) < speed * dt * 0.3;
+          if (stopped && m.hit) { this.smash(m, m.hit, dt); m.held = 0; } // something built in the way: through it
+          else if (stopped) {
+            m.held = (m.held || 0) + dt;
+            this.navigate(m, goal, speed, dt); // the ground's in the way: round it
+            if (m.held > 2) { // still no nearer (you're up on something): bring down what holds you up
+              m.held = 0;
+              const near = this.nearestPiece(m, pc ? pc.center : target.pos, 5);
+              if (near) m.raid.piece = near.id;
+            }
+          } else m.held = Math.max(0, (m.held || 0) - dt);
+        } else this.step(m, null, 0, dt);
         if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) this.remove(m.id);
         continue;
       }
@@ -206,19 +222,23 @@ export class Mobs {
           if (d < 45 + spec * 8 && d - spec * 15 < best) { best = d - spec * 15; prey = p; }
         }
         const pd = prey ? m.pos.distanceTo(prey.pos) : Infinity;
-        if (night < 0.25) { goal = this.seaward(m); speed *= 1.2; } // dawn: back into the sea
+        if (night < 0.25) { // dawn: back into the sea
+          goal = this.seaward(m); speed *= 1.2;
+          m.shutIn = m.nav?.noWay ? (m.shutIn || 0) + dt : 0;
+          if (m.shutIn > 8) { this.kill(m.id); continue; } // walled in with the sun up: she shuts herself in her shell for good
+        }
         else if (prey) {
           goal = prey.pos;
           // keep away from campfires
           for (const f of fires) { const d = Math.hypot(f.x - m.pos.x, f.z - m.pos.z); if (d < 8) { const away = new THREE.Vector3(m.pos.x - f.x, 0, m.pos.z - f.z).normalize(); goal = m.pos.clone().addScaledVector(away, 4); break; } }
           // close enough: open up and sing, then strike (singing is when she can be hurt the most)
-          if (pd < 1.5 + def.radius * 0.5 && goal === prey.pos && m.cool <= 0) {
+          if (pd < 1.5 + def.radius * 0.5 && goal === prey.pos && m.cool <= 0 && !this.wallBetween(m, def, prey.pos)) {
             if (m.wind <= 0) m.wind = def.song;
           }
         } else goal = this.wanderGoal(m, 10);
         if (m.wind > 0) {
           m.wind -= dt; speed = 0;
-          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (prey && m.pos.distanceTo(prey.pos) < 2.0 + def.radius * 0.5) events.push({ to: prey.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type }); }
+          if (m.wind <= 0) { m.cool = 1.4; m.anim = 1; if (prey && m.pos.distanceTo(prey.pos) < 2.0 + def.radius * 0.5 && !this.wallBetween(m, def, prey.pos)) events.push({ to: prey.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type }); }
         }
       } else if (m.type === 'crab') {
         if (nearest && nd < 4) { m.flee = 1.5; m.fleeFrom = nearest.pos.clone(); }
@@ -235,7 +255,7 @@ export class Mobs {
         if (m.flee > 0) { m.flee -= dt; goal = m.pos.clone().add(m.pos.clone().sub(m.fleeFrom).setY(0).normalize().multiplyScalar(3)); speed *= def.dart; }
         else goal = this.wanderGoal(m, 6);
       }
-      this.step(m, goal, speed, dt);
+      if (SEAFOLK[m.type] && goal !== m.wander) this.navigate(m, goal, speed, dt); else this.step(m, goal, speed, dt);
       if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) this.remove(m.id); // safety net
     }
     return events;
@@ -285,7 +305,8 @@ export class Mobs {
       if (m.wind <= 0 && this.rand() < dt * 0.08) m.wind = 2.5; // a song
     }
     if (m.wind > 0) m.wind -= dt;
-    this.step(m, m.wind > 0 ? null : goal, m.wind > 0 ? 0 : MOB[m.type].speed * 0.5, dt);
+    if (goal !== m.wander && m.wind <= 0) this.navigate(m, goal, MOB[m.type].speed * 0.5, dt);
+    else this.step(m, m.wind > 0 ? null : goal, m.wind > 0 ? 0 : MOB[m.type].speed * 0.5, dt);
   }
   wanderGoal(m, r) {
     if (!m.wander || m.pos.distanceTo(m.wander) < 0.8 || this.rand() < 0.003) {
@@ -309,6 +330,17 @@ export class Mobs {
     const x = Math.max(pc.min.x, Math.min(m.pos.x, pc.max.x)), z = Math.max(pc.min.z, Math.min(m.pos.z, pc.max.z));
     return Math.hypot(x - m.pos.x, z - m.pos.z);
   }
+  // The piece nearest to a creature among those within r of a spot (walls and posts before anything else).
+  nearestPiece(m, at, r) {
+    let best = null, bd = Infinity;
+    for (const id of this.build.near(at.x - r, at.z - r, at.x + r, at.z + r)) {
+      const pc = this.build.pieces.get(id);
+      if (pc.rec.bp || PIECES[pc.t].walkable) continue;
+      const d = this.distToPiece(m, pc) + Math.max(0, pc.min.y - m.pos.y - 2) * 2 + (PIECES[pc.t].upright || pc.t === 'pole' ? 0 : 2);
+      if (d < bd) { bd = d; best = pc; }
+    }
+    return best;
+  }
   // Spike and fire traps hurt creatures standing on them, and wear out.
   traps(m, dt, events) {
     if (!this.build.pieces.size) return;
@@ -328,27 +360,24 @@ export class Mobs {
       const want = Math.atan2(-dx, -dz);
       let dy = want - m.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       m.yaw += Math.max(-5 * dt, Math.min(5 * dt, dy));
-      const s = Math.min(speed * dt, d);
+      const s = Math.min(speed * dt, d), def = MOB[m.type];
       const tryMove = (yaw) => {
         const nx = m.pos.x - Math.sin(yaw) * s, nz = m.pos.z - Math.cos(yaw) * s;
         const wm = waterMove(this, m, nx, nz); // sharks and crocodiles in the water
         if (wm !== null) return wm;
-        if (MOB[m.type].fish) {
+        if (def.fish) {
           const floor = this.gen.height(nx, nz);
           if (floor > SEA - 1.2) return false; // stay in the water
           if (m.dk === undefined) m.dk = 0.2 + this.rand() * 0.6; // each swims at its own depth (part way to the bottom)
-          const want = Math.max(floor + 0.4 + MOB[m.type].height, Math.min(SEA - 0.6, SEA + (floor - SEA) * m.dk));
+          const want = Math.max(floor + 0.4 + def.height, Math.min(SEA - 0.6, SEA + (floor - SEA) * m.dk));
           m.pos.x = nx; m.pos.z = nz; m.pos.y += (want - m.pos.y) * Math.min(1, dt * 1.5);
           return true;
         }
-        if (this.blocked(m, nx, nz, m.pos.y)) return false;
-        const gy = this.ground(nx, nz, m.pos.y);
-        if (gy > m.pos.y + 0.65) return false;
-        if (m.type === 'crab' && gy < SEA - 0.3) return false; // crabs stay on the beach
-        if (MOB[m.type].bird && gy < SEA - 0.05) return false; // birds don't wade
-        if (MOB[m.type].predator && !MOB[m.type].water && gy < SEA - 0.4) return false; // land predators stay out of the sea
-        m.pos.x = nx; m.pos.z = nz; m.pos.y = gy;
-        return true;
+        // on foot: short moves, so a fast creature (or a slow frame) can't carry it through a wall
+        const n = Math.max(1, Math.ceil(s / SUB));
+        let went = 0;
+        for (let i = 0; i < n; i++) { const w = this.walkStep(m, def, yaw, s / n); if (!w) break; went += w; }
+        return went > s * 0.2;
       };
       const ok = tryMove(m.yaw) || (!m.raid && (tryMove(m.yaw + 0.9) || tryMove(m.yaw - 0.9)));
       if (!ok) m.wander = null;
@@ -545,3 +574,4 @@ export class Mobs {
     return best;
   }
 }
+Object.assign(Mobs.prototype, navMethods); // getting round buildings: src/nav.js

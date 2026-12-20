@@ -1,4 +1,5 @@
-// Rafts: launched from the crafting menu, ridden by up to 4 players (seat 0 steers and paddles).
+// Rafts: put down as a blueprint and built up where they stand (src/blueprint.js), carried about, ridden by up to 4
+// players (seat 0 steers and paddles). They float, or lie on land wherever someone put them down.
 // The driver's game simulates the raft and sends its position; everyone else smooths between updates.
 // Seats are handed out by the server, so two players can't take the same one.
 import * as THREE from 'three';
@@ -6,7 +7,12 @@ import { SEA } from './gen.js';
 
 export const SEATS = [new THREE.Vector3(0, 0.2, 1.15), new THREE.Vector3(-0.55, 0.2, 0.3), new THREE.Vector3(0.55, 0.2, 0.3), new THREE.Vector3(0, 0.2, -1.4)];
 const HULL = [[-0.95, -1.6], [0.95, -1.6], [-0.95, 1.6], [0.95, 1.6], [0, -1.75]]; // points checked against the ground
+// What a raft is made of. A sail raft's list is the raft's plus its mast and sail. Must match relay/worker.js.
+export const RAFT_COST = { raft: { palm: 3, rope: 4 }, sail: { palm: 3, rope: 6, hard: 2, cloth: 3 } };
+export const raftKind = (rec) => (rec.sail || rec.up ? 'sail' : 'raft'); // up: a finished raft that's getting a sail
+export const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x2f9dff, transparent: true, opacity: 0.45, depthWrite: false });
 
+const BOX = new THREE.Box3(new THREE.Vector3(-1.2, -0.25, -1.8), new THREE.Vector3(1.2, 0.55, 1.8)); // for looking at it
 const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 let mats = null;
 function materials() {
@@ -18,51 +24,72 @@ function materials() {
   return mats;
 }
 
-function raftMesh(sail) {
-  const m = materials(), g = new THREE.Group();
+// The parts, in the order they're built; part.res says which material each one takes.
+export function raftMesh(sail) {
+  const m = materials(), g = new THREE.Group(), parts = [];
+  const part = (o, res) => { parts.push({ o, res }); return o; };
   for (let i = 0; i < 7; i++) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3.3 - (i % 2) * 0.2, 7).rotateX(Math.PI / 2), m.log);
-    log.position.set(-0.9 + i * 0.3, 0, 0); log.castShadow = true; log.receiveShadow = true; g.add(log);
+    log.position.set(-0.9 + i * 0.3, 0, 0); log.castShadow = true; log.receiveShadow = true; g.add(part(log, 'palm'));
   }
   for (const z of [-1.2, 0, 1.2]) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.14), m.log); beam.position.set(0, 0.17, z); beam.castShadow = true; g.add(beam);
-    for (const x of [-0.9, 0.9]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 4, 8), m.rope); r.position.set(x, 0.05, z); r.rotation.y = Math.PI / 2; g.add(r); }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.14), m.log); beam.position.set(0, 0.17, z); beam.castShadow = true; g.add(part(beam, 'palm'));
+    for (const x of [-0.9, 0.9]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 4, 8), m.rope); r.position.set(x, 0.05, z); r.rotation.y = Math.PI / 2; g.add(part(r, 'rope')); }
   }
   const paddle = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 5), m.log); paddle.add(shaft);
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.45, 0.03), m.log); blade.position.y = -0.95; paddle.add(blade);
   paddle.position.set(1.05, 0.5, 1.0); paddle.rotation.set(0.5, 0, 0.5);
-  g.add(paddle);
+  g.add(part(paddle, 'palm'));
   if (sail) {
     // mast in front of the middle seats; the sail starts above a sitting player's head
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), m.log); mast.position.set(0, 2.2, -0.75); mast.castShadow = true; g.add(mast);
-    const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 5).rotateZ(Math.PI / 2), m.log); yard.position.set(0, 4.1, -0.72); g.add(yard);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), m.log); mast.position.set(0, 2.2, -0.75); mast.castShadow = true; g.add(part(mast, 'hard'));
+    const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 5).rotateZ(Math.PI / 2), m.log); yard.position.set(0, 4.1, -0.72); g.add(part(yard, 'hard'));
     const sg = new THREE.PlaneGeometry(2.0, 2.4, 4, 4), pos = sg.attributes.position;
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setZ(i, -0.35 * (1 - (x / 1.0) ** 2) * (0.6 + 0.4 * (1 - Math.abs(y) / 1.2))); } // filled by a wind from behind
     sg.computeVertexNormals();
-    const sailMesh = new THREE.Mesh(sg, m.sail); sailMesh.position.set(0, 2.85, -0.7); sailMesh.castShadow = true; g.add(sailMesh);
+    const sailMesh = new THREE.Mesh(sg, m.sail); sailMesh.position.set(0, 2.85, -0.7); sailMesh.castShadow = true; g.add(part(sailMesh, 'cloth'));
   }
-  g.userData.paddle = paddle;
+  g.userData.paddle = paddle; g.userData.parts = parts;
   return g;
 }
 
 export class Vehicles {
-  constructor(scene, terrain) {
-    this.scene = scene; this.terrain = terrain;
+  constructor(scene, terrain, build) {
+    this.scene = scene; this.terrain = terrain; this.build = build;
     this.list = new Map();
+    this.carrier = () => null; // set by the game: where the player carrying a raft is (id -> { pos, yaw } or null)
   }
   add(rec) {
     if (this.list.has(rec.id)) return this.list.get(rec.id);
-    const mesh = raftMesh(!!rec.sail);
-    this.scene.add(mesh);
-    const v = {
-      id: rec.id, sail: !!rec.sail, mesh, seats: [null, null, null, null],
-      pos: new THREE.Vector3().fromArray(rec.p), yaw: rec.yaw || 0, speed: 0, buf: [], phase: Math.random() * 6, lastSent: 0, savedAt: 0,
-    };
-    v.pos.y = SEA;
+    const v = { id: rec.id, seats: [null, null, null, null], pos: new THREE.Vector3(), yaw: 0, speed: 0, buf: [], phase: Math.random() * 6, lastSent: 0, savedAt: 0 };
     this.list.set(v.id, v);
+    this.set(rec);
+    return v;
+  }
+  // (Re)build a raft from its record: where it is, what it is, how far along it is.
+  set(rec) {
+    const v = this.list.get(rec.id);
+    if (!v) return null;
+    if (v.mesh) { this.scene.remove(v.mesh); v.mesh.traverse((o) => o.geometry?.dispose()); }
+    v.rec = { ...rec }; if (!rec.bp) delete v.rec.bp; if (!rec.by) delete v.rec.by;
+    v.sail = !!rec.sail; v.buf.length = 0; v.speed = 0;
+    v.pos.fromArray(rec.p); v.yaw = rec.yaw || 0; v.land = !!rec.land;
+    if (!v.land) v.pos.y = SEA;
+    v.tilt = v.land && v.pos.y > SEA + 0.01 ? this.tiltAt(v.pos.x, v.pos.z, v.yaw, v.pos.y) : null;
+    v.mesh = raftMesh(raftKind(rec) === 'sail');
+    if (rec.bp) this.showProgress(v);
+    this.scene.add(v.mesh);
     this.place(v, 0);
     return v;
+  }
+  // A blueprint: the parts there's material for are solid, the rest see-through.
+  showProgress(v) {
+    const cost = RAFT_COST[raftKind(v.rec)], parts = v.mesh.userData.parts;
+    for (const res of Object.keys(cost)) {
+      const mine = parts.filter((p) => p.res === res), n = Math.floor((mine.length * Math.min(cost[res], v.rec.bp[res] || 0)) / cost[res] + 1e-6);
+      mine.forEach((p, i) => { if (i >= n) p.o.traverse((o) => { if (o.isMesh) { o.material = ghostMaterial; o.castShadow = false; } }); });
+    }
   }
   remove(id) {
     const v = this.list.get(id);
@@ -75,23 +102,51 @@ export class Vehicles {
   // Nearest raft within reach of a point.
   nearest(p, max = 3.2) {
     let best = null, bd = max;
-    for (const v of this.list.values()) { const d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z); if (d < bd && Math.abs(v.pos.y - p.y) < 3) { bd = d; best = v; } }
+    for (const v of this.list.values()) { if (v.rec.by) continue; const d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z); if (d < bd && Math.abs(v.pos.y - p.y) < 3) { bd = d; best = v; } }
+    return best;
+  }
+  // The raft you're looking at within `far`, or null.
+  aimed(origin, dir, far) {
+    let best = null, bd = far;
+    const inv = new THREE.Matrix4(), ray = new THREE.Ray(), hit = new THREE.Vector3();
+    for (const v of this.list.values()) {
+      if (v.rec.by) continue;
+      v.mesh.updateMatrix();
+      ray.set(origin, dir).applyMatrix4(inv.copy(v.mesh.matrix).invert());
+      const on = ray.origin.x > BOX.min.x && ray.origin.x < BOX.max.x && ray.origin.z > BOX.min.z && ray.origin.z < BOX.max.z && ray.origin.y > 0 && ray.origin.y < 3; // standing on it
+      const d = on && dir.y < 0 ? 0.5 : ray.intersectBox(BOX, hit) ? hit.distanceTo(ray.origin) : Infinity;
+      if (d < bd) { bd = d; best = v; }
+    }
     return best;
   }
   seatWorld(v, i, out = new THREE.Vector3()) { return out.copy(SEATS[i]).applyQuaternion(v.mesh.quaternion).add(v.mesh.position); }
-  // A free spot on the water a few metres in front of the player, or null.
-  launchSpot(eye, yaw) {
-    for (const d of [3.5, 5, 6.5]) {
-      const x = eye.x - Math.sin(yaw) * d, z = eye.z - Math.cos(yaw) * d;
-      let ok = true;
-      for (const [hx, hz] of HULL) {
-        const c = Math.cos(yaw), s = Math.sin(yaw), wx = x + hx * c + hz * s, wz = z - hx * s + hz * c;
-        if (this.terrain.density(wx, SEA - 0.45, wz) > -0.2) { ok = false; break; }
-      }
-      if (ok) return new THREE.Vector3(x, SEA, z);
-    }
-    return null;
+  groundY(x, z, y) { const g = this.build.groundUnder(x, y, z, 14); return g === null ? -30 : g; }
+  // How a raft lies on sloping ground: rotations about its own x and z.
+  tiltAt(x, z, yaw, y) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), at = (hx, hz) => this.groundY(x + hx * c + hz * s, z - hx * s + hz * c, y + 2.5);
+    const f = (at(-0.9, -1.5) + at(0.9, -1.5)) / 2, b = (at(-0.9, 1.5) + at(0.9, 1.5)) / 2, l = (at(-0.9, -1.5) + at(-0.9, 1.5)) / 2, r = (at(0.9, -1.5) + at(0.9, 1.5)) / 2;
+    return { x: Math.atan2(f - b, 3), z: Math.atan2(r - l, 1.8) };
   }
+  // Would a raft fit here? { y, land, tilt, why ('' if it does) }. Afloat where the water's deep enough to paddle in.
+  fit(x, z, yaw, eyeY, id) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), at = (hx, hz) => [x + hx * c + hz * s, z - hx * s + hz * c];
+    const land = this.blocked(x, z, yaw);
+    let y = SEA, tilt = null, why = '', shallow = false;
+    if (land) {
+      let lo = Infinity, hi = -Infinity, sum = 0;
+      for (const [hx, hz] of [[-0.9, -1.5], [0.9, -1.5], [-0.9, 1.5], [0.9, 1.5]]) { const g = this.groundY(...at(hx, hz), eyeY + 2); lo = Math.min(lo, g); hi = Math.max(hi, g); sum += g / 4; }
+      y = sum + 0.17;
+      if (y > SEA + 0.01) tilt = this.tiltAt(x, z, yaw, y); else { y = SEA; shallow = true; } // in the shallows it lies level
+      if (hi - lo > 2.2) why = 'Too steep here';
+      else if (Math.abs(y - eyeY) > 5) why = 'Too far';
+      else if (this.build.groundAt(x, eyeY, z, 14, 0.2) > y + 0.3) why = 'Put it on the ground or in the water';
+    }
+    for (const v of this.list.values()) if (!why && v.id !== id && !v.rec.by && Math.hypot(v.pos.x - x, v.pos.z - z) < 2.8 && Math.abs(v.pos.y - y) < 2) why = 'Another raft is in the way';
+    for (const hx of [-1, 0, 1]) for (const hz of [-1.6, -0.8, 0, 0.8, 1.6]) for (const hy of [0.25, 0.9]) { if (why) break; const [px, pz] = at(hx, hz); if (this.build.pointInside(px, y + hy, pz, 0.05)) why = 'Something built is in the way'; }
+    return { y, land, tilt, why, shallow };
+  }
+  // Put a mesh where a raft would lie (the preview).
+  pose(m, s) { m.position.set(s.x, s.y + (s.land ? 0 : 0.02), s.z); m.rotation.set(s.tilt?.x || 0, s.yaw, s.tilt?.z || 0, 'YXZ'); }
   blocked(x, z, yaw) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     for (const [hx, hz] of HULL) if (this.terrain.density(x + hx * c + hz * s, SEA - 0.35, z - hx * s + hz * c) > 0) return true;
@@ -133,10 +188,17 @@ export class Vehicles {
   }
   place(v, time) {
     const m = v.mesh;
+    if (v.rec.by) { // someone is carrying it: over their head (our own is only the preview)
+      const c = this.carrier(v.rec.by);
+      m.visible = !!c;
+      if (c) { m.position.set(c.pos.x, c.pos.y + 2.25, c.pos.z); m.rotation.set(0, c.yaw, 0, 'YXZ'); }
+      return;
+    }
+    m.visible = true;
+    if (v.land) { m.position.copy(v.pos); m.rotation.set(v.tilt?.x || 0, v.yaw, v.tilt?.z || 0, 'YXZ'); return; }
     m.position.set(v.pos.x, SEA + 0.02 + Math.sin(time * 1.3 + v.phase) * 0.05, v.pos.z);
     m.rotation.set(Math.sin(time * 1.1 + v.phase) * 0.025, v.yaw, Math.sin(time * 0.9 + v.phase * 2) * 0.03, 'YXZ');
     const pd = m.userData.paddle;
     if (pd) pd.rotation.set(0.5 + Math.sin(v.paddleT || 0) * 0.5, 0, 0.5);
   }
-  records() { return [...this.list.values()].map((v) => ({ id: v.id, sail: v.sail, p: [v.pos.x, SEA, v.pos.z], yaw: v.yaw })); }
 }

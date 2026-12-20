@@ -118,11 +118,33 @@ strangers both called "Castaway" don't kick each other. Drops: server table `dro
 `add` from the dropper and `take` (first wins). Floors on the ground: a flat floor, plank or beam laid straight on the terrain puts its top on a height level (every
 0.5 m), as low as it can while touching the highest ground under its corners, edge middles or centre (so it counts
 as on the ground; it sinks up to 0.5 m into bumps, ideally ≤ 0.4). Floors laid apart on similar ground line up.
-Floors (on the ground or snapped to another floor) grow legs: a round post (the old pole piece, "Leg") under each
-corner (and long-side middle) where the ground is 12 cm–2.5 m below and nothing already stands there or right beside
-it, reaching 15 cm into the ground; a floor below (a room) means no leg. Legs are ordinary pieces sent right after the
-floor, cost wood by length, show in the ghost and count as ground support for the preview. Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
+**Posts** (Dec 20; replaced the leg pieces): wherever a floor's corner or the middle of an outer edge hangs more than 4 cm
+over the ground, a post stands under it, down to 16 m. They aren't pieces: `BuildWorld.updateProps` works them out from
+the floors and the ground after each change (like the slope cut, the same for everyone, nothing saved), so decks built
+earlier get them too, they reach down when the ground is cut away, and a seam between floors loses its edge posts. None
+where a floor lies on walls, or where a wall, stairs or a floor (a room) is below. They're solid (colliders), free, and
+shown in the ghost. A floor put up on posts of at most 8 m carries `s: 1` in its record and counts as grounded. Old
+`pole` pieces still load; one that no longer reaches the ground gets a post beside it. Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
 of height, so no wall or floor can be skipped.
+
+**Furniture** (Dec 20): stands along the grid, one of two ways (R or the wheel; the last one used is kept in
+localStorage). Only cable still turns freely, since it has to reach terminals.
+
+**Blueprints** (Dec 20, Denis: "let me put down a blueprint that's transparent and I keep adding stuff to it"; the
+workbench is for materials and tools). Rafts, windmill, battery, compressor and lamp are put down free with `bp: {}` in
+their record. Op `feed` { id, k, n } adds n of item k; the server takes what's still needed and answers { n, sent, bp },
+so two people adding at once each get back what wasn't used; `bp: null` means finished. A blueprint is walked through,
+doesn't stop creatures, shots or shade, isn't a raid target and isn't part of a power network until it's finished. One
+hit of the axe takes a machine's blueprint down and drops what was in it. Costs: `RAFT_COST` (src/vehicles.js) and
+`PIECES[..].craft`, mirrored in relay/worker.js. Rafts draw by part (each part belongs to a material), machines by how
+many of their triangles are solid.
+
+**Carrying rafts** (Dec 20). Ops on `veh`: `carry` { on } marks who has it (in memory only; everyone else sees it over
+the carrier's head and can't board, move or take it apart), `place` { p, yaw, land } puts it down, `upgrade` puts a sail
+blueprint on a finished raft (it can still be boarded meanwhile), `del` takes it apart and returns the materials. If the
+carrier leaves or dies it lies where it was. A raft floats where `Vehicles.blocked` is false (the same test as paddling);
+anywhere else it lies on the ground (`land: 1`), tilted to the slope. `raft` and `sailraft` items from before can still be
+put down from the crafting menu.
 
 ## Archipelago and travel
 - World about 1.5 × 1.5 km of ocean to start (can grow), with 6–8 islands. Chunks stream in around each player; distant islands show as low-detail silhouettes.
@@ -178,6 +200,17 @@ the jungle; a draught of all six rare plants can settle it (src/story.js has the
 logarithmic helix with knobs, zigzag bands, a flared lip and a pink inside; static parts are merged, ~43 meshes each). Blows land at 60% while she walks; a hit makes her
 shut her shell for a moment (15%); before she strikes she opens and sings (160%). Traps ignore the shell. Fire keeps
 them off. The Matriarch leads raids. Health 45 / 160.
+
+**Getting round buildings** (src/nav.js, Dec 20). Before: only a creature's middle point was tested against walls, so
+bodies sank into them; a step at a low frame rate (15 cm) was longer than a wall is thick (10 cm), so some came through;
+and there was no path finding, so they pushed at a wall for good. Now a walker is an upright cylinder (0.45 m, the
+Matriarch 0.75) that is pushed out of pieces and posts and slides along them, in moves of at most 10 cm; `unstick` frees
+one that something was built on. When the straight way is blocked for a quarter of a second, `navigate` starts an A*
+search on a 0.5 m grid (stairs, steps up to 0.65 m, drops to 1.4 m; 140 spots a tick shared by everyone, at most 2600).
+With a path they walk it, slowing for corners; with none they prowl between spots the search reached and look again every
+few seconds, or at once when something is built, broken or opened. Strikes need a clear line (windows and half walls
+don't block it). Raiders still go straight and smash what stops them; kept from you by height, they go for the nearest
+wall or post. One shut in at dawn is gone after 8 s. Predators use the same code while they chase.
 
 **Tougher nights with plants** (Denis's addition). Each player's specimen count is sent with their position. They
 come for whoever carries the most (counted as up to 15 m nearer per specimen, seen from 8 m further per specimen),

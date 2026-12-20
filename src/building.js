@@ -1,7 +1,8 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_STEP, GRID, T, STAIR_STEPS, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp, BUILD_GROUPS, groupOf, DOOR_W, DOOR_X } from './pieces.js';
+import { BLUEPRINTS, PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_STEP, GRID, T, STAIR_STEPS, stairTop, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp, BUILD_GROUPS, groupOf, DOOR_W, DOOR_X } from './pieces.js';
 import { patchPiece } from './shaders.js';
+import { ghostMaterial } from './vehicles.js';
 import { hashString } from './noise.js';
 
 const CELL = 4;                 // spatial hash cell (m)
@@ -10,10 +11,11 @@ const REACH_GRID = 8;           // how far you can build on the grid
 const SNAP_POINT = 0.35, SNAP_LINE = 0.28;
 const SETTLE_MAX = 0.4;      // how far a floor laid on the ground likes to sink into the high side of a slope
 const LEVEL = 0.5;           // floors laid on the ground put their top on a height level every LEVEL m
-const LEG_MAX = 2.5, LEG_SINK = 0.15; // floors grow legs down to the ground where it's 12 cm .. LEG_MAX below them
-const LEG_R = 0.1;           // a leg is a round post (the pole piece) this thick, under the floor's corner
+const POST_GAP = 0.04, POST_MAX = 16; // a floor gets posts wherever its rim hangs this far (m) above the ground...
+const POST_HOLD = 8;         // ...and posts up to this long hold it up (a deeper drop needs a neighbour that stands)
+const POST_R = 0.1, POST_SINK = 0.9; // how thick a post is, and how far it goes into the ground
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-const TURN_STEP = 15;           // furniture turns this many degrees per wheel notch
+const TURN_STEP = 15;           // cable turns this many degrees per wheel notch
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
 const _qOpen = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
 
@@ -29,6 +31,7 @@ export class BuildWorld {
     this.materials = new Map(); // one material per (piece shape, material kind): wood grain, bricks or plates
     this.version = 0;
     this.terrain = null; // set by the game; used to find pieces that rest on the ground
+    this.props = []; this.propGrid = new Map(); this.propCache = new Map(); this.propDirty = []; this.propColliders = []; // posts under floors (updateProps)
   }
 
   // ----- adding / removing -----
@@ -67,7 +70,8 @@ export class BuildWorld {
       const o = this.pieces.get(id);
       if (o && this.touching(pc, o)) { pc.adj.add(o.id); o.adj.add(pc.id); }
     }
-    pc.grounded = this.isGrounded(pc);
+    pc.grounded = !!rec.s || this.isGrounded(pc); // s: a floor that was put up on posts of its own
+    this.propDirty.push([min.x, min.z, max.x, max.z]);
     this.pieces.set(pc.id, pc);
     this.batchAdd(pc);
     this.version++;
@@ -81,6 +85,7 @@ export class BuildWorld {
     for (const k of pc.cells) { const s = this.grid.get(k); s?.delete(id); if (s && !s.size) this.grid.delete(k); }
     this.batchRemove(pc);
     this.pieces.delete(id);
+    this.propDirty.push([pc.min.x, pc.min.z, pc.max.x, pc.max.z]);
     const nbs = [];
     for (const nid of pc.adj) { const o = this.pieces.get(nid); if (o) { o.adj.delete(id); nbs.push(o); } }
     pc.affected = this.recompute(nbs);
@@ -163,6 +168,124 @@ export class BuildWorld {
     }
     return false;
   }
+  // ----- posts -----
+  // Wherever a floor's rim hangs over a gap, a post stands under it: at its corners, and in the middle of its outer
+  // edges. They are worked out from the floors and the ground (like the cut in a hillside), so they need no saving:
+  // they reach down when the ground is cut away, move to the new rim when a deck grows, and go when the floor goes.
+  // A floor standing on walls has none.
+
+  // The ground below height y at (x, z), or null when there's none within `max`. (Worked out from the terrain's
+  // density, so it doesn't need that bit of the world to be loaded, and everyone gets the same answer.)
+  groundUnder(x, y, z, max) {
+    const t = this.terrain;
+    if (!t) return null;
+    const ix = Math.floor(x), iz = Math.floor(z), h = Math.max(t.heightN(ix, iz), t.heightN(ix + 1, iz), t.heightN(ix, iz + 1), t.heightN(ix + 1, iz + 1));
+    let a = t.editCols.size ? y : Math.min(y, h + 0.6); // (nothing but air above the natural ground, unless it was built up)
+    if (t.density(x, a, z) > 0) return a;
+    for (; a > y - max; a -= 0.3) {
+      if (t.density(x, a - 0.3, z) <= 0) continue;
+      let lo = a - 0.3, hi = a;
+      for (let k = 0; k < 5; k++) { const m = (lo + hi) / 2; if (t.density(x, m, z) > 0) lo = m; else hi = m; }
+      return lo > y - max ? lo : null;
+    }
+    return null;
+  }
+  // Does this floor lie on walls (its top level with the top of one it touches)?
+  onWalls(pc) {
+    for (const id of pc.adj) { const o = this.pieces.get(id); if (o && PIECES[o.t].upright && Math.abs(o.max.y - pc.max.y) < 0.3) return true; }
+    return false;
+  }
+  // The posts a set of floor squares needs: [{ x0, z0, x1, z1, y (underside), walls (it lies on walls), m }].
+  // all: every floor square there is (key -> true), to tell a deck's outer edge from a seam in it.
+  postSpots(squares, all) {
+    const spots = new Map();
+    const key = (x, z, y) => `${x.toFixed(1)},${z.toFixed(1)},${y.toFixed(1)}`;
+    for (const f of squares) {
+      const cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2, w = f.x1 - f.x0, d = f.z1 - f.z0;
+      const has = (dx, dz) => all.has(key(cx + dx * w, cz + dz * d, f.y));
+      const add = (x, z) => { const k = key(x, z, f.y); if (!spots.has(k)) spots.set(k, { x, z, y: f.y, dx: 0, dz: 0, m: f.m, held: false }); const s = spots.get(k); s.dx += Math.sign(cx - x); s.dz += Math.sign(cz - z); if (f.walls) s.held = true; };
+      add(f.x0, f.z0); add(f.x1, f.z0); add(f.x0, f.z1); add(f.x1, f.z1);
+      if (!has(-1, 0)) add(f.x0, cz);
+      if (!has(1, 0)) add(f.x1, cz);
+      if (!has(0, -1)) add(cx, f.z0);
+      if (!has(0, 1)) add(cx, f.z1);
+    }
+    return spots;
+  }
+  // The post at one spot, or null: it's on the ground, something built holds it, or there's a floor (a room) below.
+  postAt(s) {
+    if (s.held) return null;
+    const x = s.x + Math.sign(s.dx) * POST_R, z = s.z + Math.sign(s.dz) * POST_R; // just inside the rim
+    const gy = this.groundUnder(x, s.y, z, POST_MAX);
+    if (gy === null || s.y - gy < POST_GAP) return null;
+    for (const id of this.near(x - 0.3, z - 0.3, x + 0.3, z + 0.3)) {
+      const pc = this.pieces.get(id);
+      if (pc.rec.bp || pc.min.y > s.y - 0.12 || pc.max.y < gy + 0.05 || x < pc.min.x - 0.2 || x > pc.max.x + 0.2 || z < pc.min.z - 0.2 || z > pc.max.z + 0.2) continue;
+      if (pc.t === 'pole' && pc.min.y > gy + 0.02) continue;                      // an old leg that no longer reaches the ground
+      if (pc.t === 'pole' || pc.t === 'floor' || PIECES[pc.t].upright || PIECES[pc.t].stairs || PIECES[pc.t].fixed) return null;
+    }
+    return { x, z, y0: gy - POST_SINK, y1: s.y, m: s.m };
+  }
+  floorSquare(pc) { return { x0: pc.min.x, z0: pc.min.z, x1: pc.max.x, z1: pc.max.z, y: pc.min.y, m: pc.m, walls: this.onWalls(pc) }; }
+  // Work the posts out again after something was built or taken down (call it once the ground has been cut).
+  updateProps() {
+    const floors = [], all = new Set();
+    for (const pc of this.pieces.values()) {
+      if (pc.t !== 'floor' || pc.axes[1].y < 0.99 || Math.max(Math.abs(pc.axes[0].x), Math.abs(pc.axes[0].z)) < 0.99) continue;
+      const f = this.floorSquare(pc);
+      floors.push(f); all.add(`${((f.x0 + f.x1) / 2).toFixed(1)},${((f.z0 + f.z1) / 2).toFixed(1)},${f.y.toFixed(1)}`);
+    }
+    if (this.propDirty.length > 60) this.propCache.clear();
+    else if (this.propDirty.length) for (const [k, v] of this.propCache) for (const d of this.propDirty) if (v.x > d[0] - 2.2 && v.x < d[2] + 2.2 && v.z > d[1] - 2.2 && v.z < d[3] + 2.2) { this.propCache.delete(k); break; }
+    this.propDirty.length = 0;
+    const next = new Map();
+    this.props = []; this.propGrid.clear(); this.propColliders.length = 0;
+    for (const [k0, s] of this.postSpots(floors, all)) {
+      const k = `${k0}|${s.held ? 1 : 0}${Math.sign(s.dx)}${Math.sign(s.dz)}`;
+      const c = this.propCache.get(k) || { x: s.x, z: s.z, post: this.postAt(s) };
+      next.set(k, c);
+      if (!c.post) continue;
+      this.props.push(c.post);
+      if (c.post.y1 - c.post.y0 - POST_SINK > 0.7) this.propColliders.push({ // (you step up onto anything lower: a stub mustn't trip you)
+        x: c.post.x, z: c.post.z, r: POST_R, y: c.post.y0, h: c.post.y1 - c.post.y0 });
+      const g = `${Math.floor(c.post.x / CELL)},${Math.floor(c.post.z / CELL)}`;
+      if (!this.propGrid.has(g)) this.propGrid.set(g, []);
+      this.propGrid.get(g).push(c.post);
+    }
+    this.propCache = next;
+    this.drawProps();
+  }
+  propsNear(x, z, r) {
+    const out = [];
+    if (!this.props.length) return out;
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
+      const s = this.propGrid.get(`${cx},${cz}`);
+      if (s) for (const q of s) if (Math.hypot(q.x - x, q.z - z) < r) out.push(q);
+    }
+    return out;
+  }
+  drawProps() {
+    for (const m of MATERIAL_KEYS) {
+      const list = this.props.filter((q) => q.m === m);
+      let mesh = (this.propMeshes ||= {})[m];
+      if (!mesh && !list.length) continue;
+      if (!mesh || mesh.instanceMatrix.count < list.length) {
+        if (mesh) { this.scene.remove(mesh); mesh.dispose(); }
+        mesh = this.propMeshes[m] = new THREE.InstancedMesh(this.geos[m === 'stone' || m === 'metal' ? 'pole|solid' : 'pole'], this.pieceMaterial('pole', m), Math.max(32, list.length * 2));
+        mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+        this.scene.add(mesh);
+      }
+      const c = MATERIALS[m].color, q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+      list.forEach((b, i) => {
+        mesh.setMatrixAt(i, _m.compose(p.set(b.x, b.y0, b.z), q, sc.set(1, b.y1 - b.y0, 1)));
+        const k = 0.82 + (hashString(`${b.x.toFixed(1)},${b.z.toFixed(1)}`) % 100) / 600;
+        mesh.setColorAt(i, new THREE.Color().setRGB(c[0] * k, c[1] * k, c[2] * k, THREE.SRGBColorSpace));
+      });
+      mesh.count = list.length;
+      mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   // Recalculate support for the connected structures containing `seeds`. Support is 1 on the ground and drops
   // by each piece's loss along the strongest path; at 0 or below a piece can't hold up. Returns the pieces visited.
   recompute(seeds) {
@@ -210,7 +333,8 @@ export class BuildWorld {
       for (const id of this.near(x - 1.5, z - 1.5, x + 1.5, z + 1.5)) {
         const pc = this.pieces.get(id);
         if (pc.min.y > y + 1.5 || pc.max.y < y - 1.5) continue;
-        const g = this.isGrounded(pc);
+        this.propDirty.push([x, z, x, z]);
+        const g = !!pc.rec.s || this.isGrounded(pc);
         if (g !== pc.grounded) { pc.grounded = g; changed.push(pc); }
       }
     }
@@ -227,8 +351,8 @@ export class BuildWorld {
     }
     pc.min = min; pc.max = max;
     this.setObb(pc);
-    if (this.isGrounded(pc)) return 1;
-    let best = onLegs ? 1 : -Infinity; // its own legs stand on the ground
+    if (onLegs || this.isGrounded(pc)) return 1;
+    let best = onLegs ? 1 : -Infinity; // its own posts stand on the ground
     for (const id of this.near(min.x - 0.2, min.z - 0.2, max.x + 0.2, max.z + 0.2)) {
       const o = this.pieces.get(id);
       if (o.support > best && this.touching(pc, o)) best = o.support;
@@ -262,7 +386,39 @@ export class BuildWorld {
     b.mesh = mesh;
     this.scene.add(mesh);
   }
+  // A blueprint isn't drawn with the rest: a see-through whole, and the parts there's material for so far (src/blueprint.js).
+  showBlueprint(pc) {
+    this.hideBlueprint(pc);
+    const g = pc.plan = new THREE.Group(), geo = this.geos[pc.t], cost = PIECES[pc.t].craft;
+    let need = 0, got = 0;
+    for (const [k, n] of Object.entries(cost)) { need += n; got += Math.min(n, pc.rec.bp[k] || 0); }
+    g.add(new THREE.Mesh(geo, ghostMaterial));
+    if (got) {
+      const part = geo.clone(), c = MATERIALS[pc.m].color; // (its triangles are in building order, part by part)
+      part.setDrawRange(0, Math.floor((geo.attributes.position.count / 3) * (got / need)) * 3);
+      const m = new THREE.Mesh(part, new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace) }));
+      m.castShadow = true; g.add(m); pc.planPart = m;
+    }
+    g.position.copy(pc.p); g.quaternion.copy(pc.q);
+    this.scene.add(g);
+  }
+  hideBlueprint(pc) {
+    if (!pc.plan) return;
+    this.scene.remove(pc.plan); pc.plan = null;
+    if (pc.planPart) { pc.planPart.geometry.dispose(); pc.planPart.material.dispose(); pc.planPart = null; }
+  }
+  // The last of the materials is in: it's the real thing now.
+  finish(id) {
+    const pc = this.pieces.get(id);
+    if (!pc || !pc.rec.bp) return null;
+    this.hideBlueprint(pc);
+    delete pc.rec.bp;
+    this.batchAdd(pc);
+    this.version++;
+    return pc;
+  }
   batchAdd(pc) {
+    if (pc.rec.bp) { this.showBlueprint(pc); return; }
     const b = this.batch(pc.t, pc.m);
     if (b.ids.length >= b.mesh.instanceMatrix.count) this.grow(b, b.mesh.instanceMatrix.count * 2);
     const slot = b.ids.length;
@@ -282,7 +438,7 @@ export class BuildWorld {
     const pc = this.pieces.get(id);
     if (!pc) return null;
     pc.h = Math.max(0, Math.min(pc.maxH, h)); pc.rec.h = pc.h;
-    this.tint(pc);
+    if (!pc.rec.bp) this.tint(pc);
     return pc;
   }
   // Open or close a door: rebuilt in place (same id, same health).
@@ -302,12 +458,14 @@ export class BuildWorld {
   pieceAt(x, y, z) {
     for (const id of this.near(x, z, x, z)) {
       const pc = this.pieces.get(id);
+      if (pc.rec.bp) continue; // you walk through a blueprint
       if (x < pc.min.x || x > pc.max.x || y < pc.min.y || y > pc.max.y || z < pc.min.z || z > pc.max.z) continue;
       if (insideLocal(pc.t, pc.l, _v2.set(x, y, z).applyMatrix4(pc.inv))) return pc;
     }
     return null;
   }
   batchRemove(pc) {
+    if (pc.rec.bp) { this.hideBlueprint(pc); return; }
     const b = this.batches.get(`${pc.t}|${pc.m}`);
     if (!b) return;
     const last = b.ids.length - 1, slot = pc.slot;
@@ -384,10 +542,13 @@ export class BuildWorld {
     const n = new THREE.Vector3(); n.setComponent(axis, sign);
     return { t: tmin, normal: n };
   }
-  raycast(origin, dir, far) {
+  // solid: look through blueprints (and anything else that wouldn't stop you).
+  raycast(origin, dir, far, solid = false) {
     let best = null;
     for (const id of this.alongRay(origin, dir, far)) {
-      const pc = this.pieces.get(id), h = this.rayPiece(pc, origin, dir, far);
+      const pc = this.pieces.get(id);
+      if (solid && pc.rec.bp) continue;
+      const h = this.rayPiece(pc, origin, dir, far);
       if (h && (!best || h.t < best.distance)) best = { piece: pc, distance: h.t, normalLocal: h.normal };
     }
     if (!best) return null;
@@ -400,7 +561,7 @@ export class BuildWorld {
     _v.set(x, y, z);
     for (const id of ids || this.near(x, z, x, z)) {
       const pc = this.pieces.get(id);
-      if (noStairs && pc.t === 'stairs') continue;
+      if (pc.rec.bp || (noStairs && pc.t === 'stairs')) continue;
       if (x < pc.min.x - margin || x > pc.max.x + margin || y < pc.min.y - margin || y > pc.max.y + margin || z < pc.min.z - margin || z > pc.max.z + margin) continue;
       if (insideLocal(pc.t, pc.l, _v2.set(x, y, z).applyMatrix4(pc.inv), margin)) return true;
     }
@@ -418,6 +579,7 @@ export class BuildWorld {
       o.set(x + ox * radius, fromY, z + oz * radius);
       for (const id of ids) {
         const pc = this.pieces.get(id);
+        if (pc.rec.bp) continue;
         if (o.x < pc.min.x || o.x > pc.max.x || o.z < pc.min.z || o.z > pc.max.z || pc.min.y > fromY || pc.max.y < fromY - maxDown) continue;
         if (ramp && PIECES[pc.t].stairs) {
           if (ox || oz) continue; // the middle of the feet only: the edge of the body would climb ahead of you
@@ -434,7 +596,7 @@ export class BuildWorld {
     }
     return best;
   }
-  dispose() { for (const b of this.batches.values()) { this.scene.remove(b.mesh); b.mesh.dispose(); } }
+  dispose() { for (const m of Object.values(this.propMeshes || {})) { this.scene.remove(m); m.dispose(); } for (const b of this.batches.values()) { this.scene.remove(b.mesh); b.mesh.dispose(); } }
 }
 
 // Slab test of a local ray (o, d) against a box: { t (entry), tmax, axis (-1 if it starts inside), sign } or null.
@@ -519,12 +681,15 @@ export class BuildTool {
     this.type = 'floor'; this.material = 'wood';
     this.pick = Object.fromEntries(Object.keys(BUILD_GROUPS).map((g) => [g, BUILD_GROUPS[g][0]])); // the piece each slot offers
     this.turn = 0;             // quarter turns (R) for stairs, roofs, roof ends and doorways
-    this.yaw = 0;              // furniture: free turn (wheel)
+    this.side = 0;             // furniture stands along the grid, one way or the other (R or the wheel), like a wall
+    this.yaw = 0;              // which way that is, in degrees (cable: any angle)
+    this.blueprint = false;    // placing a blueprint: it costs nothing to put down
     this.len = {}; this.anchor = {};
     for (const t of PIECE_KEYS) { this.len[t] = PIECES[t].len; this.anchor[t] = 0; }
     try {
       const saved = JSON.parse(localStorage.getItem(TOOL_KEY) || '{}');
       if (MATERIALS[saved.material]) this.material = saved.material;
+      if (saved.side === 1) this.side = 1;
       for (const [g, t] of Object.entries(saved.pick || {})) if (BUILD_GROUPS[g]?.includes(t)) this.pick[g] = t;
     } catch { /* no storage: start fresh */ }
     this.active = false;
@@ -541,7 +706,7 @@ export class BuildTool {
     this.marker.renderOrder = 4; this.marker.visible = false; scene.add(this.marker);
     this.removeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.7, depthTest: false }));
     this.removeBox.matrixAutoUpdate = false; this.removeBox.visible = false; this.removeBox.renderOrder = 4; scene.add(this.removeBox);
-    this.extraGhosts = []; // legs and doors that come with a piece
+    this.extraGhosts = []; // posts and doors that come with a piece
     this.plan = null; this.cooldown = 0;
   }
   get grid() { return !!PIECES[this.type].grid; }
@@ -553,15 +718,16 @@ export class BuildTool {
     if (type) this.type = type;
     if (!v) { for (const g of [...Object.values(this.ghosts), ...this.extraGhosts]) g.visible = false; this.marker.visible = false; this.removeBox.visible = false; this.plan = null; }
   }
-  resetRotation(camYaw) { this.yaw = Math.round((THREE.MathUtils.RAD2DEG * camYaw) / TURN_STEP) * TURN_STEP; }
-  // Picking up a piece: furniture faces you; grid pieces start unturned.
+  // Furniture keeps the way the last one stood; a cable starts out pointing away from you.
+  resetRotation(camYaw) { this.yaw = PIECES[this.type].elec === 'cable' ? Math.round((THREE.MathUtils.RAD2DEG * camYaw) / 90) * 90 + 90 : this.side * 90; }
+  // Picking up a piece: grid pieces start unturned.
   restoreRotation(t, camYaw) { this.resetRotation(camYaw); this.turn = 0; }
   remember() {
-    try { localStorage.setItem(TOOL_KEY, JSON.stringify({ material: this.material, pick: this.pick })); } catch { /* storage full or blocked */ }
+    try { localStorage.setItem(TOOL_KEY, JSON.stringify({ material: this.material, pick: this.pick, side: this.side })); } catch { /* storage full or blocked */ }
   }
 
   // Keys while building. Grid pieces: wheel picks the piece (wall, doorway, window...), R turns it a quarter, V the
-  // material. Furniture: wheel turns it, R faces it to you.
+  // material. Furniture: R (or the wheel) turns it between the grid's two directions. Cable: the wheel turns it freely.
   handleKeys(inp, camYaw) {
     let changed = false;
     if (this.grid) {
@@ -573,9 +739,10 @@ export class BuildTool {
       if (inp.pressed('KeyR')) this.turn = (this.turn + 1) % 4;
     } else {
       const shift = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
-      if (inp.wheel && shift && PIECES[this.type].elec === 'cable') this.len[this.type] = Math.max(LEN_MIN, Math.min(6, this.len[this.type] - inp.wheel * LEN_STEP)); // a cable's length
+      if (PIECES[this.type].elec !== 'cable') { if (inp.wheel || inp.pressed('KeyR')) { this.side = 1 - this.side; this.yaw = this.side * 90; changed = true; } }
+      else if (inp.wheel && shift) this.len[this.type] = Math.max(LEN_MIN, Math.min(6, this.len[this.type] - inp.wheel * LEN_STEP)); // a cable's length
       else if (inp.wheel) this.yaw = ((this.yaw + inp.wheel * TURN_STEP) % 360 + 360) % 360;
-      if (inp.pressed('KeyR')) this.resetRotation(camYaw);
+      else if (inp.pressed('KeyR')) this.yaw = (Math.round(this.yaw / 90) * 90 + 90) % 360;
     }
     if (inp.pressed('KeyV')) { this.material = MATERIAL_KEYS[(MATERIAL_KEYS.indexOf(this.material) + 1) % MATERIAL_KEYS.length]; changed = true; }
     if (changed) this.remember();
@@ -708,29 +875,28 @@ export class BuildTool {
       }
       if (low < L) { slot.y = low + 0.02; pos = fitSlot(t, l, q, slot); }
     }
-    // what comes with it: legs under a floor over falling ground, a door in a doorway
+    // what comes with it: posts under a floor over falling ground, a door in a doorway
     const extras = [];
     if (t === 'floor') {
       const key = `${pos.x.toFixed(2)},${pos.y.toFixed(2)},${pos.z.toFixed(2)}|${w.version}`;
-      const legs = this.cache('legs', key) || this.cache('legs', key, this.legsFor(l, pos, q, terrain));
-      for (const lg of legs) extras.push({ t: 'pole', l: lg.l, pos: lg.pos.clone(), q: lg.q.clone() });
+      for (const b of this.cache('posts', key) || this.cache('posts', key, this.postsFor(pos))) extras.push({ t: 'pole', l: b.y1 - b.y0, pos: new THREE.Vector3(b.x, b.y0, b.z), q: new THREE.Quaternion(), post: true });
     }
     if (t === 'doorway') extras.push({ t: 'door', l: DOOR_W, pos: new THREE.Vector3(DOOR_X, 0, 0).applyQuaternion(q).add(pos), q: q.clone() });
     // validity
     const costs = pieceCosts(t, l, this.material).map((c) => ({ ...c }));
-    for (const ex of extras) for (const c of pieceCosts(ex.t, ex.l, this.material)) { const o = costs.find((x) => x.res === c.res); if (o) o.n += c.n; else costs.push({ ...c }); }
+    for (const ex of extras) if (!ex.post) for (const c of pieceCosts(ex.t, ex.l, this.material)) { const o = costs.find((x) => x.res === c.res); if (o) o.n += c.n; else costs.push({ ...c }); }
     const missing = inv ? costs.find((c) => (inv[c.res] || 0) < c.n) : null;
-    const legs = extras.filter((e) => e.t === 'pole').length;
-    const support = w.previewSupport(t, this.material, l, pos, q, legs > 0);
+    const posts = extras.filter((e) => e.post), stands = posts.some((e) => e.l - POST_SINK <= POST_HOLD);
+    const support = w.previewSupport(t, this.material, l, pos, q, stands);
     const center = PIECES[t].box(l).min.clone().add(PIECES[t].box(l).max).multiplyScalar(0.5).applyQuaternion(q).add(pos);
     let why = '';
     if (center.distanceTo(origin) > REACH_GRID + 2.5) why = 'Too far';
     else if (this.occupied(t, l, pos, q)) why = 'Already built';
     else if (bodyCheck && this.overlapsBody(t, l, pos, q, bodyCheck)) why = 'You are in the way';
     else if (support <= 0) why = 'Not enough support: build it next to a floor or wall that stands on the ground';
-    else if (missing) why = `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()}${legs ? ` (${legs > 1 ? `${legs} legs` : 'a leg'} included)` : ''} (you have ${inv[missing.res] || 0}). V changes the material.`;
+    else if (missing) why = `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0}). V changes the material.`;
     const pieceAimed = hitP && (!hitT || hitP.distance <= hitT.distance + 0.05 || (hitP.distance - hitT.distance < 1.5 && w.nearBox(hitP.piece, hitT.point, 0.25, 0.8)));
-    this.plan = { t, l, m: this.material, pos, q, slot, attach: gp ? [gp.id] : ['t'], level: plane || gp ? null : (t === 'floor' ? L : null), extras, legs: extras.filter((e) => e.t === 'pole'), valid: !why, why, costs, support, hitPiece: pieceAimed ? hitP.piece : null, grid: true };
+    this.plan = { t, l, m: this.material, pos, q, slot, attach: gp ? [gp.id] : ['t'], level: plane || gp ? null : (t === 'floor' ? L : null), extras, legs: posts, stands, valid: !why, why, costs, support, hitPiece: pieceAimed ? hitP.piece : null, grid: true };
     return this.plan;
   }
   // Cutting a window or doorway into a built wall: no wood needed (you take boards out), and it stays standing.
@@ -765,7 +931,7 @@ export class BuildTool {
     }
     return best ? best.y : lvl;
   }
-  // Small caches for measurements that aiming repeats every frame (the ground; legs until something is built).
+  // Small caches for measurements that aiming repeats every frame (the ground; posts until something is built).
   cache(name, key, value) {
     const c = (this.caches ||= {})[name] ||= new Map();
     if (value === undefined) return c.get(key);
@@ -858,7 +1024,8 @@ export class BuildTool {
     } else { target = origin.clone().addScaledVector(dir, 3.5); attach = []; floating = true; }
     const anchors = def.anchors(l), anc = anchors[this.anchor[t] % anchors.length];
     const pos = target.clone().sub(anc.p.clone().applyQuaternion(q));
-    const costs = pieceCosts(t, l, this.material).map((c) => ({ ...c }));
+    const plan = this.blueprint && BLUEPRINTS.includes(t);
+    const costs = plan ? [] : pieceCosts(t, l, this.material).map((c) => ({ ...c }));
     const missing = inv ? costs.find((c) => (inv[c.res] || 0) < c.n) : null;
     const support = floating ? -1 : w.previewSupport(t, this.material, l, pos, q);
     let why = '';
@@ -870,7 +1037,7 @@ export class BuildTool {
     else if (support <= 0) why = 'Not enough support';
     else if (missing) why = def.craft ? `Needs ${costs.map((c) => `${c.n} ${c.res}`).join(' + ')}` : `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0})`;
     const pieceAimed = hitP && (!hitT || hitP.distance <= hitT.distance + 0.05 || (hitP.distance - hitT.distance < 1.5 && w.nearBox(hitP.piece, hitT.point, 0.25, 0.8)));
-    this.plan = { t, l, m: this.material, pos, q, attach, snapped, level: null, extras: [], legs: [], valid: !why, why, target, costs, support, hitPiece: pieceAimed ? hitP.piece : null };
+    this.plan = { t, l, m: this.material, pos, q, attach, snapped, blueprint: plan, level: null, extras: [], legs: [], valid: !why, why, target, costs, support, hitPiece: pieceAimed ? hitP.piece : null };
     return this.plan;
   }
 
@@ -886,7 +1053,7 @@ export class BuildTool {
       const gy = terrain.groundAt(p.x, p.y + 4, p.z, 12);
       if (gy == null) { this.missed = (this.missed || 0) + 1; continue; }
       lo = Math.min(lo, gy);
-      if (i % 2 === 0 && j % 2 === 0) hi = Math.max(hi, gy);
+      hi = Math.max(hi, gy); // it's anchored to the highest ground under it
     }
     if (hi === -Infinity) return null;
     const want = Math.max(lo, hi - SETTLE_MAX) + thick, minTop = hi - LEVEL + thick, maxTop = hi + 0.05 + thick;
@@ -896,22 +1063,18 @@ export class BuildTool {
     pos.y += top - (pos.y + b.max.y);
     return +top.toFixed(2);
   }
-  // Legs (round posts) under a flat floor's corners wherever the ground is 12 cm to LEG_MAX below and nothing else
-  // stands under that corner already.
-  legsFor(l, pos, q, terrain) {
-    if (_v.set(0, 1, 0).applyQuaternion(q).y < 0.99) return [];
-    const w = this.world, out = [], c = new THREE.Vector3();
-    for (const x of l > 3.5 ? [LEG_R, l / 2, l - LEG_R] : [LEG_R, l - LEG_R]) for (const z of [LEG_R, GRID - LEG_R]) {
-      c.set(x, -T / 2, z).applyQuaternion(q).add(pos);
-      if (w.pointInside(c.x, c.y - 0.06, c.z, 0.12)) continue;        // on (or right beside) a wall, post, leg or floor
-      const gy = terrain.groundAt(c.x, c.y + 1.5, c.z, LEG_MAX + 1.6);
-      if (gy == null) continue;
-      const gap = c.y - gy;
-      if (gap < 0.12 || gap > LEG_MAX) continue;                       // on the ground already, or too high up
-      if (w.groundAt(c.x, c.y - 0.02, c.z, gap, 0.06) > gy + 0.05) continue; // a floor below it (a room): no leg
-      const len = Math.max(LEN_MIN, Math.ceil((gap + LEG_SINK) / LEN_STEP - 1e-6) * LEN_STEP);
-      out.push({ l: len, pos: new THREE.Vector3(c.x, c.y - len, c.z), q: q.clone() });
+  // The posts a floor put here would stand on (its neighbours' shared corners included).
+  postsFor(pos) {
+    const w = this.world, y = pos.y - T / 2, me = { x0: pos.x, z0: pos.z, x1: pos.x + GRID, z1: pos.z + GRID, y, m: this.material, walls: false };
+    const all = new Set(), near = [me], key = (f) => `${((f.x0 + f.x1) / 2).toFixed(1)},${((f.z0 + f.z1) / 2).toFixed(1)},${f.y.toFixed(1)}`;
+    all.add(key(me));
+    for (const id of w.near(me.x0 - 1, me.z0 - 1, me.x1 + 1, me.z1 + 1)) {
+      const pc = w.pieces.get(id);
+      if (PIECES[pc.t].upright && Math.abs(pc.max.y - (y + T)) < 0.3 && pc.max.x > me.x0 - 0.1 && pc.min.x < me.x1 + 0.1 && pc.max.z > me.z0 - 0.1 && pc.min.z < me.z1 + 0.1) return []; // it lies on a wall
+      if (pc.t === 'floor' && Math.abs(pc.min.y - y) < 0.05) { const f = w.floorSquare(pc); all.add(key(f)); near.push(f); }
     }
+    const out = [];
+    for (const s of w.postSpots(near, all).values()) if (s.x > me.x0 - 0.1 && s.x < me.x1 + 0.1 && s.z > me.z0 - 0.1 && s.z < me.z1 + 0.1) { const b = w.postAt(s); if (b) out.push(b); }
     return out;
   }
   overlapsBody(t, l, pos, q, body) {
@@ -955,28 +1118,30 @@ export class BuildTool {
       p: p.pos.toArray().map((x) => +x.toFixed(3)),
       q: p.q.toArray().map((x) => +x.toFixed(5)),
       a: p.attach.slice(0, 4),
+      ...(p.t === 'floor' && p.stands ? { s: 1 } : {}), // it stands on posts of its own
+      ...(p.blueprint ? { bp: 1 } : {}),
     };
   }
-  // What comes with the piece just placed (send them after it): a floor's legs, a doorway's door.
+  // What comes with the piece just placed (send it after it): a doorway's door. (A floor's posts are worked out: updateProps.)
   extraRecords(mainId) {
-    return (this.plan?.extras || []).map((ex) => ({
+    return (this.plan?.extras || []).filter((ex) => !ex.post).map((ex) => ({
       id: newId(), t: ex.t, m: this.plan.m, l: ex.l,
-      p: ex.pos.toArray().map((x) => +x.toFixed(3)), q: ex.q.toArray().map((x) => +x.toFixed(5)), a: ex.t === 'pole' ? [mainId, 't'] : [mainId],
+      p: ex.pos.toArray().map((x) => +x.toFixed(3)), q: ex.q.toArray().map((x) => +x.toFixed(5)), a: [mainId],
     }));
   }
   describe() {
     const t = this.type, p = this.plan, def = PIECES[t];
-    if (!this.grid) return `${def.name}${def.elec === 'cable' ? ` ${this.len[t].toFixed(2)} m` : ''} · turned ${Math.round(this.yaw)}° · wheel turns it · Esc or a hotbar key to cancel`;
+    if (!this.grid) return (def.elec === 'cable' ? `${def.name} ${this.len[t].toFixed(2)} m · turned ${Math.round(this.yaw)}°` : `${def.name}${this.blueprint ? ' blueprint · free to put down, add the materials after' : ''}`);
     const list = BUILD_GROUPS[groupOf(t)] || [t];
     const pick = list.length > 1 ? ` (${list.map((x) => (x === t ? `[${PIECES[x].name}]` : PIECES[x].name)).join(' · ')})` : '';
     const cost = p?.costs?.length ? p.costs.map((c) => `${c.n}`).join('+') : pieceCost(t, def.len, this.material);
     const sup = p && p.valid && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
-    const lvl = (p && p.level != null ? ` · level ${p.level.toFixed(1)} m` : '') + (p?.legs?.length ? ` · +${p.legs.length} leg${p.legs.length > 1 ? 's' : ''}` : '') + (t === 'doorway' ? ' · with a door' : '');
+    const lvl = (p && p.level != null ? ` · level ${p.level.toFixed(1)} m` : '') + (p?.legs?.length ? ` · on ${p.legs.length} post${p.legs.length > 1 ? 's' : ''}` : '') + (t === 'doorway' ? ' · with a door' : '');
     if (p?.cut) return `${def.name}${pick} · cut into this wall (free)${t === 'doorway' ? ' · with a door' : ''}`;
     return `${def.name}${pick} · ${MATERIALS[this.material].name} ×${cost}${lvl}${sup}`;
   }
   keysHelp() {
-    if (!this.grid) return PIECES[this.type].elec === 'cable' ? 'Wheel turn · Shift+Wheel length · Esc cancel' : 'Wheel turn · R face me · Esc cancel';
+    if (!this.grid) return PIECES[this.type].elec === 'cable' ? 'Wheel turn · R quarter turn · Shift+Wheel length · any hotbar key: cancel' : 'Left click: put it down · R turn · any hotbar key: cancel';
     const list = BUILD_GROUPS[groupOf(this.type)] || [];
     const turn = ['stairs', 'roof', 'triangle', 'doorway'].includes(this.type) ? ' · R turn' : '';
     return `${list.length > 1 ? 'Wheel: pick the piece · ' : ''}Left click build${turn} · V material · Middle click copy · Axe breaks`;

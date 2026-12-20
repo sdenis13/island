@@ -66,14 +66,14 @@ export function predatorStep(mobs, m, def, dt, players, fires, events) {
       goal = target.pos; speed = def.charge;
       if (sharky || (def.water && m.inWater)) speed = def.swim || def.charge;
       // close enough: wind up, then strike if still in reach
-      if (d < def.reach + def.radius * 0.5 && m.cool <= 0 && m.wind <= 0) m.wind = def.wind;
+      if (d < def.reach + def.radius * 0.5 && m.cool <= 0 && m.wind <= 0 && !mobs.wallBetween(m, def, target.pos)) m.wind = def.wind;
     }
   }
   if (m.wind > 0) { // the lunge: it keeps coming as it strikes, so walking away doesn't save you
     m.wind -= dt; speed *= 1.1;
     if (m.wind <= 0) {
       m.cool = def.cool; m.anim = 1;
-      if (target && target.pos.distanceTo(m.pos) < def.reach + def.radius * 0.5 + 0.9) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type, venom: def.venom });
+      if (target && target.pos.distanceTo(m.pos) < def.reach + def.radius * 0.5 + 0.9 && !mobs.wallBetween(m, def, target.pos)) events.push({ to: target.id, dmg: def.dmg, from: [m.pos.x, m.pos.z], by: m.type, venom: def.venom });
     }
   }
   if (!target) { // potter about its patch; head back if it strayed
@@ -86,7 +86,7 @@ export function predatorStep(mobs, m, def, dt, players, fires, events) {
     const fd = Math.hypot(f.x - m.pos.x, f.z - m.pos.z);
     if (fd < 7) { goal = tmp.set(m.pos.x - f.x, 0, m.pos.z - f.z).normalize().multiplyScalar(4).add(m.pos).clone(); speed = def.charge * 0.7; break; }
   }
-  const moved = mobs.step(m, goal, speed, dt);
+  const moved = target && !sharky ? mobs.navigate(m, goal, speed, dt) : mobs.step(m, goal, speed, dt); // chasing: round walls, in through open doors (src/nav.js)
   if (!moved && goal && !target) m.wander = null;
   if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) mobs.remove(m.id);
 }

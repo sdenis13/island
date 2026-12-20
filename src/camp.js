@@ -155,11 +155,12 @@ export class Camp {
   // Offline there's no server: work out what it would have said.
   offline(op) {
     const now = this.now;
+    if (op.op === 'feed') return this.game.bp.offlineFeed(op);
     if (op.op === 'hit') { // the axe on a piece: at 0 it breaks
       const pc = this.game.build.pieces.get(op.id);
       if (!pc) return null;
       if (pc.t === 'chest' && this.count(pc.rec.items)) { this.game.hud.toast('Empty the chest before you break it', 2); return null; }
-      const h = pc.h - op.dmg;
+      const h = pc.rec.bp ? 0 : pc.h - op.dmg; // a blueprint comes down at a touch
       return h > 0 ? { op: 'hp', id: op.id, h: Math.round(h) } : { op: 'del', id: op.id, c: 1, broke: 1 };
     }
     if (op.op !== 'collect' && op.op !== 'chest' && op.op !== 'compost' && op.op !== 'add' && op.op !== 'del') return op; // the rest go straight back
@@ -181,6 +182,7 @@ export class Camp {
       if (have + op.n) items[op.k] = have + op.n; else delete items[op.k];
       return { ...op, items };
     }
+    if (op.op === 'add' && op.pc?.bp) op.pc.bp = {}; // a blueprint starts empty
     if (op.op === 'add' && op.pc) { // a fresh trap starts catching now; a chest starts empty
       if (TRAPS[op.pc.t]) op.pc.c = now;
       if (op.pc.t === 'chest') op.pc.items = {};

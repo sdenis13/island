@@ -145,7 +145,7 @@ export class Guide {
     <p class="note">Fish let you come nearer if you don't sprint. Sharks hunt in the deep water, and the reef sharks off the Coral Atoll are the worst.</p>`;
   }
   electricity() {
-    return `<p>Everything is built at a <b>workbench</b> (${key('Tab')} → Electricity) and placed like furniture. Machines that touch are wired together; <b>cable</b> joins the rest. Each machine has a terminal: a copper stud low on one side.</p>
+    return `<p>The machines are <b>blueprints</b> (${key('Tab')} → Electricity): put one down where it should stand and hold ${key('E')} on it to add its materials. Cable is made at a <b>workbench</b>. Machines that touch are wired together; <b>cable</b> joins the rest. Each machine has a terminal: a copper stud low on one side.</p>
     ${table(['Machine', 'What it does', 'Costs'], ['windmill', 'battery', 'compressor', 'lamp', 'cable'].map((t) => [`<b>${PIECES[t].name}</b>`, { windmill: 'Makes power when the wind blows (more up high): up to about 1.6 units a second.', battery: `Stores ${BATTERY_CAP} units for calm spells and nights.`, compressor: `Fills your dive tank (${key('E')}): 1 unit gives ${AIR_PER_UNIT} s of air, at up to 2 units a second.`, lamp: `Lights up at dusk when it has power (${LAMP_DRAW} units a second).`, cable: 'Carries power. Each length is up to 4 m.' }[t], list(PIECES[t].craft)]))}
     <h3>Laying cable</h3><ol><li>Craft cable at the workbench (1 copper wire + 1 resin make 3 lengths).</li>
       <li>${key('Tab')} → <b>Lay cable</b>. Aim at a machine's copper terminal: the cable's end snaps onto it. ${key('Shift')}+wheel sets the length, the wheel turns it.</li>
@@ -157,7 +157,7 @@ export class Guide {
     return `<p>You've washed up on an archipelago with nothing but an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
     <h3>Your first day</h3><ol>
       <li><b>Gather.</b> Hold the axe (${key('2')}) and chop palms for palm wood, cut bushes for fibre, pick up driftwood on the beach. Some palms have <b>coconuts</b>: ${key('E')} shakes them down. They're your first water.</li>
-      <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks rafts and iron tools; a <b>campfire</b> cooks food and keeps the sea-folk away.</li>
+      <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks iron tools and cable; a <b>campfire</b> cooks food and keeps the sea-folk away.</li>
       <li><b>Build.</b> Pick a piece (${key('4')}–${key('7')}) and click to place it. Everything sits on a 3 m grid; the wheel picks the kind of piece (wall, doorway, window...), ${key('R')} turns it.</li>
       <li><b>Before night.</b> The conch maidens come out of the sea after dark. Have a fire, walls, a spear (${key('3')}) and a bed (wake up there if you die).</li>
       <li><b>Plant a garden.</b> Craft a garden bed and plant what you gather; it keeps growing while you're away.</li>
@@ -183,8 +183,9 @@ export class Guide {
   }
 
   crafting() {
-    const rows = RECIPES.map((r) => [`<b>${r.name}</b>`, list(r.needs), r.bench ? 'Workbench' : r.fire ? 'Campfire' : r.place ? 'Place it' : 'Anywhere', r.desc]);
-    return `<p>Press ${key('Tab')} to open crafting. Some things need a workbench or a campfire nearby. Furniture is placed like a building piece after you craft it.</p>${table(['Item', 'Needs', 'Where', 'Notes'], rows)}`;
+    const rows = RECIPES.map((r) => [`<b>${r.name}</b>`, list(r.needs), r.bench ? 'Workbench' : r.blueprint ? 'Blueprint' : r.fire ? 'Campfire' : r.place ? 'Place it' : 'Anywhere', r.desc]);
+    return `<p>Press ${key('Tab')} to open crafting. Some things need a workbench or a campfire nearby. Furniture is placed like a building piece after you craft it, along the grid; ${key('R')} turns it.</p>
+    <p>Rafts and machines are <b>blueprints</b>: put the see-through plan down where you want it (it's free), then look at it and hold ${key('E')} to add materials. It turns solid as you go, and friends can add to it too. Changed your mind? The axe takes a machine's blueprint down and gives back what you put in.</p>${table(['Item', 'Needs', 'Where', 'Notes'], rows)}`;
   }
 
   building() {
@@ -197,18 +198,18 @@ export class Guide {
     ${table(['Piece', 'Cost'], rows)}
     <h3>How to build</h3><ul>
       <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('5')}; roof and roof end on ${key('7')}. A doorway comes with its door (${key('E')} opens it).</li>
-      <li><b>Floors on the ground</b> sit on a height level (every 0.5 m), so floors next to each other line up. On a slope a floor stays level and grows legs down to the ground.</li>
+      <li><b>Floors on the ground</b> sit on a height level (every 0.5 m), so floors next to each other line up. On a slope a floor stays level, resting on the highest ground under it, and stands on <b>posts</b> wherever it would hang in the air. The posts are free, and they follow your deck as it grows.</li>
       <li>Standing on your floor, aim past its edge to carry on outwards at the same height.</li>
       <li><b>Walls:</b> look at the edge of a floor. Aim at the top half of a wall for the wall above it.</li>
       <li><b>Upstairs:</b> aim at the top half of a wall with a floor to lay the next storey's floor on top of it.</li>
       <li><b>Roofs:</b> aim at the top of a wall: the roof goes over the house, rising from that wall. Do the same from the opposite wall and the two meet at the ridge. Close the ends with <b>roof ends</b>, aimed at the wall under the roof's side.</li>
       <li><b>Stairs</b> climb away from you; ${key('R')} turns them (and roofs) a quarter. ${key('V')} changes the material, ${key('Middle click')} copies a piece you look at.</li></ul>
     <h3>Materials</h3>${table(['Material', 'Made from', 'Health'], mats)}
-    <h3>Support</h3><p>Everything must connect back to the ground. Walls carry weight well; floors sticking out with nothing under them don't. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
+    <h3>Support</h3><p>Everything must connect back to the ground. Walls carry weight well. A floor over a drop stands on its own posts if the ground is less than 8 m below; over anything deeper it hangs from its neighbours, and that only reaches a few squares. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
   }
 
   defence() {
-    return `<p>After dark, the <b>conch maidens</b> come up out of the sea: a woman's body in a great spiral shell, walking on long crab legs (${MOB.crawler.hp} health, ${MOB.crawler.dmg} damage a strike). They keep away from campfires.</p>
+    return `<p>After dark, the <b>conch maidens</b> come up out of the sea: a woman's body in a great spiral shell, walking on long crab legs (${MOB.crawler.hp} health, ${MOB.crawler.dmg} damage a strike). They keep away from campfires. Walls stop them, but they walk round looking for a way in: an open door, a gap, or the stairs to your deck.</p>
     <ul><li>Hit one and she pulls into her shell for a couple of seconds: only ${Math.round(SHELL.closed * 100)}% of a blow gets through then. Wait for her to open.</li>
       <li>Before she strikes she opens up and <b>sings</b>. That's your moment: hits land at ${Math.round(SHELL.singing * 100)}%. Then step back.</li>
       <li>They want the rare plants back. The more of Mara's six you carry, the more come, from further away, and they go for whoever carries the most.</li></ul>
@@ -292,7 +293,7 @@ export class Guide {
   }
 
   sea() {
-    return `<p>Swim with ${key('Space')} (up) and ${key('C')} (dive). Watch your air. To reach the other islands, build a <b>raft</b> at a workbench and launch it from the crafting menu while facing open water. A <b>sail raft</b> is nearly twice as fast. ${key('M')} opens the map.</p>
+    return `<p>Swim with ${key('Space')} (up) and ${key('C')} (dive). Watch your air. To reach the other islands, build a <b>raft</b>: ${key('Tab')} → Raft puts its blueprint down, on the beach or on the water, and holding ${key('E')} adds the materials. ${key('Shift')}+${key('E')} picks a raft up (anywhere, also one that lies on land), a click puts it down again, and ${key('E')} boards it when it floats. A <b>sail raft</b> is nearly twice as fast: put its blueprint on a raft you have and it only needs the sail. ${key('M')} opens the map.</p>
     ${table(['Island', 'What you find there'], ISLANDS.map(([n, d]) => [`<b>${n}</b>`, d]))}
     <h3>Wildlife</h3><p>Gulls and frigatebirds circle the coasts, hornbills fly over the jungle, butterflies dance among the flowers and fireflies come out at night. In the water look for manta rays, spotted eagle rays, turtles, reef fish and dolphins, and keep an eye on the horizon for whales.</p>`;
   }
@@ -315,7 +316,10 @@ export class Guide {
       ['Build: cut a window or doorway into a wall', 'pick Window wall or Doorway, aim at the wall, left click'],
       ['Build: material, copy, repair', `${key('V')} · middle click · ${key('Shift')}+click`],
       ['Take a piece down', `the axe (${key('2')}), left click until it breaks`],
-      ['Raft: paddle and steer / get off / pick up', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}`],
+      ['Raft: paddle and steer / get off / pick up and carry', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}, then click to put it down`],
+      ['Carrying a raft: turn / take it apart', `${key('R')} · ${key('X')}`],
+      ['Blueprint: add materials', `look at it and hold ${key('E')}`],
+      ['Furniture: turn it', key('R')],
     ];
     return table(['Action', 'Keys'], rows);
   }

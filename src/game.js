@@ -31,6 +31,7 @@ import { Quests } from './quests.js';
 import { Drops } from './drops.js';
 import { Bow } from './bow.js';
 import { makeFire, fireTick } from './fire.js';
+import { Blueprints } from './blueprint.js';
 
 export { SLOTS };
 const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
@@ -141,7 +142,9 @@ export class Game {
     this.tool = new BuildTool(scene, this.build);
     this.player.build = this.build;
     this.build.terrain = this.terrain;
-    this.vehicles = new Vehicles(scene, this.terrain);
+    this.vehicles = new Vehicles(scene, this.terrain, this.build);
+    this.vehicles.carrier = (id) => { const a = this.avatars.list.get(id); return a?.root.visible ? a : null; };
+    this.bp = new Blueprints(this); // see-through plans you add materials to, and carrying rafts
     this.ride = null; // { v, seat } while aboard a raft
     this.landmarks = createLandmarks(scene, this.gen);
     this.mobs = new Mobs(scene, this.gen, this.terrain, this.build);
@@ -171,6 +174,7 @@ export class Game {
     this.weapon = 'spear';            // what slot 3 holds: 'spear', 'bow' or 'gun' (3 again cycles)
     this.bow = new Bow(this);
     this.net.offlineBuild = (op) => this.camp.offline(op);
+    this.net.offlineVeh = (m) => this.bp.offlineVeh(m);
     this.mobs.onFlush = (m) => { if (m.pos.distanceTo(this.player.pos) < 30) this.audio.play('flush', m.pos.clone()); };
     // traps go where they work: fish traps on the sea floor in shallow water, bird traps on land
     this.tool.placeCheck = (t, pos) => {
@@ -232,6 +236,7 @@ export class Game {
       let pc = null;
       if (op.op === 'fire' || op.op === 'collect' || op.op === 'chest' || op.op === 'compost') { this.camp.onBuild(op, from); return; }
       if (op.op === 'power') { this.power.onBuild(op); return; }
+      if (op.op === 'feed') { this.bp.onFeed(op, from); return; }
       if (op.op === 'hp') { this.build.setHp(op.id, op.h); return; }
       if (op.op === 'swap') { const sw = this.build.swapType(op.id, op.to); if (sw && !initial && sw.p.distanceTo(this.camera.position) < 40) this.audio.play('unbuild', sw.center.clone()); return; }
       if (op.op === 'toggle') { // server sends the new state; offline we flip it here
@@ -251,8 +256,9 @@ export class Game {
         if (pc && op.c) this.spawnPieceDebris(pc);
         if (pc && from === net.id && (op.broke || this.collapsing.has(op.id))) { // broken with the axe: all of it; fell down: half
           const k = op.broke ? 1 : 0.5, items = {};
-          for (const c of pieceCosts(pc.t, pc.l, pc.m)) items[c.res] = (items[c.res] || 0) + c.n * k; // halves add up over a collapse
-          if (op.broke) this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
+          const made = pc.rec.bp ? Object.entries(pc.rec.bp).map(([res, n]) => ({ res, n: n / k })) : pieceCosts(pc.t, pc.l, pc.m); // a blueprint gives back what was put in
+          for (const c of made) items[c.res] = (items[c.res] || 0) + c.n * k; // halves add up over a collapse
+          if (!made.length) { /* an empty blueprint */ } else if (op.broke) this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
           else { // a collapse: one pile for the lot (not a drop per piece), where the first piece came down
             this.bag ||= { items: {}, p: (pc.center || pc.p).clone(), t: 0.4 };
             for (const [kk, n] of Object.entries(items)) this.bag.items[kk] = (this.bag.items[kk] || 0) + n;
@@ -268,14 +274,8 @@ export class Game {
       if (pc && !initial && pc.p.distanceTo(this.camera.position) < 40) this.audio.play(op.op === 'add' ? 'build' : op.c ? 'collapse' : 'unbuild', pc.p.clone());
     });
     net.on('veh', (m, from) => {
-      if (m.op === 'add' && m.v) {
-        this.vehicles.add(m.v);
-        if (from === net.id) this.hud.toast('Raft launched: walk up and press E to board', 3);
-      } else if (m.op === 'del') {
-        const v = this.vehicles.list.get(m.id);
-        if (v && from === net.id) { this.inv[v.sail ? 'sailraft' : 'raft']++; this.invChanged = true; this.hud.toast('Raft picked up', 1.5); }
-        this.vehicles.remove(m.id);
-      } else if (m.op === 'move' && (!this.ride || this.ride.v.id !== m.id || this.ride.seat !== 0)) this.vehicles.push(m.id, m.p, m.yaw);
+      if (m.op !== 'move') this.bp.onVeh(m, from);
+      else if (!this.ride || this.ride.v.id !== m.id || this.ride.seat !== 0) this.vehicles.push(m.id, m.p, m.yaw);
     });
     net.on('seats', (seats) => this.onSeats(seats));
     net.on('gather', (id, at, from) => {
@@ -618,7 +618,7 @@ export class Game {
     const force = this.debug && this.params.has('raid');
     for (const p of players) {
       if (!p.alive || p.ride) continue;
-      const ids = [...this.build.near(p.pos.x - 16, p.pos.z - 16, p.pos.x + 16, p.pos.z + 16)].map((id) => this.build.pieces.get(id)).filter((pc) => pc.p.distanceTo(p.pos) < 16);
+      const ids = [...this.build.near(p.pos.x - 16, p.pos.z - 16, p.pos.x + 16, p.pos.z + 16)].map((id) => this.build.pieces.get(id)).filter((pc) => !pc.rec.bp && pc.p.distanceTo(p.pos) < 16);
       // carrying rare plants: they come for even a small camp, and more often
       const spec = p.spec || 0;
       if (ids.length < (force ? 1 : spec ? 6 : 12) || (!force && Math.random() > 0.5 + spec * 0.08)) continue;
@@ -678,14 +678,17 @@ export class Game {
   craft(r) {
     if (!r || canCraft(r, this.inv, this.nearBench(), this.nearFire())) return;
     if (r.story) { this.brew(); return; }
+    if (r.blueprint && !r.place) { this.toggleCraft(false); this.bp.startPlacing({ sail: r.id === 'sailraft' }); return; }
+    this.bp.cancel();
     if (r.place) { // placed like a building piece; the cost is paid when it's placed
       this.toggleCraft(false);
       this.placing = r.place;
       this.tool.setActive(true, r.place);
+      this.tool.blueprint = !!r.blueprint;
       this.tool.cooldown = 0; // the pause after the last thing you built only counts down while building: don't carry it over
       this.tool.restoreRotation(r.place, this.player.yaw);
       this.hud.setSlot(this.slot, true);
-      this.hud.toast(`Place the ${PIECES[r.place].name.toLowerCase()}: left click`, 2.5);
+      this.hud.toast(r.blueprint ? `Put the ${PIECES[r.place].name.toLowerCase()}'s blueprint where it should stand: left click` : `Place the ${PIECES[r.place].name.toLowerCase()}: left click`, 2.5);
       return;
     }
     for (const [k, n] of Object.entries(r.needs)) this.inv[k] -= n;
@@ -696,16 +699,11 @@ export class Game {
     this.audio.play('build', null);
     this.hud.toast(`Crafted: ${r.name}`, 1.5);
   }
-  launchSpot() { return this.ride ? null : this.vehicles.launchSpot(this.camera.position, this.player.yaw); }
-  craftAction(a) {
-    const sail = a === 'launch-sail', key = sail ? 'sailraft' : 'raft';
-    const spot = this.launchSpot();
-    if (!spot || this.inv[key] < 1) return;
-    this.inv[key]--; this.invChanged = true;
-    this.quests.count('launch');
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-    this.net.sendVeh({ op: 'add', v: { id, sail, p: [spot.x, spot.y, spot.z], yaw: this.player.yaw } }); // facing out to sea, like you
+  craftAction(a) { // a raft crafted before there were blueprints: from your pack
+    const item = a === 'put-sailraft' ? 'sailraft' : 'raft';
+    if (this.inv[item] < 1) return;
     this.toggleCraft(false);
+    this.bp.startPlacing({ sail: item === 'sailraft', item });
   }
   // ----- rafts -----
   onSeats(all) {
@@ -743,11 +741,14 @@ export class Game {
     if (inp.pressed('KeyE')) {
       if (this.ride) { this.leaveRaft(true); return; }
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
-      if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: E tilts it, nothing else
+      if (this.bp.carry) return; // a raft in hand (src/blueprint.js)
+      const shift = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
+      if (!this.placing && !shift && this.bp.use()) return; // adding to a blueprint, whatever you're holding
+      if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: nothing else
       if (this.camp.use()) return;
       if (this.power.use()) return;
       if (this.diving.use()) return;
-      if (this.gardenUse(inp.isDown('ShiftLeft') || inp.isDown('ShiftRight'))) return;
+      if (this.gardenUse(shift)) return;
       const door = this.aimedDoor();
       if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
       const nuts = this.aimedCoconuts();
@@ -757,7 +758,7 @@ export class Game {
         this.hud.toast(`You shake the palm: ${nuts.length > 1 ? `${nuts.length} coconuts fall` : 'a coconut falls'}`, 1.8);
         return;
       }
-      const v = this.vehicles.nearest(p.pos);
+      const v = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos);
       const bed = !v && this.nearBed();
       if (bed) {
         const first = !this.spawnPos || this.spawnPos.distanceTo(bed.p) > 0.5;
@@ -765,8 +766,8 @@ export class Game {
         if (!this.body.sleep(true) && first) this.hud.toast('You will wake up here after dying', 2.5);
       }
       if (v) {
-        if (inp.isDown('ShiftLeft') || inp.isDown('ShiftRight')) {
-          if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.net.sendVeh({ op: 'del', id: v.id });
+        if (shift || v.land) { // (a raft on land goes nowhere: E picks it up too)
+          if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.bp.startPlacing({ v });
         } else {
           const free = v.seats.findIndex((x) => !x);
           if (free < 0) this.hud.toast('The raft is full', 1.5); else this.net.sendSeat(v.id, free);
@@ -774,14 +775,18 @@ export class Game {
       }
     }
     if (!this.ride) {
+      if (this.bp.carry) return;
+      if (!this.placing) this.raftHint = this.bp.hint();
+      if (this.raftHint) return;
       if (PIECES[SLOTS[this.slot]] || this.placing) return; // building: the build hints show instead
       const door = this.aimedDoor();
       this.raftHint = this.camp.hint() || this.power.hint() || this.diving.hint();
       if (this.raftHint) return;
       const nutsHint = !door && this.aimedCoconuts();
+      let raft = null;
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (nutsHint) this.raftHint = `E: shake the palm (${nutsHint.length > 1 ? `${nutsHint.length} coconuts` : 'a coconut'} up there)`;
-      else if (this.vehicles.nearest(p.pos)) this.raftHint = 'E: board the raft  ·  Shift+E: pick it up';
+      else if ((raft = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos))) this.raftHint = raft.land ? 'E: pick up the raft and carry it to the water' : 'E: board the raft  ·  Shift+E: pick it up';
       else if (this.nearBed()) this.raftHint = `E: sleep${this.body.energy > 90 ? ' (when you are tired)' : ''}, and wake up here after dying`;
       if (!this.raftHint) this.raftHint = this.gardenHint();
       return;
@@ -935,6 +940,7 @@ export class Game {
     let same = !!old && old.size === cover.size;
     if (same) for (const [k, v] of cover) if (old.get(k) !== v) { same = false; break; }
     if (!same) { this.coverMap = cover; this.veg.setCover(cover); }
+    this.build.updateProps(); // posts under whatever still hangs over a gap
   }
 
   start() {
@@ -1012,7 +1018,7 @@ export class Game {
     this.terrain.update(p.pos.x, p.pos.z);
     this.veg.update(p.pos.x, p.pos.z);
     this.garden.update(dt, p.pos.x, p.pos.z);
-    p.colliders = this.landmarks.colliders.length || this.garden.colliders.length ? this.veg.colliders.concat(this.landmarks.colliders, this.garden.colliders) : this.veg.colliders;
+    p.colliders = this.landmarks.colliders.length || this.garden.colliders.length || this.build.propColliders.length ? this.veg.colliders.concat(this.landmarks.colliders, this.garden.colliders, this.build.propColliders) : this.veg.colliders;
 
     // sky, light, water, fog
     const phase = this.dayPhase();
@@ -1036,23 +1042,24 @@ export class Game {
 
     // hotbar
     if (!this.seedPicker.open) for (let i = 0; i < SLOTS.length; i++) {
-      if (!inp.pressed(slotKey(i))) continue;
+      if (!inp.pressed(slotKey(i)) || this.bp.slotKey()) continue;
       if (SLOTS[i] === 'spear' && this.slot === i && !this.placing) this.cycleWeapon(); // 3 again: spear -> bow -> speargun
       else this.selectSlot(i);
     }
     if (inp.pressed('KeyJ')) this.quests.toggle();
     const dir = p.lookDir();
-    const building = (!!PIECES[SLOTS[this.slot]] || !!this.placing) && playing && !this.ride;
+    const carrying = playing && this.bp.update(dt); // placing or carrying a raft: both hands full
+    const building = (!!PIECES[SLOTS[this.slot]] || !!this.placing) && playing && !this.ride && !carrying;
     if (building) this.updateBuilding(dt, dir);
     else this.tool.show(null);
     if (building && !this.placing && groupOf(this.tool.type) !== SLOTS[this.slot] && SLOTS.includes(groupOf(this.tool.type))) this.selectSlot(SLOTS.indexOf(groupOf(this.tool.type)), true); // after a middle-click copy
     this.axePiece = null;
-    if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead) this.updateAxe(dt, dir);
+    if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead && !carrying && !this.placing) this.updateAxe(dt, dir);
     this.showAxeTarget();
-    const rodSlot = SLOTS[this.slot] === 'rod' && playing && !this.placing && !this.dead;
+    const rodSlot = SLOTS[this.slot] === 'rod' && playing && !this.placing && !this.dead && !carrying;
     this.fishing.update(dt, dir, rodSlot && this.inv.rod > 0);
     if (rodSlot && !(this.inv.rod > 0) && !this.ride) this.hud.setTargetHint('Craft a fishing rod (Tab): palm wood and fibre');
-    if (SLOTS[this.slot] === 'spear' && playing && !this.dead) this.updateSpear(dt, dir);
+    if (SLOTS[this.slot] === 'spear' && playing && !this.dead && !carrying && !this.placing) this.updateSpear(dt, dir);
     this.updateMobs(dt);
     this.diving.update(dt);
     this.power.update(dt);
@@ -1063,11 +1070,11 @@ export class Game {
     this.swing = Math.max(0, this.swing - dt * 4);
     const s = Math.sin(this.swing * Math.PI);
     const walk = p.onGround ? Math.sin(p.bob) * Math.min(1, p.speed / 4) : 0;
-    const hands = !p.swimming && !this.ride && !this.dead;
+    const hands = !p.swimming && !this.ride && !this.dead && !carrying;
     this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
     this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
-    this.spear.visible = !this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'spear' && (this.inv.spear > 0 || this.inv.spearObs > 0);
-    this.bow.setVisible(!this.dead && !this.ride && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'bow');
+    this.spear.visible = !this.dead && !this.ride && !carrying && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'spear' && (this.inv.spear > 0 || this.inv.spearObs > 0);
+    this.bow.setVisible(!this.dead && !this.ride && !carrying && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'bow');
     const wl = { spear: 'Spear', bow: 'Bow', gun: 'Speargun' }[this.weaponNow()];
     if (wl !== this.wLabel) { this.wLabel = wl; this.hud.setSlotLabel(SLOTS.indexOf('spear'), wl); }
     this.spear.position.z = -0.55 - Math.sin(this.thrust * Math.PI) * 0.45;
@@ -1155,11 +1162,12 @@ export class Game {
       } else if (plan.valid) {
         const rec = tool.newRecord();
         this.net.sendBuild({ op: 'add', pc: rec });
-        for (const ex of tool.extraRecords(rec.id)) this.net.sendBuild({ op: 'add', pc: ex }); // a floor's legs, a doorway's door
+        for (const ex of tool.extraRecords(rec.id)) this.net.sendBuild({ op: 'add', pc: ex }); // a doorway's door
         tool.remember(); // the material and the piece picked on this slot, for next time
         if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
         tool.cooldown = 0.12; this.swing = 1;
-        this.quests.count('build', plan.t);
+        if (plan.blueprint) this.hud.toast('Blueprint down: look at it and hold E to add materials', 3.5);
+        else this.quests.count('build', plan.t);
         // cable keeps coming while you have some (lay a run length by length); everything else is placed once
         if (this.placing && !(PIECES[this.placing].repeat && pieceCosts(this.placing, 1, 'wood').every((c) => this.inv[c.res] >= c.n))) { this.placing = null; this.selectSlotForce(this.slot); }
       } else this.hud.toast(plan.why, 1.2);
@@ -1169,7 +1177,7 @@ export class Game {
     const g = groupOf(tool.type);
     if (g && !this.placing && this.slotLabels?.[g] !== tool.type) { (this.slotLabels ||= {})[g] = tool.type; this.hud.setSlotLabel(SLOTS.indexOf(g), PIECES[tool.type].name); }
     const hp = target ? ` (${Math.ceil(target.h)}/${target.maxH})` : '';
-    this.hud.setTargetHint(target ? `${PIECES[target.t].name}${hp}  ·  Left click: build  ·  Axe (${SLOTS.indexOf('axe') + 1}): break it${damaged ? `  ·  Shift+click: repair (${repairCost.map((c) => `${c.n} ${ITEMS[c.res].toLowerCase()}`).join(', ')})` : ''}  ·  Middle click: copy` : 'Left click: build');
+    this.hud.setTargetHint(this.placing ? '' : target ? `${PIECES[target.t].name}${hp}  ·  Left click: build  ·  Axe (${SLOTS.indexOf('axe') + 1}): break it${damaged ? `  ·  Shift+click: repair (${repairCost.map((c) => `${c.n} ${ITEMS[c.res].toLowerCase()}`).join(', ')})` : ''}  ·  Middle click: copy` : 'Left click: build');
   }
 
   updateSpear(dt, dir) {
@@ -1195,7 +1203,8 @@ export class Game {
     if (ph && (!target || ph.distance < hit.distance) && (!ground || ph.distance <= ground.distance + 0.05 || (ph.distance - ground.distance < 1.5 && this.build.nearBox(ph.piece, ground.point, 0.25, 0.8)))) {
       const pc = ph.piece, dmg = this.inv.ironAxe ? 60 : 35, left = Math.ceil(pc.h / dmg);
       this.axePiece = pc;
-      this.hud.setTargetHint(`Left click: break the ${PIECES[pc.t].name.toLowerCase()} (${Math.ceil(pc.h)}/${pc.maxH}, ${left} more hit${left > 1 ? 's' : ''})  ·  it drops what it's made of`);
+      if (pc.rec.bp) this.hud.setTargetHint(`Left click: take down the ${PIECES[pc.t].name.toLowerCase()} blueprint (you get back what's in it)`);
+      else this.hud.setTargetHint(`Left click: break the ${PIECES[pc.t].name.toLowerCase()} (${Math.ceil(pc.h)}/${pc.maxH}, ${left} more hit${left > 1 ? 's' : ''})  ·  it drops what it's made of`);
       if (inp.mouseDown[0] && this.axeCooldown <= 0) {
         this.axeCooldown = 0.5; this.swing = 1;
         this.audio.play(pc.m === 'stone' || pc.m === 'metal' ? 'dig' : 'chop', ph.point.clone(), { rock: pc.m === 'stone' });

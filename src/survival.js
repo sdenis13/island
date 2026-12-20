@@ -40,7 +40,7 @@ export class Body {
   // Is something between you and the sun? A roof or floor, a hill, a tree's crown. Checked a few times a second.
   inShade(eye, sun) {
     const g = this.g;
-    if (g.build.pieces.size && g.build.raycast(eye, sun, 40)) return true;
+    if (g.build.pieces.size && g.build.raycast(eye, sun, 40, true)) return true;
     if (g.terrain.raycast(eye, sun, 60)) return true;
     for (const c of g.veg.colliders) {
       const cr = CROWNS[c.kind];

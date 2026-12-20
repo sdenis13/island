@@ -276,6 +276,8 @@ export const PIECES = {
   },
 };
 export const PIECE_KEYS = Object.keys(PIECES);
+// Machines go down as a see-through blueprint, and materials are added to it where it stands (src/blueprint.js). Must match relay/worker.js.
+export const BLUEPRINTS = ['windmill', 'battery', 'compressor', 'lamp'];
 
 // Wood needed per metre of length.
 const COST_PER_M = { plank: 0.5, beam: 0.5, pole: 0.5, floor: 8 / 3, wall: 8 / 3, doorway: 8 / 3, window: 8 / 3, halfwall: 4 / 3, roof: 8 / 3, triangle: 4 / 3, door: 2, stairs: 4 }; // a 3 m floor or wall: 8 wood

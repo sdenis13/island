@@ -4,9 +4,9 @@
 //   roof ends that close it, high on the ridge's side
 // - taken slots say "Already built"; the door opens with E and you can walk through the doorway but not the walls;
 //   you can see (and aim) through a window
-// - standing on a floor and aiming past its edge carries on outwards at the same height (with legs on a slope);
+// - standing on a floor and aiming past its edge carries on outwards at the same height (on posts on a slope);
 //   stairs climb away from you, R turns them; a landing goes at their top
-// - overhangs need support; a floor left hanging falls; right click leaves pieces, the axe breaks them (wood drops)
+// - a deck carried out from a wall's top stands on posts of its own (hanging floors: tests/survival.mjs); right click leaves pieces, the axe breaks them (wood drops)
 // - the wheel picks the piece and the hotbar shows it; V changes the material; middle click copies a piece
 // - furniture is still placed freely; pieces from the old free building still load and can be broken
 // - online: the other player sees what you build, door included, and can open it
@@ -174,7 +174,7 @@ const deck = await page.evaluate(async () => {
   out.second = await H.click();
   const f2 = H.all('floor').find((p) => Math.abs(p.min.x - (D.x + 3)) < 0.01 && Math.abs(p.min.z - D.z) < 0.01);
   out.sameHeight = f2 && Math.abs(f2.max.y - f1.max.y) < 0.01;
-  out.legs = H.all('pole').filter((p) => p.p.x > D.x + 2.9 && p.p.x < D.x + 6.1 && Math.abs(p.p.z - D.z - 1.5) < 1.6).length;
+  window.__step(2); out.legs = window.__game.build.props.filter((p) => p.x > D.x + 2.9 && p.x < D.x + 6.1 && Math.abs(p.z - D.z - 1.5) < 1.6).length;
   // carry on a third and a fourth square out over the drop: the support runs out eventually or the legs hold it
   H.at(D.x + 5.4, f1.max.y + 0.02, D.z + 1.5); window.__step(3); H.look(D.x + 7.5, f1.max.y, D.z + 1.5); out.third = await H.click();
   // stairs on the first square, built from the second: they climb away from you (toward -x); R turns them
@@ -209,7 +209,7 @@ if (!deck.found) ok(false, 'found a slope to test on');
 else {
   ok(deck.first?.valid && deck.f1, `a floor on a slope goes on its square (${deck.first?.why || 'valid'})`);
   ok(deck.second?.valid && deck.sameHeight, `standing on it and aiming past its edge carries the deck on at the same height (${deck.second?.why || 'valid'})`);
-  ok(deck.legs >= 1, `the new square gets legs where the ground falls away (${deck.legs})`);
+  ok(deck.legs >= 1, `the new square gets posts where the ground falls away (${deck.legs})`);
   ok(deck.stairsAway && deck.turned, 'stairs climb away from you; R turns them a quarter');
   ok(deck.stairs?.valid && deck.stairsOnFloor && deck.climbed > 2.5, `stairs stand on the floor and you can walk up them (${deck.stairs?.why || ''} climbed ${deck.climbed} m)`);
   ok(deck.landing?.valid && deck.landingHeight, `aiming at the top of the stairs lays a landing floor there (${deck.landing?.why || ''} ${JSON.stringify(deck.landingPlan)})`);
@@ -237,6 +237,9 @@ const sup = await page.evaluate(async () => {
     await H.click();
   }
   out.results = results;
+  window.__step(3);
+  const out3 = H.all('floor').filter((p) => Math.abs(p.max.y - w.max.y) < 0.05 && p.min.z > S.z + 2); // the ones past the wall
+  out.posts = g.build.props.filter((q) => Math.abs(q.y1 - (w.max.y - 0.1)) < 0.05).length; out.out3 = out3.length;
   // break the floor on the wall with the axe: its wood drops, and the floors that hung off it fall
   const base = H.all('floor').find((p) => Math.abs(p.min.y - (w.max.y - 0.1)) < 0.05 && Math.abs(p.min.z - S.z) < 0.05);
   const n0 = H.all('floor').length, d0 = g.drops.list.size;
@@ -247,8 +250,8 @@ const sup = await page.evaluate(async () => {
   return out;
 });
 ok(sup.wall?.valid && sup.onWall?.valid, `a wall on the ground and a floor on top of it (${sup.wall?.why} ${sup.onWall?.why})`);
-ok(sup.results.length >= 2 && sup.results.at(-1) === 'Not enough support', `floors carried out from it run out of support after a few squares (${sup.results.join(', ')})`);
-ok(sup.floorsLeft === 0 && sup.fell >= 2, `take away the one on the wall and the floors hanging off it fall (${sup.fell} fell, ${sup.floorsLeft} left)`);
+ok(sup.results.every((r) => r === 'ok') && sup.out3 >= 5 && sup.posts >= sup.out3 * 2, `floors carried out from it don't hang in the air: ${sup.out3} of them on ${sup.posts} posts down to the ground (${sup.results.join(', ')})`);
+ok(sup.fell === 1 && sup.floorsLeft >= 5, `take away the one on the wall and the others stay up on their posts (${sup.fell} gone, ${sup.floorsLeft} left)`);
 
 // ---------- 5) material, copy, costs, furniture, old pieces ----------
 const misc = await page.evaluate(async () => {
@@ -260,7 +263,7 @@ const misc = await page.evaluate(async () => {
   H.at((dw.min.x + dw.max.x) / 2 + 0.8, top + 0.02, dw.max.z + 2); H.look((dw.min.x + dw.max.x) / 2 + 1.2, top + 2.7, dw.min.z);
   await H.click(1); window.__step(2);
   out.copied = { type: g.tool.type, slot: g.slot };
-  // costs in survival: a palm-wood floor is 1 palm wood (plus a leg or two on a slope), a doorway 1 + its door 1
+  // costs in survival: a palm-wood floor is 1 palm wood (its posts are free), a doorway 1 + its door 1
   g.creative = false; for (const k of Object.keys(g.inv)) g.inv[k] = 0;
   H.key('Digit5'); while (g.tool.type !== 'doorway') H.wheel(1);
   const F = H.flat(1, 1.5);

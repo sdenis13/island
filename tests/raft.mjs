@@ -1,4 +1,5 @@
-// Milestone 3: crafting, workbench, raft (launch, drive, run aground, passengers, picked up, saved), torch, new islands.
+// Crafting, workbench, rafts on the water (drive, run aground, passengers, saved), torch, new islands.
+// (Building a raft from its blueprint and carrying it: tests/blueprint.mjs.)
 // Needs the game on :8787 (npm run preview) and Playwright.
 const { chromium } = await import(process.env.PW || 'playwright');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -19,10 +20,13 @@ async function open(query, name = 'Tester') {
         const x = home.x + dx * d, z = home.z + dz * d;
         g.player.pos.set(x, Math.max(g.gen.height(x, z), -1.4), z); g.player.yaw = Math.atan2(-dx, -dz); g.player.pitch = 0;
         g.player.setCamera(0); g.camera.updateMatrixWorld();
-        if (g.launchSpot()) { window.__step(1); return true; }
+        if (window.floats()) { window.__step(1); return true; }
       }
       return false;
     };
+    // a spot in front of us where a raft floats, and putting a finished one there
+    window.floats = () => { const g = window.__game, c = g.camera.position, y = g.player.yaw; for (const d of [3.5, 5, 6.5]) { const x = c.x - Math.sin(y) * d, z = c.z - Math.cos(y) * d, f = g.vehicles.fit(x, z, y, c.y); if (!f.land && !f.why) return [x, 0, z]; } return null; };
+    window.launch = () => { const p = window.floats(); if (p) window.__game.net.sendVeh({ op: 'add', v: { id: 'raft' + Math.floor(Math.random() * 1e6).toString().padStart(6, '0'), sail: false, p, yaw: window.__game.player.yaw, land: 0 } }); return !!p; };
   });
   return page;
 }
@@ -38,12 +42,12 @@ const step1 = await A.evaluate(() => {
   g.toggleCraft(true);
   const btn = (id) => document.querySelector(`#craft [data-recipe="${id}"]`);
   for (let i = 0; i < 4; i++) btn('rope').click();
-  const raftDisabledNoBench = btn('raft').disabled;
+  const axeDisabledNoBench = btn('ironAxe').disabled, raftFree = !btn('raft').disabled;
   btn('torch').click();
-  return { rope: g.inv.rope, fiber: g.inv.fiber, torch: g.inv.torch, raftDisabledNoBench };
+  return { rope: g.inv.rope, fiber: g.inv.fiber, torch: g.inv.torch, axeDisabledNoBench, raftFree };
 });
 ok(step1.rope === 4 && step1.torch === 1 && step1.fiber === 0, `crafted 4 rope and a torch (rope ${step1.rope}, torch ${step1.torch}, fibre left ${step1.fiber})`);
-ok(step1.raftDisabledNoBench, 'raft needs a workbench nearby');
+ok(step1.axeDisabledNoBench && step1.raftFree, 'iron tools need a workbench nearby; a raft (a blueprint) doesn\'t');
 // place a workbench
 await A.evaluate(() => {
   const g = window.__game; document.querySelector('#craft [data-recipe="bench"]').click();
@@ -54,22 +58,14 @@ await A.evaluate(() => {
 await settle(A);
 const bench = await A.evaluate(() => { const g = window.__game; return { benches: [...g.build.pieces.values()].filter((p) => p.t === 'bench').length, near: g.nearBench(), palm: g.inv.palm, stone: g.inv.stone }; });
 ok(bench.benches === 1 && bench.near && bench.palm === 28 && bench.stone === 2, `workbench placed and paid for (${JSON.stringify(bench)})`);
-const raftItem = await A.evaluate(() => { const g = window.__game; g.toggleCraft(true); document.querySelector('#craft [data-recipe="raft"]').click(); return { raft: g.inv.raft, rope: g.inv.rope, palm: g.inv.palm }; });
-ok(raftItem.raft === 1 && raftItem.rope === 0 && raftItem.palm === 25, `crafted a raft at the workbench (${JSON.stringify(raftItem)})`);
+const tools = await A.evaluate(() => { const g = window.__game; Object.assign(g.inv, { iron: 4, hard: 2 }); g.toggleCraft(true); document.querySelector('#craft [data-recipe="ironAxe"]').click(); const o = { axe: g.inv.ironAxe, iron: g.inv.iron }; g.toggleCraft(false); return o; });
+ok(tools.axe === 1 && tools.iron === 0, `an iron axe is made at the workbench (${JSON.stringify(tools)})`);
 
-// launch it: face the sea (spawn faces the jungle island across the water)
-const launched = await A.evaluate(() => {
-  const g = window.__game;
-  window.toShore();
-  const spot = g.launchSpot();
-  g.toggleCraft(true); g.craftMenu.render();
-  const b = document.querySelector('#craft [data-action="launch"]');
-  const enabled = b && !b.disabled; b?.click();
-  return { spot: !!spot, enabled };
-});
+// a raft on the water
+const launched = await A.evaluate(() => { window.toShore(); return window.launch(); });
 await settle(A);
-const vcount = await A.evaluate(() => ({ n: window.__game.vehicles.list.size, raft: window.__game.inv.raft }));
-ok(launched.spot && vcount.n === 1 && vcount.raft === 0, `raft launched on the water (${JSON.stringify({ ...launched, ...vcount })})`);
+const vcount = await A.evaluate(() => ({ n: window.__game.vehicles.list.size }));
+ok(launched && vcount.n === 1, `a raft on the water (${JSON.stringify(vcount)})`);
 
 // board and paddle
 await A.evaluate(() => { const g = window.__game, v = [...g.vehicles.list.values()][0]; g.player.pos.set(v.pos.x + 1.5, Math.max(-1.4, g.player.pos.y), v.pos.z); window.__step(1); });
@@ -99,7 +95,7 @@ const A2 = await open('autostart=offline&creative');
 await A2.evaluate(() => {
   const g = window.__game;
   window.toShore();
-  g.inv.raft = 1; g.craftAction('launch');
+  window.launch();
 });
 await settle(A2);
 await A2.evaluate(() => { const g = window.__game, v = [...g.vehicles.list.values()][0]; g.player.pos.set(v.pos.x + 1.2, -1.4, v.pos.z); window.__step(1); });
@@ -110,11 +106,13 @@ ok(!off.ride && !off.seated, 'got off the raft');
 // torch
 const torch = await A2.evaluate(() => { const g = window.__game; g.camp.torchLeft = 60000; /* lit at a fire earlier */ g.input.pressedSet.add('KeyL'); window.__step(2); return { on: g.torchOn, light: g.lights[0].intensity }; });
 ok(torch.on && torch.light > 0, `torch lights up (${torch.light.toFixed(1)})`);
-// pick the raft back up
+// pick the raft up and take it apart
 await A2.evaluate(() => { const g = window.__game, v = [...g.vehicles.list.values()][0]; g.player.pos.set(v.pos.x + 1.5, g.player.pos.y, v.pos.z); window.__step(1); });
 await key(A2, 'KeyE', true); await settle(A2);
-const picked = await A2.evaluate(() => ({ n: window.__game.vehicles.list.size, raft: window.__game.inv.raft }));
-ok(picked.n === 0 && picked.raft >= 1, `Shift+E picks the raft back up (${JSON.stringify(picked)})`);
+const held = await A2.evaluate(() => { window.__step(12); return !!window.__game.bp.carry?.v; });
+await key(A2, 'KeyX'); await settle(A2);
+const picked = await A2.evaluate(() => ({ n: window.__game.vehicles.list.size, carry: !!window.__game.bp.carry }));
+ok(held && picked.n === 0 && !picked.carry, `Shift+E picks the raft up, X takes it apart (${JSON.stringify(picked)})`);
 // new islands exist with their resources
 const isl = await A2.evaluate(() => {
   const g = window.__game, names = g.gen.islands.map((i) => i.name);
@@ -133,12 +131,10 @@ const P = await open(`autostart=${code}&creative`, 'Passenger');
 await D.evaluate(() => {
   const g = window.__game;
   window.toShore();
-  g.craftAction('launch');
+  window.launch();
 });
-const launchedD = await D.evaluate(() => window.__game.inv.raft);
 await D.waitForTimeout(1200); await D.evaluate(() => window.__step(2)); await P.evaluate(() => window.__step(2));
 const seenRaft = await P.evaluate(() => window.__game.vehicles.list.size);
-console.log('driver raft items after launch', launchedD, 'driver sees', await D.evaluate(() => window.__game.vehicles.list.size));
 ok(seenRaft === 1, 'the friend sees the launched raft');
 await D.evaluate(() => { const g = window.__game, v = [...g.vehicles.list.values()][0]; g.player.pos.set(v.pos.x + 1.2, -1.4, v.pos.z); window.__step(1); });
 await key(D, 'KeyE'); await D.waitForTimeout(400); await D.evaluate(() => window.__step(1));

@@ -59,7 +59,7 @@ export class Power {
     const b = this.game.build;
     this.nets = []; this.netOf.clear(); this.cache.clear();
     for (const pc of b.pieces.values()) {
-      if (!PIECES[pc.t].elec || this.netOf.has(pc.id)) continue;
+      if (!PIECES[pc.t].elec || pc.rec.bp || this.netOf.has(pc.id)) continue; // (a blueprint isn't a machine yet)
       const net = { sources: [], stores: [], users: [], lights: [], cables: 0 }, todo = [pc];
       this.netOf.set(pc.id, net);
       while (todo.length) {
@@ -67,7 +67,7 @@ export class Power {
         if (kind === 'source') net.sources.push(cur); else if (kind === 'store') net.stores.push(cur); else if (kind === 'use') net.users.push(cur); else if (kind === 'light') net.lights.push(cur); else net.cables++;
         for (const id of cur.adj) {
           const o = b.pieces.get(id);
-          if (o && PIECES[o.t].elec && !this.netOf.has(o.id)) { this.netOf.set(o.id, net); todo.push(o); }
+          if (o && PIECES[o.t].elec && !o.rec.bp && !this.netOf.has(o.id)) { this.netOf.set(o.id, net); todo.push(o); }
         }
       }
       this.nets.push(net);
@@ -75,6 +75,7 @@ export class Power {
     // visuals: a rotor on every windmill, a bulb on every lamp
     const want = new Set();
     for (const pc of b.pieces.values()) {
+      if (pc.rec.bp) continue;
       if (pc.t === 'windmill') { want.add(pc.id); if (!this.rotors.has(pc.id)) this.rotors.set(pc.id, this.makeRotor(pc)); }
       if (pc.t === 'lamp') { want.add(pc.id); if (!this.bulbs.has(pc.id)) this.bulbs.set(pc.id, this.makeBulb(pc)); }
     }
@@ -144,7 +145,7 @@ export class Power {
   // ---------- what we're looking at ----------
   aimed() {
     const g = this.game, hit = g.build.raycast(g.camera.position, g.player.lookDir(), REACH);
-    return hit && PIECES[hit.piece.t].elec ? hit.piece : null;
+    return hit && PIECES[hit.piece.t].elec && !hit.piece.rec.bp ? hit.piece : null; // (a blueprint isn't a machine yet)
   }
   hint() {
     const pc = this.aimed();

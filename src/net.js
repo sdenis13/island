@@ -140,9 +140,9 @@ export class Net {
   // Rafts. Offline there's no server, so seats are handed out here.
   sendVeh(msg) {
     if (this.offline || !this.ws || this.ws.readyState !== 1) {
-      if (msg.op === 'move') return;
       if (msg.op === 'del') delete this.localSeats?.[msg.id];
-      queueMicrotask(() => this.emit('veh', { t: 'veh', ...msg }, this.id));
+      const o = this.offlineVeh ? this.offlineVeh(msg) : null; // the game plays the server's part (src/blueprint.js)
+      if (o) queueMicrotask(() => this.emit('veh', { t: 'veh', ...o }, this.id));
       return;
     }
     this.ws.send(JSON.stringify({ t: 'veh', ...msg }));

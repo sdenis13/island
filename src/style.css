@@ -244,3 +244,5 @@ summary { cursor: pointer; }
 .qlog-now { margin-left: auto; font-size: 12px; color: #8a6a30; text-transform: uppercase; letter-spacing: 1px; }
 .qlog-how { font-size: 13px; margin: 3px 0 0 30px; }
 #quest .q-log { margin-top: 5px; font-size: 11px; color: rgba(210,230,226,0.6); }
+
+.recipe .tag.plan { background: #1e4a5a; color: #a9e4ff; }

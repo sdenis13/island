@@ -1,5 +1,6 @@
 // Items, recipes and the crafting menu (Tab).
 import { PIECES } from './pieces.js';
+import { RAFT_COST } from './vehicles.js';
 // The hotbar (keys 1-9, 0). Slot 3 holds whichever weapon you picked: spear, bow or speargun (3 again cycles).
 export const SLOTS = ['rod', 'axe', 'spear', 'floor', 'wall', 'stairs', 'roof']; // 4-7 build on the grid (src/pieces.js BUILD_GROUPS)
 export const slotKeyName = (t) => String((SLOTS.indexOf(t) + 1) % 10);
@@ -34,7 +35,7 @@ export const newInventory = () => Object.fromEntries(Object.keys(ITEMS).map((k) 
 export const RECIPES = [
   { id: 'rope', name: 'Rope', needs: { fiber: 3 }, gives: { rope: 1 }, desc: 'Fibre comes from bushes and jungle vines.' },
   { id: 'torch', name: 'Torch', needs: { drift: 1, fiber: 2 }, gives: { torch: 1 }, max: 1, desc: 'Light it at a burning campfire (L); it burns about 10 minutes while it\'s on. Friends see it too.' },
-  { id: 'bench', name: 'Workbench', needs: { palm: 2, stone: 3 }, place: 'bench', desc: 'Place it, then craft rafts and iron tools next to it.' },
+  { id: 'bench', name: 'Workbench', needs: { palm: 2, stone: 3 }, place: 'bench', desc: 'Place it, then make building materials and iron tools next to it: cable, bolts, an iron axe, a speargun.' },
   { id: 'spear', name: 'Spear', needs: { palm: 1, fiber: 2 }, gives: { spear: 1 }, max: 1, desc: 'Slot 3. Fights conch maidens (hit them while they sing), catches fish and crabs.' },
   { id: 'bow', name: 'Bow', needs: { hard: 2, rope: 2 }, gives: { bow: 1 }, max: 1, desc: 'Slot 3 (press 3 again to switch weapons). Hold left click to draw, let go to shoot: further and harder the fuller the draw. Works on animals and conch maidens.' },
   { id: 'arrow', name: 'Arrows', needs: { palm: 1, stone: 1, feather: 1 }, gives: { arrow: 4 }, desc: 'Four arrows: a palm shaft, a stone head, feather fletching (birds give feathers). Walk over a shot arrow to get it back.' },
@@ -58,17 +59,17 @@ export const RECIPES = [
   { id: 'meatCooked', name: 'Roast meat', needs: { meatRaw: 1 }, gives: { meatCooked: 1 }, fire: true, desc: 'From boar, Komodo, crocodile, cassowary. Fills 45 hunger (raw: 8).' },
   { id: 'birdCooked', name: 'Roast bird', needs: { birdRaw: 1 }, gives: { birdCooked: 1 }, fire: true, desc: 'Roast bird fills 32 hunger (raw: 6).' },
   { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },
-  { id: 'raft', name: 'Raft', needs: { palm: 3, rope: 4 }, gives: { raft: 1 }, bench: true, desc: 'Paddle between islands. Launch it below, near water.' },
-  { id: 'sailraft', name: 'Sail raft', needs: { raft: 1, cloth: 3, rope: 2, hard: 2 }, gives: { sailraft: 1 }, bench: true, desc: 'Nearly twice as fast. Cloth is salvaged at the Wreck Islets.' },
+  { id: 'raft', name: 'Raft', needs: { ...RAFT_COST.raft }, blueprint: true, desc: 'Paddle between islands. Put the blueprint down on the beach or the water and hold E to add materials. Shift+E picks a raft up to move it.' },
+  { id: 'sailraft', name: 'Sail raft', needs: { ...RAFT_COST.sail }, blueprint: true, desc: 'Nearly twice as fast. Put the blueprint on a raft you already have and it only needs the sail. Cloth is salvaged at the Wreck Islets.' },
   { id: 'ironAxe', name: 'Iron axe', needs: { iron: 4, hard: 2 }, gives: { ironAxe: 1 }, bench: true, max: 1, desc: 'Chops and breaks in half the hits. Iron ore is on Rocky Isle.' },
   { id: 'speargun', name: 'Speargun', needs: { hard: 2, rope: 2, iron: 2 }, gives: { speargun: 1, bolt: 2 }, bench: true, max: 1, desc: 'Press 3 again to swap the spear for it. Left click shoots a bolt (best underwater, about 15 m); swim or walk over a bolt to get it back.' },
   { id: 'bolt', name: 'Spear bolts', needs: { iron: 1, hard: 1 }, gives: { bolt: 4 }, bench: true, desc: 'Four bolts for the speargun.' },
   { id: 'cable', name: 'Cable', needs: { copper: 1, resin: 1 }, gives: { cable: 3 }, bench: true, desc: 'Three lengths of cable (up to 4 m each): copper wire, insulated with resin.' },
   { id: 'laycable', name: 'Lay cable', needs: { cable: 1 }, place: 'cable', desc: 'Run it from a windmill to the things it powers. Ends snap together and onto the terminals (the copper studs); Shift+wheel sets the length. Keeps going while you have cable.' },
-  { id: 'windmill', name: 'Windmill', needs: { hard: 6, iron: 4, cloth: 3, parts: 2, copper: 2 }, place: 'windmill', bench: true, desc: 'Makes electricity when the wind blows (more up high). Machine parts and copper are salvaged from wrecks and sunken chests.' },
-  { id: 'battery', name: 'Battery', needs: { iron: 3, copper: 2, resin: 2, parts: 1 }, place: 'battery', bench: true, desc: 'Stores 200 units of power from the windmill for calm days and nights.' },
-  { id: 'compressor', name: 'Air compressor', needs: { iron: 6, copper: 3, parts: 3, rope: 1 }, place: 'compressor', bench: true, desc: 'Fills your dive tank (E) using electricity: about 90 units for a full 3 minutes of air.' },
-  { id: 'lamp', name: 'Electric lamp', needs: { iron: 1, copper: 1, resin: 1 }, place: 'lamp', bench: true, desc: 'Comes on at dusk when it has power (a little from the battery all night).' },
+  { id: 'windmill', name: 'Windmill', needs: { hard: 6, iron: 4, cloth: 3, parts: 2, copper: 2 }, place: 'windmill', blueprint: true, desc: 'Makes electricity when the wind blows (more up high). Machine parts and copper are salvaged from wrecks and sunken chests.' },
+  { id: 'battery', name: 'Battery', needs: { iron: 3, copper: 2, resin: 2, parts: 1 }, place: 'battery', blueprint: true, desc: 'Stores 200 units of power from the windmill for calm days and nights.' },
+  { id: 'compressor', name: 'Air compressor', needs: { iron: 6, copper: 3, parts: 3, rope: 1 }, place: 'compressor', blueprint: true, desc: 'Fills your dive tank (E) using electricity: about 90 units for a full 3 minutes of air.' },
+  { id: 'lamp', name: 'Electric lamp', needs: { iron: 1, copper: 1, resin: 1 }, place: 'lamp', blueprint: true, desc: 'Comes on at dusk when it has power (a little from the battery all night).' },
   { id: 'spearObs', name: 'Obsidian spear', needs: { spear: 1, obsidian: 2, hard: 1 }, gives: { spearObs: 1 }, bench: true, max: 1, desc: 'Nearly twice the damage. Obsidian is on Volcano Island.' },
 ];
 // Something you craft and place is paid for when it's placed, at the piece's own price (PIECES[..].craft), so the
@@ -79,15 +80,17 @@ for (const r of RECIPES) if (r.place && PIECES[r.place]?.craft) r.needs = { ...P
 const GROUPS = [
   ['Tools and basics', ['rope', 'torch', 'spear', 'bow', 'arrow', 'rod', 'bandage', 'salve']],
   ['Camp', ['campfire', 'bench', 'bed', 'chest', 'compost', 'garden']],
-  ['Cooking (at a fire)', ['meatCooked', 'fishCooked', 'birdCooked', 'crabCooked', 'tea']],
+  ['Cooking (at a fire)', ['meatCooked', 'fishCooked', 'birdCooked', 'crabCooked', 'tea', 'freshwater']],
   ['Traps', ['fishtrap', 'birdtrap', 'spikes', 'firetrap']],
-  ['At the workbench', ['raft', 'sailraft', 'ironAxe', 'spearObs', 'speargun', 'bolt']],
-  ['Electricity (workbench)', ['windmill', 'cable', 'laycable', 'battery', 'compressor', 'lamp']],
+  ['Rafts (blueprints)', ['raft', 'sailraft']],
+  ['At the workbench', ['ironAxe', 'spearObs', 'speargun', 'bolt', 'cable']],
+  ['Electricity (blueprints)', ['windmill', 'laycable', 'battery', 'compressor', 'lamp']],
   ["Mara's draught", ['draught']],
 ];
 const GROUP_OF = {};
 GROUPS.forEach(([, ids], i) => ids.forEach((id) => { GROUP_OF[id] = i; }));
 export function canCraft(r, inv, nearBench, nearFire) {
+  if (r.blueprint) return ''; // putting a blueprint down costs nothing
   if (r.bench && !nearBench) return 'Needs a workbench nearby';
   if (r.fire && !nearFire) return 'Needs a lit campfire nearby';
   if (r.max && (inv[Object.keys(r.gives || {})[0]] || 0) >= r.max) return 'You already have one'; // (the main thing it makes: a speargun comes with bolts)
@@ -95,7 +98,7 @@ export function canCraft(r, inv, nearBench, nearFire) {
   return '';
 }
 
-// The menu. `game` supplies inv, nearBench(), craft(recipe), launch(), launchSpot().
+// The menu. `game` supplies inv, nearBench(), craft(recipe) and craftAction().
 export class CraftMenu {
   constructor(game) {
     this.game = game;
@@ -122,16 +125,14 @@ export class CraftMenu {
     this.list.innerHTML = order.map(({ r, why, grp }) => {
       const head = grp !== last ? `<h3 class="r-group">${GROUPS[grp][0]}</h3>` : '';
       last = grp;
-      return `${head}<div class="recipe${why ? '' : ' can'}"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>
+      return `${head}<div class="recipe${why || (r.blueprint && Object.entries(r.needs).some(([k, n]) => (inv[k] || 0) < n)) ? '' : ' can'}"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.blueprint ? '<span class="tag plan">blueprint</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>
         <div class="r-needs">${Object.entries(r.needs).map(([k, n]) => chip(k, n)).join('')}</div>
         <div class="r-desc">${r.desc}</div>
-        <button data-recipe="${r.id}" ${why ? 'disabled' : ''} title="${why}">${r.place ? 'Craft &amp; place' : 'Craft'}</button>${why ? `<span class="why">${why}</span>` : ''}</div>`;
+        <button data-recipe="${r.id}" ${why ? 'disabled' : ''} title="${why}">${r.blueprint ? 'Place blueprint' : r.place ? 'Craft &amp; place' : 'Craft'}</button>${why ? `<span class="why">${why}</span>` : ''}</div>`;
     }).join('');
-    const acts = [];
-    const spot = g.launchSpot();
-    if (inv.sailraft > 0) acts.push(`<button data-action="launch-sail" ${spot ? '' : 'disabled'}>Launch sail raft</button>`);
-    if (inv.raft > 0) acts.push(`<button data-action="launch" ${spot ? '' : 'disabled'}>Launch raft</button>`);
-    if ((inv.raft > 0 || inv.sailraft > 0) && !spot) acts.push('<span class="why">Face open water near the shore to launch</span>');
+    const acts = []; // rafts made before blueprints are still in your pack
+    if (inv.sailraft > 0 && !g.creative) acts.push('<button data-action="put-sailraft">Put down your sail raft</button>');
+    if (inv.raft > 0 && !g.creative) acts.push('<button data-action="put-raft">Put down your raft</button>');
     this.actions.innerHTML = acts.join(' ');
   }
 }

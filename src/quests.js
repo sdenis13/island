@@ -20,7 +20,7 @@ const slot = (t) => key(slotKeyName(t));
 const CELL = 32; // must match src/vegetation.js
 
 // Helpers for checks: g is the game, c the counters for this step.
-const anyPiece = (g, t, ok = () => true) => { for (const pc of g.build.pieces.values()) if (pc.t === t && ok(pc)) return pc; return null; };
+const anyPiece = (g, t, ok = () => true) => { for (const pc of g.build.pieces.values()) if (pc.t === t && !pc.rec.bp && ok(pc)) return pc; return null; }; // (a blueprint doesn't count until it's finished)
 const litFire = (g) => anyPiece(g, 'campfire', (pc) => g.camp.isLit(pc));
 const has = (g, k, n = 1) => (g.inv[k] || 0) >= n;
 const n = (c, k) => c[k] || 0;
@@ -67,11 +67,11 @@ export const QUESTS = [
     how: () => `When there's compost, ${key('E')} on the heap takes it out. ${key('Tab')} → <b>Garden bed</b> (${cost('garden')}). Look at a spot on the bed, press ${key('E')} and choose what to plant (a coconut grows a palm; bushes give cuttings).`,
     done: (g, c) => n(c, 'plant') >= 1, target: (q) => q.nearestPiece('garden') || q.nearestPiece('compost') },
   { id: 'bench', title: 'Build a workbench',
-    how: () => `${key('Tab')} → <b>Workbench</b> (${cost('bench')}). Rafts, iron tools, the speargun and machines are made next to it.`,
+    how: () => `${key('Tab')} → <b>Workbench</b> (${cost('bench')}). Building materials (cable, bolts) and iron tools are made next to it.`,
     done: (g) => !!anyPiece(g, 'bench') },
   { id: 'raft', title: 'Build a raft',
-    how: () => `At the workbench: <b>Raft</b> (${cost('raft')}; rope is ${cost('rope')}). Then face the sea near the shore and ${key('Tab')} → <b>Launch raft</b>. ${key('E')} boards it: ${key('W')}/${key('S')} paddle, ${key('A')}/${key('D')} steer.`,
-    done: (g, c) => n(c, 'launch') >= 1 || !!g.ride || g.vehicles.list.size > 0, target: (q) => q.nearestPiece('bench') },
+    how: () => `${key('Tab')} → <b>Raft</b> puts down a see-through blueprint: click on the beach or the water. Look at it and hold ${key('E')} to add ${cost('raft')} (rope is ${cost('rope')}). ${key('Shift')}+${key('E')} picks a raft up, a click puts it down: in the water, ${key('E')} boards it. ${key('W')}/${key('S')} paddle, ${key('A')}/${key('D')} steer.`,
+    done: (g, c) => n(c, 'raft') >= 1 || !!g.ride || [...g.vehicles.list.values()].some((v) => !v.rec.bp), target: (q, g) => { const v = [...g.vehicles.list.values()].find((x) => x.rec.bp); return v ? { x: v.pos.x, y: v.pos.y + 1, z: v.pos.z } : null; } },
   { id: 'island', title: 'Sail to another island',
     how: () => `Paddle to <b>Jungle Island</b> (hardwood) or <b>Rocky Isle</b> (iron ore), or any other island. ${key('M')} opens the map.`,
     done: (g) => { const isl = g.gen.islandAt(g.player.pos.x, g.player.pos.z); return !!isl && isl.type !== 'home' && isl.type !== 'sandbar' && g.player.pos.y > SEA + 0.3; },
@@ -98,10 +98,10 @@ export const QUESTS = [
     how: () => `The tender's hold has machinery crates: ${key('E')} opens them for <b>machine parts</b> and <b>copper wire</b>. Sunken chests have some too. The windmill, battery and compressor need ${['windmill', 'battery', 'compressor'].reduce((a, id) => a + (recipeOf(id).needs.parts || 0), 0)} machine parts and ${['windmill', 'battery', 'compressor'].reduce((a, id) => a + (recipeOf(id).needs.copper || 0), 0)} copper wire.`,
     progress: (g, c) => `${Math.min(2, n(c, 'loot:cargo'))}/2 crates`, done: (g, c) => n(c, 'loot:cargo') >= 2 || (has(g, 'parts', 5) && has(g, 'copper', 5)), target: (q) => q.nearestItem(['cargo']) || q.tender() },
   { id: 'windmill', title: 'Build a windmill',
-    how: () => `At a workbench: <b>Windmill</b> (${cost('windmill')}), in <b>Electricity</b>. It only makes power when the wind blows, and more up high: a hilltop is best.`,
-    done: (g) => !!anyPiece(g, 'windmill'), target: (q) => q.nearestPiece('bench') },
+    how: () => `${key('Tab')} → <b>Windmill</b>, in <b>Electricity</b>: put the blueprint where it should stand, then hold ${key('E')} on it to add ${cost('windmill')}. It only makes power when the wind blows, and more up high: a hilltop is best.`,
+    done: (g) => !!anyPiece(g, 'windmill'), target: (q) => q.nearestPiece('windmill') },
   { id: 'compressor', title: 'Wire up an air compressor',
-    how: () => `At the workbench: <b>Air compressor</b> (${cost('compressor')}) and <b>Cable</b> (${cost('cable')}${makes('cable')}). Place the compressor, then ${key('Tab')} → <b>Lay cable</b>: snap a cable end onto the windmill's copper terminal (at its foot), and keep laying lengths until one touches the compressor's terminal. ${key('Shift')}+wheel sets each length.`,
+    how: () => `Put down the blueprint of an <b>Air compressor</b> and add ${cost('compressor')} to it (hold ${key('E')}). Make <b>cable</b> at the workbench (${cost('cable')}${makes('cable')}), then ${key('Tab')} → <b>Lay cable</b>: snap a cable end onto the windmill's copper terminal (at its foot), and keep laying lengths until one touches the compressor's terminal. ${key('Shift')}+wheel sets each length.`,
     done: (g) => !!anyPiece(g, 'compressor', (pc) => { const net = g.power.netFor(pc.id); return !!net && net.sources.length > 0; }), target: (q) => q.nearestPiece('compressor') || q.nearestPiece('windmill') },
   { id: 'fill', title: 'Fill your dive tank',
     how: () => `With the dive set in your pack, look at the compressor and press ${key('E')}. It fills while the wind blows (a <b>battery</b> on the same cables stores power for calm spells). A full tank is 3 minutes of air.`,
@@ -110,7 +110,7 @@ export const QUESTS = [
     how: () => `Underwater you breathe from the <b>tank</b> (the yellow bar shows what's left) and hover at your depth; the fins make you faster and the mask lets you see further. Hold ${key('C')} and dive below 10 m.`,
     done: (g) => g.diving.scubaOn && g.player.pos.y < SEA - 10 },
   { id: 'lamp', title: 'Light up the night',
-    how: () => `At the workbench: a <b>Battery</b> (${cost('battery')}; stores 200 units) and <b>Electric lamps</b> (${cost('lamp')}). Wire them to the windmill with cable. Lamps come on at dusk when there's power.`,
+    how: () => `Blueprints again: a <b>Battery</b> (${cost('battery')}; stores 200 units) and <b>Electric lamps</b> (${cost('lamp')}). Wire them to the windmill with cable. Lamps come on at dusk when there's power.`,
     done: (g) => !!anyPiece(g, 'lamp', (pc) => { const net = g.power.netFor(pc.id); return !!net && net.sources.length > 0 && net.stores.length > 0; }) },
   { id: 'story', title: "Mara's six plants",
     how: () => `Read Mara's diary (${key('I')}). Find the six rare plants she wrote about, one on each kind of island, then brew her draught over a fire. What you do with it decides the world's ending.`,

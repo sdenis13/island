@@ -20,11 +20,12 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
 | Crafting | Tab opens the crafting menu |
-| Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off, Shift+E picks it up |
+| Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off. Shift+E picks one up to carry: left click puts it down (water or land), R turns it, Shift+E puts it back, X takes it apart |
+| Blueprint | Look at it and hold E to add materials; the axe takes a machine's blueprint down |
 | Torch | L lights or puts out your torch |
 | Build | Left click builds the green ghost, middle click copies a piece; break a piece with the axe (it outlines the piece it will hit) and it drops what it was made of |
 | Piece | Mouse wheel picks the piece on a build slot (wall, doorway, window wall, half wall; roof, roof end), R turns stairs, roofs, roof ends and doorways, V changes the material; Window wall or Doorway aimed at a built wall cuts the opening into it |
-| Furniture | Mouse wheel turns it, R faces it to you (cables: Shift + wheel sets the length) |
+| Furniture | Stands along the grid; R (or the wheel) switches between its two directions, remembered for the next one (cables: the wheel turns freely, Shift + wheel sets the length) |
 | Map | M (shows islands and your friends) |
 | Menu | Esc (invite link, settings, leave) |
 
@@ -59,10 +60,15 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 
   Each wood colour costs its own wood; removing a piece gives the wood back. Cut trees grow back after 45 minutes.
   Resin and obsidian are collected now and used by later recipes (boats, the escape).
-- **Crafting (Tab):** rope (3 fibre), torch, workbench (placed like a piece), and at a workbench: raft (3 palm wood + 4 rope),
-  sail raft (a raft + 3 cloth + 2 rope + 2 hardwood, nearly twice as fast), iron axe (half the hits).
-- **Rafts:** launch one from the crafting menu while facing open water near the shore. Up to 4 players can ride; the first seat
-  steers. Rafts stop when they reach shallow water, and they stay where you leave them (saved in the world).
+- **Crafting (Tab):** rope (3 fibre), torch, workbench (placed like a piece). The workbench is for building materials and
+  tools: cable, bolts, iron axe (half the hits), speargun, obsidian spear.
+- **Blueprints:** rafts and machines (windmill, battery, air compressor, lamp) are put down as a see-through plan, for
+  free and without a workbench. Look at it and hold E to add what you have; parts turn solid as they go in, friends can
+  add too, and it's saved. Raft: 3 palm wood + 4 rope. Sail raft: 3 palm wood + 6 rope + 2 hardwood + 3 cloth (nearly
+  twice as fast); put on a raft you already have, it only needs the difference.
+- **Rafts:** Shift+E picks one up and you carry it (friends see it over your head); a click puts it down on the water or
+  on land. Up to 4 players can ride; the first seat steers. Rafts stop when they reach shallow water, and they stay where
+  you leave them (saved in the world).
 - **Fire:** campfires start cold. Look at one and press **E** with fibre for tinder: spin the bow drill (A and D in
   turn, long steady strokes) until there's an ember, then blow on it (hold Space, let go to rest) to keep the glow in
   the band until it catches. Your fire-starting skill grows with every fire. A fire burns about 5 minutes; E with wood
@@ -103,19 +109,20 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   and at dawn they go back to the sea. The more rare plants you carry, the more of them come, and if they kill you they
   take one back. One player's game runs the creatures for everyone; if that player leaves, another takes over.
 - **Pieces:** walls are 3 m tall and floors 3 × 3 m (a palm-wood floor or wall costs 1 palm wood, or 8 of the other woods; a
-  palm gives 16 palm wood). A doorway costs a wall plus its door. Furniture and machines are still placed freely (wheel
-  turns them). Planks, beams and free-standing doors from the old free building still stand in old worlds and can be
+  palm gives 16 palm wood). A doorway costs a wall plus its door. Furniture and machines go anywhere, turned
+  along the grid one way or the other (R). Planks, beams and free-standing doors from the old free building still stand in old worlds and can be
   broken, but can't be made any more. You can't walk through walls or floors.
 - **Drops:** a broken piece drops all it was made of (pieces that fall down drop half); felled trees, broken rocks, cut
   bushes and killed animals drop theirs too. Everyone sees drops and the first to walk over one gets it; they last 30 min.
 - **Compass** under the clock (the quest marker shows on it). **I → Quest log** lists every quest step, done and to come.
-- **Support:** every piece needs a path down to the ground. Walls carry weight well; floors lose support with each square
-  they stick out with nothing under them, so long overhangs need walls underneath. Hardwood is
+- **Support:** every piece needs a path down to the ground. Walls carry weight well; a floor over a drop of up to 8 m
+  stands on its own posts, and over anything deeper it hangs from its neighbours and loses support with each square. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
   Removing a support makes whatever loses support fall down, leaving one pile with half its materials.
 - **Floors on hills:** a floor laid on the ground stays level, with its top on a height level every 0.5 m, so floors built
-  near each other line up. Where the ground falls away under it, it brings its own legs down to the ground (you see them
-  in the ghost; they cost a little wood). Aim past its edge to run a deck out over a slope.
+  near each other line up, anchored to the highest ground under it. Wherever its corners or outer edges would hang in the
+  air it stands on posts (free, shown in the ghost). They're worked out from the decks and the ground, so they also
+  appear under decks built earlier and follow a deck as it grows. Aim past its edge to run a deck out over a slope.
 - **Fire:** campfires and torches burn with flickering cartoon flames (shader: red edge, orange body, yellow core),
   sparks and a wisp of smoke that drifts off (src/fire.js).
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
@@ -143,7 +150,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   Fish let you closer if you don't sprint: reef fish, shy **snappers** and big, slow **groupers**. The spear works
   underwater; the **speargun** (workbench; press 3 again to swap) shoots bolts about 15 m, and you get them back by
   swimming over them.
-- **Electricity** (workbench): a **windmill** makes power when the wind blows (more up high), **cable** carries it
+- **Electricity** (blueprints): a **windmill** makes power when the wind blows (more up high), **cable** carries it
   (Tab → Lay cable: ends snap onto the machines' copper terminals and onto each other, Shift+wheel sets the length), a
   **battery** stores 200 units, the **air compressor** refills your dive tank (E; 90 units for a full tank) and
   **electric lamps** light up at night. The wind is the same for everyone; look at a machine to see what it's wired to.
@@ -212,6 +219,8 @@ node tests/body.mjs      # temperature and heat (sun, shade, sea, night), water 
 node tests/grid.mjs      # building on the grid with real controls: a house (doorway, window, upper floor, roof, roof ends), doors, walls, windows, decks, stairs, support, costs, furniture, old pieces, online
 node tests/survival.mjs  # support and collapses, gathering, costs, saving position and inventory
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
+node tests/blueprint.mjs # rafts and machines as blueprints (fill, finish, take down), carrying a raft, a sail for a raft, furniture's two angles, shared online
+node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round a house, in through an open door, up stairs, never through a wall at 20 fps
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
 node tests/predators.mjs # who lives where, chasing and giving up (outrun, tired, fire), sharks and swimmers, venom and cures, loot
@@ -223,7 +232,7 @@ node tests/physics.mjs   # walking on slopes, walls blocking, jumping a 1 m step
 node tests/building2.mjs # 3 m pieces, the grid hotbar, stairs, no walking through walls, the bow, compass, quest log, shared drops, no ghost on rejoin
 node tests/diving.mjs    # loot boxes, sunken chests, the tender (locker, cargo), the dive set, spear and speargun underwater, windmill/cable/battery/compressor/lamp, the quest trail offline and shared online
 node tests/qa2.mjs       # same-named strangers both stay in, a 30-wall tower collapsing on both screens into one pile, fast chopping, tank bar, axe outline
-node tests/slopes.mjs    # floors on height levels, no gap on gentle ground, legs on slopes, a deck run downhill, no legs on walls
+node tests/slopes.mjs    # floors on height levels, no gap on gentle ground, posts under every hanging corner and edge, a deck run downhill, no posts on walls
 node tests/terrain.mjs   # no coarse far terrain ("grass bridges") where real ground is loaded, and no holes between chunks
 node tests/gardenloop.mjs # the garden from an empty pack with real costs: palms + bush -> compost heap -> compost -> garden bed -> plant; menu prices = placing prices
 node tests/shot.mjs "debug&noloop&autostart=offline&time=0.3" tests/out/day.png   # screenshot
@@ -251,7 +260,9 @@ src/vegetation.js     palms, jungle trees, bushes, rocks, grass (instanced)
 src/pieces.js         building piece types: sizes, grid slot (square or edge), hotbar groups, geometry
 src/building.js       placed pieces (storage, instanced drawing, collisions, support) and the build tool (grid placement, ghost)
 src/crafting.js       items, recipes and the crafting menu
-src/vehicles.js       rafts: paddling, smoothing for other players, seats
+src/vehicles.js       rafts: paddling, smoothing for other players, seats, lying on land, where one fits
+src/blueprint.js      blueprints (adding materials to rafts and machines) and carrying rafts
+src/nav.js            how creatures get round buildings: solid bodies, path search, prowling
 src/landmarks.js      the shipwreck, the sunken tender, and the volcano's lava and smoke
 src/mobs.js           conch maidens, the Matriarch, crabs and fish: host simulation, smoothing for others, attacks
 src/camp.js           campfires (lighting mini-game, fuel), torches, the shared chest, fish and bird traps
