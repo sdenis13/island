@@ -129,4 +129,9 @@ await no3d.click('#btn-offline');
 await no3d.waitForFunction(() => document.getElementById('menu-error').textContent, null, { timeout: 15000 }).catch(() => {});
 const told = await no3d.evaluate(() => ({ msg: document.getElementById('menu-error').textContent, menu: !document.getElementById('menu').classList.contains('hidden') }));
 ok(told.menu && /3D graphics/.test(told.msg), `without WebGL you're back at the menu with a reason ("${told.msg}")`);
+// With "How to play" open the panel is taller than the window: you can still scroll up to the buttons
+await no3d.setViewportSize({ width: 1000, height: 600 });
+await no3d.evaluate(() => { document.querySelector('#menu details').open = true; document.getElementById('menu').scrollTop = 0; });
+const top = await no3d.evaluate(() => { const m = document.getElementById('menu'); return { y: m.querySelector('.panel').getBoundingClientRect().top, more: m.scrollHeight > m.clientHeight }; });
+ok(top.y >= 0 && top.more, `the menu scrolls to its top with How to play open (top edge at ${Math.round(top.y)} px)`);
 await flat.close();
