@@ -39,7 +39,7 @@ Design doc and handoff. Paste or attach this at the start of a new session.
 The free snapping system (below, kept for history) had too many angles, lengths and joint points; everything is now built
 on a world grid of GRID = 3 m squares (x, z multiples of 3). Pieces: floor (fills a square), wall / doorway / window wall /
 half wall / roof end (stand on a square's edge), stairs (half a square wide, climb away from you), roof (a floor-like board at
-45°, ROOF_L = 4.25 m, rising one storey over one square). Hotbar 4-7: floor, wall, stairs, roof; the wheel picks a slot's
+45°, ROOF_L = 4.25 m, rising one storey over one square). Hotbar 5-8: floor, wall, stairs, roof; the wheel picks a slot's
 piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the material. No other keys.
 - **Where it goes** (`BuildTool.aimGrid`): a ray hits terrain or a grid piece. On terrain: the square under the hit, height
   = the floor level there (`groundLevel`: 0.5 m level touching the ground, or a neighbouring floor's top within 1 m). On a
@@ -126,6 +126,19 @@ where a floor lies on walls, or where a wall, stairs or a floor (a room) is belo
 shown in the ghost. A floor put up on posts of at most 8 m carries `s: 1` in its record and counts as grounded. Old
 `pole` pieces still load; one that no longer reaches the ground gets a post beside it. Player movement is sub-stepped (≤ 4 cm) and checks pieces every 8 cm
 of height, so no wall or floor can be skipped.
+
+**Hotbar** (Dec 20, Denis's order): 1 hand, 2 axe, 3 weapon, 4 rod, 5-8 floor, wall, stairs, roof (`SLOTS` in
+src/crafting.js); 9 eats and 0 drinks, which are actions, not things you hold (the old F picked one of the two). The hand
+gathers everything with `hits: 1` in GATHER and otherwise calls `useThing()`, the same as E; choosing something to craft
+and place, or a raft, puts the hand in front; 1 again opens crafting.
+
+**Stairs of any height** (Dec 20: "if there is a floor that's on beams, I need to be able to put stairs there"). A flight
+climbs `r` metres over a run of `r` (`rec.r`; missing = 3, a storey), in `round(r / 0.3)` steps. `BuildTool.stairLinks`
+looks for floors near the aim point whose edge is open; `stairFlight` walks out from the edge until the ground (or a lower
+floor) is as far down as it has come out, so every flight has the same slope. R steps through those and then the four plain
+directions. Too steep or over 9 m: it asks for a floor half way. Drawn as plank treads between two beams, one geometry per
+number of steps, stretched a little to the exact height; solid only between `stairUnder` (0.25 m below the slope line) and
+`stairTop`, so you can walk and build underneath. A flight beside another copies its height. Cost scales with the height.
 
 **Furniture** (Dec 20): stands along the grid, one of two ways (R or the wheel; the last one used is kept in
 localStorage). Only cable still turns freely, since it has to reach terminals.
@@ -268,7 +281,7 @@ Each roams near where it appeared. Aggro when someone comes within `aggro` m (no
 It gives up when the target has been more than `lose` m away for `loseT` s, after `chaseMax` s (rests 6 s), beyond
 `leash` m from home, or when the target reaches a lit fire, then walks home. Being hit provokes it. The strike is a
 lunge (it keeps moving during the wind-up), so walking away isn't enough but sprinting is. Spikes and fire traps hurt
-land predators. Venom: poison ticks until it wears off; salve (H) or tea (F) cures. Loot: raw meat (Roast meat, 45).
+land predators. Venom: poison ticks until it wears off; salve (H) or tea (0) cures. Loot: raw meat (Roast meat, 45).
 
 
 - **Client:** Three.js + Vite. Terrain chunks 16×16×64 meshed in a Web Worker (surface nets). Pieces as instanced meshes. Bigfoot post-processing and quality presets.
@@ -315,7 +328,7 @@ land predators. Venom: poison ticks until it wears off; salve (H) or tea (F) cur
    ✅ **Body (Dec 2026):** `src/survival.js`. Air temperature (24 °C night, ~32 °C midday, cooler up high) and felt
    temperature (+10 × sun height in the sun; shade = a piece, the terrain or a tree crown between you and the sun; −7 in
    the water; +5 by a fire). Heat 0-100 rises above 33 °C felt (0.065/s per degree, +3 running) and falls below it; at 100:
-   −1.5 hp/s, no running. Water 0-100 over 30 min (×1 + heat/100, running more; F drinks: coconut +30, boiled water +40,
+   −1.5 hp/s, no running. Water 0-100 over 30 min (×1 + heat/100, running more; 0 drinks: coconut +30, boiled water +40,
    tea +25; coconuts and boiled water leave a shell; Boil water = shell at a fire). Energy over 40 min awake (running
    ×1.6); sleep: bed 30 s / ground (Z) 70 s to full, lying still, screen dark; at 0 you pass out; damage from outside
    wakes you. Saved with the player (water, energy, heat). Coconuts: ~35% of palms get 1-3 (`palm.nuts`, items appended

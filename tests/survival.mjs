@@ -66,7 +66,7 @@ ok(before && gone, `floor resting on the ground falls when the ground under it i
 // 5) costs: no palm wood -> can't build in palm wood; chop a palm -> 16 palm wood fall to the ground; pick them up and you can
 const cost1 = await A.evaluate(() => {
   const g = window.__game; g.inv.palm = 0; g.inv.drift = 0;
-  g.input.pressedSet.add('Digit4'); window.__step(1); g.tool.material = 'wood';
+  g.input.pressedSet.add('Digit5'); window.__step(1); g.tool.material = 'wood';
   T.look(g.player.pos.x, g.player.pos.y, g.player.pos.z - 3);
   return { valid: g.tool.plan.valid, why: g.tool.plan.why };
 });
@@ -89,7 +89,7 @@ const after = await A.evaluate(async (palm) => {
   return r;
 }, palm);
 ok(after.held === 0 && after.drop?.palm === 16 && after.palm === 16 && after.cut && !after.visible, `chopping a palm drops 16 palm wood (picked up by walking over them) and the palm disappears (${JSON.stringify(after)})`);
-const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit4'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
+const cost2 = await A.evaluate(() => { const g = window.__game; g.player.fly = false; g.input.pressedSet.add('Digit5'); window.__step(1); T.look(g.player.pos.x, g.player.pos.y - 1, g.player.pos.z - 4); return { valid: g.tool.plan.valid, why: g.tool.plan.why }; });
 ok(cost2.valid || !/Needs \d/.test(cost2.why), `with 16 palm wood a floor can be built (${cost2.why || 'valid'})`);
 await A.close();
 

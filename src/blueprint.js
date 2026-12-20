@@ -100,7 +100,7 @@ export class Blueprints {
     const g = this.game;
     if (g.ride) return;
     this.cancel();
-    if (g.placing) { g.placing = null; g.selectSlotForce(g.slot); }
+    g.placing = null; g.selectSlotForce(0); // by hand
     const f = g.player.lookDir();
     this.carry = { v, sail: v ? raftKind(v.rec) === 'sail' : sail, item, axis: Math.abs(f.x) > Math.abs(f.z) ? 1 : 0, spot: null, cool: 0.15 };
     if (v) { g.net.sendVeh({ op: 'carry', id: v.id, on: 1 }); g.audio.play('pickup', v.pos.clone()); }
@@ -138,7 +138,7 @@ export class Blueprints {
   update(dt) {
     const g = this.game, inp = g.input, c = this.carry;
     if (this.held) { // holding E keeps adding
-      const t = inp.isDown('KeyE') && !c && !g.ride && !g.dead ? this.heldTarget() : null;
+      const t = (this.held.click ? inp.mouseDown[0] : inp.isDown('KeyE')) && !c && !g.ride && !g.dead ? this.heldTarget() : null;
       if (!t) this.held = null;
       else if ((this.held.t -= dt) <= 0) { this.held.t = 0.16; if (!this.add(t)) { this.held = null; g.hud.toast(`${t.name}: still needs ${list(this.missing(t))}`, 2.5); } }
     }

@@ -207,8 +207,8 @@ const fish = await A.evaluate(() => {
   const g = window.__game, [x, h, z, sx, sz] = H.shore();
   g.player.pos.set(x, h + 0.05, z); g.player.vel.set(0, 0, 0); window.__step(2);
   g.inv.rod = 1; g.inv.spear = 1; g.inv.fishRaw = 0;
-  g.selectSlot(0); const first = 'spear', hand = g.inv.rod > 0 ? 'rod' : '';
-  const label = document.querySelectorAll('#hotbar .slot')[0].textContent;
+  g.selectSlot(3); const first = 'spear', hand = g.inv.rod > 0 ? 'rod' : '';
+  const label = document.querySelectorAll('#hotbar .slot')[3].textContent;
   H.look(sx, -0.2, sz); window.__step(1);
   // too soon
   g.input.mousePressed[0] = true; window.__step(1);

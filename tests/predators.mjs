@@ -119,7 +119,7 @@ const venom = await page.evaluate(() => {
   g.inv.salve = 1; g.bandage();
   const cured = !g.poison;
   g.bitten(5, null, 'komodo', { dps: 1.2, t: 10 });
-  g.inv.tea = 1; g.food = 100; g.eat();
+  g.inv.tea = 1; g.food = 100; g.drink();
   const tea = !g.poison;
   let got = null; const spawn = g.drops.spawn.bind(g.drops); g.drops.spawn = (items, p) => { got = items; spawn(items, p); }; // (the meat drops on the ground)
   g.onKill('nope', 'croc', g.net.id); g.drops.spawn = spawn; const meat = got?.meatRaw;

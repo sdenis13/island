@@ -135,15 +135,16 @@ export class Terrain {
       for (let x = b.x0 - 1; x <= b.x1 + 1; x++) for (let z = b.z0 - 1; z <= b.z1 + 1; z++) {
         if ((x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) && own.has(`${x},${z}`)) continue;
         let top = b.top;
-        if (b.ramp) { const r = b.ramp, lx = Math.max(0, Math.min(r.len, (x - r.x) * r.dx + (z - r.z) * r.dz)); top += Math.max(0, lx * (r.rise / r.len) - 0.3); }
+        if (b.ramp) { const r = b.ramp, lx = Math.max(0, Math.min(r.len, (x - r.x) * r.dx + (z - r.z) * r.dz)); top += Math.max(0.17, lx * (r.rise / r.len) - 0.3); } // (never below the foot: it stands on that ground)
         const s = top - 0.12, k = Math.floor(s), f = s - k; // the ground's new surface: between samples k and k+1
         const base = Math.max(1, Math.min(120, Math.round((-CUT * f) / Math.max(0.01, 1 - f)))); // crossing at k + f
         const h = this.heightN(x, z);
-        if (h < k - 1) continue; // the ground is well below this floor (it stands on legs)
+        if (h <= s) continue; // the ground is lower than that already
         const put = (y, v) => { const key = `${x},${y},${z}`, cur = next.get(key); if (cur === undefined || v < cur) next.set(key, v); };
         const at = this.gen.natural(h, k);
         if (at > base) put(k, base);
-        for (let y = k + 1; y <= Y_MAX; y++) { if (this.gen.natural(h, y) <= CUT) break; put(y, CUT); }
+        put(k + 1, CUT); // (always: the surface lies between these two, where their values say)
+        for (let y = k + 2; y <= Y_MAX; y++) { if (this.gen.natural(h, y) <= CUT) break; put(y, CUT); }
       }
     }
     // what changed: re-mesh the chunks that use those samples

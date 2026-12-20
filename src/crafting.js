@@ -1,8 +1,11 @@
 // Items, recipes and the crafting menu (Tab).
 import { PIECES } from './pieces.js';
 import { RAFT_COST } from './vehicles.js';
-// The hotbar (keys 1-9, 0). Slot 3 holds whichever weapon you picked: spear, bow or speargun (3 again cycles).
-export const SLOTS = ['rod', 'axe', 'spear', 'floor', 'wall', 'stairs', 'roof']; // 4-7 build on the grid (src/pieces.js BUILD_GROUPS)
+// The hotbar: what you can hold (keys 1-8), then eating (9) and drinking (0), which just happen. The hand picks things
+// up, uses them and does the crafting (1 again opens the menu). Slot 3 holds whichever weapon you picked: spear, bow or
+// speargun (3 again cycles). 5-8 build on the grid (src/pieces.js BUILD_GROUPS).
+export const SLOTS = ['hand', 'axe', 'spear', 'rod', 'floor', 'wall', 'stairs', 'roof'];
+export const EAT_KEY = 'Digit9', DRINK_KEY = 'Digit0';
 export const slotKeyName = (t) => String((SLOTS.indexOf(t) + 1) % 10);
 export const ITEMS = {
   palm: 'Palm wood', hard: 'Hardwood', drift: 'Driftwood', stone: 'Stone', soil: 'Soil', leaves: 'Leaves', compost: 'Compost',
@@ -26,7 +29,7 @@ export const ITEMS = {
   // water
   cocoShell: 'Coconut shell', freshwater: 'Fresh water',
 };
-// Food: how much hunger each fills (F eats the best you have; drinks are in src/survival.js DRINK).
+// Food: how much hunger each fills (9 eats the best you have; drinks are in src/survival.js DRINK).
 export const FOOD = { meatCooked: 45, tinned: 30, fishCooked: 35, birdCooked: 32, crabCooked: 30, banana: 12, berries: 8, fishRaw: 8, meatRaw: 8, birdRaw: 6, mushroom: 6, crabRaw: 6 };
 // Shown in the inventory panel even when you have none.
 export const ALWAYS_SHOWN = ['palm', 'hard', 'drift', 'stone'];
@@ -40,7 +43,7 @@ export const RECIPES = [
   { id: 'bow', name: 'Bow', needs: { hard: 2, rope: 2 }, gives: { bow: 1 }, max: 1, desc: 'Slot 3 (press 3 again to switch weapons). Hold left click to draw, let go to shoot: further and harder the fuller the draw. Works on animals and conch maidens.' },
   { id: 'arrow', name: 'Arrows', needs: { palm: 1, stone: 1, feather: 1 }, gives: { arrow: 4 }, desc: 'Four arrows: a palm shaft, a stone head, feather fletching (birds give feathers). Walk over a shot arrow to get it back.' },
   { id: 'campfire', name: 'Campfire', needs: { stone: 5, drift: 3 }, place: 'campfire', desc: 'E to light it (fibre for tinder, then the bow drill), E with wood to keep it going. Lit, it cooks, gives light and keeps the sea-folk away.' },
-  { id: 'rod', name: 'Fishing rod', needs: { palm: 1, fiber: 3 }, gives: { rod: 1 }, max: 1, desc: 'Slot 1. Cast into the sea, strike when the float goes under, then reel in.' },
+  { id: 'rod', name: 'Fishing rod', needs: { palm: 1, fiber: 3 }, gives: { rod: 1 }, max: 1, desc: 'Slot 4. Cast into the sea, strike when the float goes under, then reel in.' },
   { id: 'fishtrap', name: 'Fish trap', needs: { palm: 1, fiber: 4, rope: 1 }, place: 'fishtrap', desc: 'Set it on the sea floor in shallow water. Catches a fish every few minutes (holds 3); E empties it.' },
   { id: 'birdtrap', name: 'Bird trap', needs: { palm: 1, fiber: 4, berries: 1 }, place: 'birdtrap', desc: 'Set it on land, baited with berries. Catches a bird now and then; E takes it out.' },
   { id: 'chest', name: 'Chest', needs: { palm: 2, rope: 1 }, place: 'chest', desc: 'Shared storage: everyone in this world can use it (E).' },
@@ -54,8 +57,8 @@ export const RECIPES = [
   { id: 'fishCooked', name: 'Cook fish', needs: { fishRaw: 1 }, gives: { fishCooked: 1 }, fire: true, desc: 'Cooked fish fills 35 hunger (raw: 8).' },
   { id: 'draught', name: 'The draught', needs: { specRafflesia: 1, specGhost: 1, specSilver: 1, specBrighamia: 1, specMoon: 1, specCamellia: 1 }, gives: {}, fire: true, story: true,
     desc: 'Brew all six rare plants over a fire, then choose: pour it into the sea (the Accord) or burn it (the Bane). It decides for the whole world.' },
-  { id: 'tea', name: 'Hibiscus tea', needs: { hibiscus: 2 }, gives: { tea: 1 }, fire: true, desc: 'A drink (F): 25 water, 14 food and 10 health, and it cures venom.' },
-  { id: 'freshwater', name: 'Boil water', needs: { cocoShell: 1 }, gives: { freshwater: 1 }, fire: true, desc: 'Scoop seawater into a coconut shell and boil it at a fire: fresh water (F: +40 water). Drinking it gives the shell back.' },
+  { id: 'tea', name: 'Hibiscus tea', needs: { hibiscus: 2 }, gives: { tea: 1 }, fire: true, desc: 'A drink (0): 25 water, 14 food and 10 health, and it cures venom.' },
+  { id: 'freshwater', name: 'Boil water', needs: { cocoShell: 1 }, gives: { freshwater: 1 }, fire: true, desc: 'Scoop seawater into a coconut shell and boil it at a fire: fresh water (0 drinks it: +40 water). Drinking it gives the shell back.' },
   { id: 'meatCooked', name: 'Roast meat', needs: { meatRaw: 1 }, gives: { meatCooked: 1 }, fire: true, desc: 'From boar, Komodo, crocodile, cassowary. Fills 45 hunger (raw: 8).' },
   { id: 'birdCooked', name: 'Roast bird', needs: { birdRaw: 1 }, gives: { birdCooked: 1 }, fire: true, desc: 'Roast bird fills 32 hunger (raw: 6).' },
   { id: 'crabCooked', name: 'Cook crab', needs: { crabRaw: 1 }, gives: { crabCooked: 1 }, fire: true, desc: 'Cooked crab fills 30 hunger (raw: 6).' },

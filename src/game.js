@@ -15,7 +15,7 @@ import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
 import { BuildWorld, BuildTool } from './building.js';
 import { PIECES, MATERIALS, pieceCosts, groupOf } from './pieces.js';
-import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu, SLOTS, RECIPES } from './crafting.js';
+import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu, SLOTS, RECIPES, EAT_KEY, DRINK_KEY } from './crafting.js';
 import { Mobs, MOB } from './mobs.js';
 import { Ambient } from './ambient.js';
 import { Vehicles } from './vehicles.js';
@@ -34,7 +34,8 @@ import { makeFire, fireTick } from './fire.js';
 import { Blueprints } from './blueprint.js';
 
 export { SLOTS };
-const slotKey = (i) => (i === 9 ? 'Digit0' : `Digit${i + 1}`);
+const slotKey = (i) => `Digit${i + 1}`;
+const HAND = SLOTS.indexOf('hand'), AXE = SLOTS.indexOf('axe');
 // Resources you lose half of when you die (tools and crafted gear are kept).
 const LOSE_ON_DEATH = ['tinned', 'palm', 'hard', 'drift', 'stone', 'soil', 'leaves', 'compost', 'fiber', 'rope', 'iron', 'cloth', 'resin', 'obsidian', 'coconut', 'fishRaw', 'fishCooked', 'crabRaw', 'crabCooked', 'banana', 'berries', 'mushroom'];
 const _dirTmp = new THREE.Vector3();
@@ -188,7 +189,7 @@ export class Game {
     this.torchOn = false;
     this.lights = [];
     for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xff8a3c, 0, 18, 1.6); scene.add(l); this.lights.push(l); }
-    this.slot = 1; // start with the axe in hand
+    this.slot = HAND;
     this.avatars = new Avatars(scene);
     this.hud = new Hud(this.terrain, this.gen);
     for (const [grp, t] of Object.entries(this.tool.pick)) if (SLOTS.includes(grp)) { (this.slotLabels ||= {})[grp] = t; this.hud.setSlotLabel(SLOTS.indexOf(grp), PIECES[t].name); } // the piece each slot was left on
@@ -196,6 +197,7 @@ export class Game {
 
     this.buildHammer();
     this.buildAxe();
+    this.buildHand();
     this.buildTorch();
     this.buildSpear();
 
@@ -256,7 +258,7 @@ export class Game {
         if (pc && op.c) this.spawnPieceDebris(pc);
         if (pc && from === net.id && (op.broke || this.collapsing.has(op.id))) { // broken with the axe: all of it; fell down: half
           const k = op.broke ? 1 : 0.5, items = {};
-          const made = pc.rec.bp ? Object.entries(pc.rec.bp).map(([res, n]) => ({ res, n: n / k })) : pieceCosts(pc.t, pc.l, pc.m); // a blueprint gives back what was put in
+          const made = pc.rec.bp ? Object.entries(pc.rec.bp).map(([res, n]) => ({ res, n: n / k })) : pieceCosts(pc.t, pc.l, pc.m, pc.r); // a blueprint gives back what was put in
           for (const c of made) items[c.res] = (items[c.res] || 0) + c.n * k; // halves add up over a collapse
           if (!made.length) { /* an empty blueprint */ } else if (op.broke) this.drops.spawn(items, pc.center ? pc.center.clone() : pc.p.clone());
           else { // a collapse: one pile for the lot (not a drop per piece), where the first piece came down
@@ -393,6 +395,26 @@ export class Game {
     g.visible = false;
     this.axe = g; this.camera.add(g);
   }
+  // Your own hand (bare, or reaching for something): a blob-style fist on a forearm, like the other castaways'.
+  buildHand() {
+    const g = new THREE.Group(), skin = new THREE.MeshLambertMaterial({ color: 0xc98d62 }), sleeve = new THREE.MeshLambertMaterial({ color: 0xe0663a });
+    const add = (m, p) => { m.position.set(...p); g.add(m); return m; }, v = (x, y, z) => new THREE.Vector3(x, y, z);
+    // the forearm runs from the wrist out of the bottom right corner of the view, into a rolled sleeve
+    const limb = (a, b, r0, r1, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), 14, 1), mat); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(v(0, 1, 0), b.clone().sub(a).normalize()); g.add(m); };
+    limb(v(0.015, -0.01, 0.05), v(0.12, -0.16, 0.36), 0.032, 0.048, skin);
+    limb(v(0.1, -0.13, 0.3), v(0.3, -0.42, 0.9), 0.06, 0.08, sleeve);
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12).scale(0.98, 0.62, 1.15), skin), [0, 0, 0]); // the back of the hand
+    for (let i = 0; i < 4; i++) { // fingers, a little curled
+      const x = -0.036 + i * 0.024, l = [0.034, 0.042, 0.039, 0.028][i];
+      add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, l, 4, 8).rotateX(Math.PI / 2 + 0.25), skin), [x * 1.05, -0.004, -0.06 - l / 2]);
+      add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0115, l * 0.6, 4, 8).rotateX(Math.PI / 2 + 1.0), skin), [x * 1.05, -0.026, -0.075 - l * 1.1]);
+    }
+    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.045, 4, 8).rotateX(Math.PI / 2).rotateY(0.75), skin), [-0.058, -0.012, -0.03]); // thumb
+    g.position.set(0.24, -0.22, -0.5); g.rotation.set(0.1, 0.15, -0.1);
+    for (const m of g.children) m.renderOrder = 5;
+    g.visible = false;
+    this.handMesh = g; this.camera.add(g);
+  }
   buildTorch() {
     const g = new THREE.Group();
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.42, 6), new THREE.MeshLambertMaterial({ color: 0x6a4a2a }));
@@ -472,31 +494,30 @@ export class Game {
     this.hud.toast(this.stolen ? `You lost half of your resources, and the ${this.stolen.name}. Find another: it grows where you found it.` : 'You lost half of your resources', this.stolen ? 6 : 3);
     this.saveNow(true);
   }
+  // 9: eat the best food you have.
+  bestFood() { return Object.keys(FOOD).find((k) => this.inv[k] > 0) || null; }
   eat() {
-    if (this.poison && this.inv.tea > 0) { // tea first when poisoned: it cures
-      this.inv.tea--; this.invChanged = true; this.food = Math.min(100, this.food + FOOD.tea); this.hp = Math.min(100, this.hp + 10);
-      this.poison = null; this.audio.play('eat'); this.hud.toast('Hibiscus tea: the venom is gone', 2); return;
-    }
-    // F eats or drinks, whichever you need more (and have)
-    const b = this.body, drink = b.bestDrink(), food = Object.keys(FOOD).find((k) => this.inv[k] > 0);
-    const thirsty = b.water < 97, hungry = this.food < 98;
-    if (drink && thirsty && (!food || !hungry || 100 - b.water >= 100 - this.food)) {
-      b.drink(drink); this.audio.play('eat');
-      this.hud.toast(`Drank ${drink === 'coconut' ? 'a coconut' : ITEMS[drink].toLowerCase()}${DRINK[drink].shell ? ' (you keep the shell: boil seawater in it at a fire)' : ''}`, DRINK[drink].shell && !this.shellTold ? 3 : 1.2);
-      if (DRINK[drink].shell) this.shellTold = true;
-      return;
-    }
-    if (!hungry) { this.hud.toast(thirsty ? 'Nothing to drink: shake coconuts down from a palm (E), or boil water in a coconut shell' : 'You are full', 2.2); return; }
-    const best = food;
-    // a drink that feeds you (tea +14, a coconut +6) counts as food too, when it fills more than the best food you have
-    const fill = ['tea', 'coconut'].find((k) => this.inv[k] > 0 && DRINK[k].food > (best ? FOOD[best] : 0));
-    if (fill) { b.drink(fill); this.audio.play('eat'); this.hud.toast(`Drank ${fill === 'coconut' ? 'a coconut' : ITEMS[fill].toLowerCase()}`, 1.2); return; }
-    if (!best) { this.hud.toast('No food: fish and crabs with a spear or rod, bananas, berries', 2.5); return; }
+    const best = this.bestFood();
+    this.hud.flashSlot(8);
+    if (this.food >= 98) { this.hud.toast('You are full', 1.5); return; }
+    if (!best) { this.hud.toast(this.inv.coconut > 0 || this.inv.tea > 0 ? `No food. ${this.inv.tea > 0 ? 'Tea' : 'A coconut'} fills you a little too: 0 drinks` : 'No food: fish and crabs with a spear or rod, bananas, berries', 2.5); return; }
     this.inv[best]--; this.invChanged = true;
     this.food = Math.min(100, this.food + FOOD[best]);
-    if (best === 'tea') this.hp = Math.min(100, this.hp + 10);
     this.audio.play('eat');
     this.hud.toast(`Ate ${ITEMS[best].toLowerCase()}`, 1.2);
+  }
+  // 0: drink. Tea first when you're poisoned (it cures).
+  drink() {
+    const b = this.body, what = this.poison && this.inv.tea > 0 ? 'tea' : b.bestDrink();
+    this.hud.flashSlot(9);
+    if (!what) { this.hud.toast(this.inv.cocoShell > 0 ? 'Nothing to drink: boil seawater in your coconut shell at a fire (Tab), or shake down coconuts' : 'Nothing to drink: shake coconuts down from a palm, or boil water in a coconut shell', 2.5); return; }
+    const cures = this.poison && what === 'tea';
+    if (b.water >= 97 && !cures && !(this.food < 90 && DRINK[what].food) && !(this.hp < 90 && DRINK[what].hp)) { this.hud.toast('You are not thirsty', 1.5); return; }
+    b.drink(what); this.audio.play('eat');
+    if (cures) { this.poison = null; this.hud.toast('Hibiscus tea: the venom is gone', 2); return; }
+    const shell = DRINK[what].shell;
+    this.hud.toast(`Drank ${what === 'coconut' ? 'a coconut' : ITEMS[what].toLowerCase()}${shell ? ' (you keep the shell: boil seawater in it at a fire)' : ''}`, shell && !this.shellTold ? 3 : 1.2);
+    if (shell) this.shellTold = true;
   }
   bandage() {
     if (this.inv.salve > 0 && (this.hp < 100 || this.poison)) { this.inv.salve--; this.invChanged = true; this.hp = Math.min(100, this.hp + 60); this.hud.toast(this.poison ? 'Herbal salve: +60 health, and the venom is gone' : 'Herbal salve: +60 health', 1.5); this.poison = null; return; }
@@ -682,6 +703,7 @@ export class Game {
     this.bp.cancel();
     if (r.place) { // placed like a building piece; the cost is paid when it's placed
       this.toggleCraft(false);
+      this.placing = null; this.selectSlotForce(HAND); // (placed by hand)
       this.placing = r.place;
       this.tool.setActive(true, r.place);
       this.tool.blueprint = !!r.blueprint;
@@ -733,6 +755,41 @@ export class Game {
     const hit = this.build.raycast(this.camera.position, this.player.lookDir(), 3.2);
     return hit && hit.piece.t === 'door' ? hit.piece : null;
   }
+  // Use what's in front of you (E, or a click of the hand). Returns whether there was anything.
+  useThing() {
+    const inp = this.input, p = this.player, shift = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
+    if (!this.placing && !shift && this.bp.use()) return true; // adding to a blueprint, whatever you're holding
+    if (PIECES[SLOTS[this.slot]] || this.placing) return false; // holding a building piece: nothing else
+    if (this.camp.use()) return true;
+    if (this.power.use()) return true;
+    if (this.diving.use()) return true;
+    if (this.gardenUse(shift)) return true;
+    const door = this.aimedDoor();
+    if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return true; }
+    const nuts = this.aimedCoconuts();
+    if (nuts) {
+      for (const n of nuts) this.net.sendGather(n.id);
+      this.swing = 1; this.audio.play('chop', new THREE.Vector3(nuts[0].parentRef.x, nuts[0].parentRef.y + 1, nuts[0].parentRef.z));
+      this.hud.toast(`You shake the palm: ${nuts.length > 1 ? `${nuts.length} coconuts fall` : 'a coconut falls'}`, 1.8);
+      return true;
+    }
+    const v = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos);
+    const bed = !v && this.nearBed();
+    if (bed) {
+      const first = !this.spawnPos || this.spawnPos.distanceTo(bed.p) > 0.5;
+      this.spawnPos = bed.p.clone(); this.saveNow(true); this.quests.count('bed');
+      if (!this.body.sleep(true) && first) this.hud.toast('You will wake up here after dying', 2.5);
+    }
+    if (v) {
+      if (shift || v.land) { // (a raft on land goes nowhere: E picks it up too)
+        if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.bp.startPlacing({ v });
+      } else {
+        const free = v.seats.findIndex((x) => !x);
+        if (free < 0) this.hud.toast('The raft is full', 1.5); else this.net.sendSeat(v.id, free);
+      }
+    }
+    return !!(v || bed);
+  }
   updateRide(dt) {
     const inp = this.input, r = this.ride, p = this.player;
     if (r && !this.vehicles.list.has(r.v.id)) { this.ride = null; p.seated = false; }
@@ -742,37 +799,7 @@ export class Game {
       if (this.ride) { this.leaveRaft(true); return; }
       if (this.seedPicker.open) { this.seedPicker.hide(); return; }
       if (this.bp.carry) return; // a raft in hand (src/blueprint.js)
-      const shift = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
-      if (!this.placing && !shift && this.bp.use()) return; // adding to a blueprint, whatever you're holding
-      if (PIECES[SLOTS[this.slot]] || this.placing) return; // holding a building piece: nothing else
-      if (this.camp.use()) return;
-      if (this.power.use()) return;
-      if (this.diving.use()) return;
-      if (this.gardenUse(shift)) return;
-      const door = this.aimedDoor();
-      if (door) { this.net.sendBuild({ op: 'toggle', id: door.id }); return; }
-      const nuts = this.aimedCoconuts();
-      if (nuts) {
-        for (const n of nuts) this.net.sendGather(n.id);
-        this.swing = 1; this.audio.play('chop', new THREE.Vector3(nuts[0].parentRef.x, nuts[0].parentRef.y + 1, nuts[0].parentRef.z));
-        this.hud.toast(`You shake the palm: ${nuts.length > 1 ? `${nuts.length} coconuts fall` : 'a coconut falls'}`, 1.8);
-        return;
-      }
-      const v = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos);
-      const bed = !v && this.nearBed();
-      if (bed) {
-        const first = !this.spawnPos || this.spawnPos.distanceTo(bed.p) > 0.5;
-        this.spawnPos = bed.p.clone(); this.saveNow(true); this.quests.count('bed');
-        if (!this.body.sleep(true) && first) this.hud.toast('You will wake up here after dying', 2.5);
-      }
-      if (v) {
-        if (shift || v.land) { // (a raft on land goes nowhere: E picks it up too)
-          if (v.seats.some((x) => x)) this.hud.toast('Someone is aboard', 1.5); else this.bp.startPlacing({ v });
-        } else {
-          const free = v.seats.findIndex((x) => !x);
-          if (free < 0) this.hud.toast('The raft is full', 1.5); else this.net.sendSeat(v.id, free);
-        }
-      }
+      this.useThing();
     }
     if (!this.ride) {
       if (this.bp.carry) return;
@@ -827,7 +854,7 @@ export class Game {
     return this.debrisMats[m];
   }
   spawnPieceDebris(pc) {
-    const mesh = new THREE.Mesh(this.build.geos[pc.t], this.debrisMaterial(pc.m));
+    const mesh = new THREE.Mesh(this.build.geo(this.build.shapeOf(pc.t, pc.r)), this.debrisMaterial(pc.m));
     mesh.position.copy(pc.p); mesh.quaternion.copy(pc.q);
     if (PIECES[pc.t].axisY) mesh.scale.set(1, pc.l, 1); else if (PIECES[pc.t].axisZ) mesh.scale.set(1, 1, pc.l); else mesh.scale.set(pc.l, 1, 1); // (stairs: width)
     mesh.castShadow = true;
@@ -996,7 +1023,7 @@ export class Game {
     if (this.seedPicker.open) this.updateSeedPicker();
     else if (inp.pressed('KeyP') && playing && !this.ride && !this.dead) this.openSeedPicker(this.gardenTarget(true), true);
     if (inp.pressed('Tab')) this.toggleCraft();
-    if (inp.pressed('KeyF') && !this.dead) this.eat();
+    if (!this.seedPicker.open && !this.dead) { if (inp.pressed(EAT_KEY)) this.eat(); if (inp.pressed(DRINK_KEY)) this.drink(); }
     if (inp.pressed('KeyH') && !this.dead) this.bandage();
     this.updateSurvival(dt);
     this.attackCool -= dt; this.thrust = Math.max(0, this.thrust - dt * 4);
@@ -1044,6 +1071,7 @@ export class Game {
     if (!this.seedPicker.open) for (let i = 0; i < SLOTS.length; i++) {
       if (!inp.pressed(slotKey(i)) || this.bp.slotKey()) continue;
       if (SLOTS[i] === 'spear' && this.slot === i && !this.placing) this.cycleWeapon(); // 3 again: spear -> bow -> speargun
+      else if (i === HAND && this.slot === i && !this.placing) this.toggleCraft(true); // 1 again: crafting
       else this.selectSlot(i);
     }
     if (inp.pressed('KeyJ')) this.quests.toggle();
@@ -1054,6 +1082,7 @@ export class Game {
     else this.tool.show(null);
     if (building && !this.placing && groupOf(this.tool.type) !== SLOTS[this.slot] && SLOTS.includes(groupOf(this.tool.type))) this.selectSlot(SLOTS.indexOf(groupOf(this.tool.type)), true); // after a middle-click copy
     this.axePiece = null;
+    if (SLOTS[this.slot] === 'hand' && playing && !this.ride && !this.dead && !carrying && !this.placing) this.updateHand(dt, dir);
     if (SLOTS[this.slot] === 'axe' && playing && !this.ride && !this.dead && !carrying && !this.placing) this.updateAxe(dt, dir);
     this.showAxeTarget();
     const rodSlot = SLOTS[this.slot] === 'rod' && playing && !this.placing && !this.dead && !carrying;
@@ -1072,6 +1101,7 @@ export class Game {
     const walk = p.onGround ? Math.sin(p.bob) * Math.min(1, p.speed / 4) : 0;
     const hands = !p.swimming && !this.ride && !this.dead && !carrying;
     this.hammer.visible = hands && (!!PIECES[SLOTS[this.slot]] || !!this.placing);
+    this.handMesh.visible = hands && SLOTS[this.slot] === 'hand' && !this.placing;
     this.axe.visible = hands && SLOTS[this.slot] === 'axe' && !this.placing;
     this.spear.visible = !this.dead && !this.ride && !carrying && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'spear' && (this.inv.spear > 0 || this.inv.spearObs > 0);
     this.bow.setVisible(!this.dead && !this.ride && !carrying && SLOTS[this.slot] === 'spear' && !this.placing && this.weaponNow() === 'bow');
@@ -1092,10 +1122,12 @@ export class Game {
       }
     }
     this.landmarks.update(dt, this.time, this.sky.state.night);
+    this.handMesh.position.z = -0.5 - s * 0.16; this.handMesh.rotation.set(0.1 - s * 0.35, 0.15, -0.1);
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
     this.axe.rotation.set(-0.3 - s * 1.3, 0.3, -0.2 - s * 0.3);
     this.updateDebris(dt);
     this.hud.setInventory(this.inv, ITEMS, ALWAYS_SHOWN);
+    { const f = this.bestFood(), d = this.body.bestDrink(); this.hud.setMeal(8, f ? ITEMS[f] : '', this.inv[f]); this.hud.setMeal(9, d ? ITEMS[d] : '', this.inv[d]); }
     this.craftRenderT = (this.craftRenderT || 0) - dt;
     if (this.craftMenu.open && (this.invChanged || this.craftRenderT <= 0)) { this.craftMenu.render(); this.craftRenderT = 0.5; } // launch spot / workbench distance change as you move
     this.invChanged = false;
@@ -1145,7 +1177,7 @@ export class Game {
     tool.cooldown -= dt;
     const shift = inp.isDown('ShiftLeft') || inp.isDown('ShiftRight');
     const damaged = target && target.h < target.maxH;
-    const repairCost = damaged ? pieceCosts(target.t, target.l, target.m).map((c) => ({ res: c.res, n: Math.max(1, Math.ceil(c.n * (1 - target.h / target.maxH))) })) : null;
+    const repairCost = damaged ? pieceCosts(target.t, target.l, target.m, target.r).map((c) => ({ res: c.res, n: Math.max(1, Math.ceil(c.n * (1 - target.h / target.maxH))) })) : null;
     if (inp.mousePressed[0] && shift && damaged) {
       const missing = !this.creative && repairCost.find((c) => this.inv[c.res] < c.n);
       if (missing) this.hud.toast(`Repair needs ${missing.n} ${ITEMS[missing.res].toLowerCase()}`, 1.5);
@@ -1212,27 +1244,43 @@ export class Game {
       }
       return;
     }
-    const gate = target && this.storyGate(target);
+    if (target) this.gather(target, dt);
+    else this.hud.setTargetHint('Axe: chop trees, break rocks and ore, cut bushes, open crates, take down what you built');
+  }
+  // Left click on something that grows or lies about: one hit of the axe, or the hand picking it.
+  gather(target, dt, byHand = false) {
+    const inp = this.input, gate = this.storyGate(target);
     if (gate) {
       this.hud.setTargetHint(gate.hint);
       if (inp.mousePressed[0] && this.axeCooldown <= 0) { this.axeCooldown = 0.45; this.swing = 1; gate.act?.(); }
       return;
     }
-    if (target) {
-      const g = GATHER[target.kind], done = this.hits.get(target.id) || 0;
-      const need = this.inv.ironAxe ? Math.ceil(g.hits / 2) : g.hits;
-      this.hud.setTargetHint(`Left click: ${g.verb || 'chop'} ${g.name}${need > 1 ? ` (${done}/${need})` : ''}`);
-      if (inp.mouseDown[0] && this.axeCooldown <= 0) {
-        this.axeCooldown = 0.45; this.swing = 1;
-        const rocky = target.kind === 'rock' || target.kind === 'ore' || target.kind === 'obsidian';
-        this.audio.play(rocky ? 'dig' : target.kind === 'drift' || target.kind === 'crate' ? 'unbuild' : 'chop', new THREE.Vector3(target.x, target.y + 1, target.z), { rock: rocky });
-        const n = done + 1;
-        if (n >= need) { this.hits.delete(target.id); this.net.sendGather(target.id); }
-        else this.hits.set(target.id, n);
-      }
-    } else this.hud.setTargetHint('Axe: chop trees, cut bushes, pick flowers, break rocks and ore, pick up driftwood, open crates');
+    const g = GATHER[target.kind], done = this.hits.get(target.id) || 0;
+    const need = this.inv.ironAxe && !byHand ? Math.ceil(g.hits / 2) : g.hits;
+    this.hud.setTargetHint(`Left click: ${byHand && g.verb === 'cut' ? 'pick' : g.verb || 'chop'} ${g.name}${need > 1 ? ` (${done}/${need})` : ''}`);
+    if (!inp.mouseDown[0] || this.axeCooldown > 0) return;
+    this.axeCooldown = 0.45; this.swing = 1;
+    const rocky = target.kind === 'rock' || target.kind === 'ore' || target.kind === 'obsidian';
+    this.audio.play(rocky ? 'dig' : byHand || target.kind === 'drift' || target.kind === 'crate' ? 'unbuild' : 'chop', new THREE.Vector3(target.x, target.y + 1, target.z), { rock: rocky });
+    const n = done + 1;
+    if (n >= need) { this.hits.delete(target.id); this.net.sendGather(target.id); }
+    else this.hits.set(target.id, n);
   }
-
+  // The hand: picks up whatever needs no axe, and otherwise does what E does with what you look at.
+  updateHand(dt, dir) {
+    const cam = this.camera, inp = this.input, reach = 3.4;
+    this.axeCooldown = (this.axeCooldown || 0) - dt;
+    const hit = this.veg.pick(cam.position, dir, reach), ground = this.terrain.raycast(cam.position, dir, reach), ph = this.build.raycast(cam.position, dir, reach);
+    const it = hit && GATHER[hit.item.kind] && (!ground || hit.distance < ground.distance + 0.3) && (!ph || hit.distance < ph.distance) ? hit.item : null;
+    if (it && GATHER[it.kind].hits === 1) { this.gather(it, dt, true); const h = this.diving.hint(); this.raftHint = h.startsWith('E: ') ? `Left click or ${h}` : ''; return; } // (a box or a sunken chest says more)
+    if (this.raftHint.startsWith('E: ')) this.raftHint = `Left click or ${this.raftHint}`;
+    if (inp.mousePressed[0] && !this.seedPicker.open && this.axeCooldown <= 0) {
+      this.axeCooldown = 0.3; this.swing = 1;
+      if (this.useThing()) { if (this.bp.held) this.bp.held.click = true; } // (a blueprint: keep the button down to keep adding)
+      else if (it) this.hud.toast(`You need the axe for that (${AXE + 1})`, 1.5);
+    }
+    this.hud.setTargetHint(it ? `${it.kind === 'palm' ? 'A palm' : `${GATHER[it.kind].name[0].toUpperCase()}${GATHER[it.kind].name.slice(1)}`}: ${it.kind === 'palm' ? 'chop it' : `${GATHER[it.kind].verb || 'chop'} it`} with the axe (${AXE + 1})` : 'Hand: pick things up, open and use them  ·  1 or Tab: crafting');
+  }
   // ----- helpers for the speargun and the quest trail -----
   slotName() { return this.placing ? this.placing : SLOTS[this.slot]; }
   mobDef(m) { return MOB[m.type]; }

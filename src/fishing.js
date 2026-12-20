@@ -1,4 +1,4 @@
-// Fishing with a rod (slot 1). Left click casts the float onto open
+// Fishing with a rod (slot 4). Left click casts the float onto open
 // water. A fish nibbles (don't strike yet), then bites: the float goes under and you have a moment to click.
 // Then reel: hold the mouse to wind in, let go when the line gets tight or it snaps. Big fish pull harder and
 // give two fish. Fishing skill (0..10) widens the bite window and eases the tension; feathers make a lure that

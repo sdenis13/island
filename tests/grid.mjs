@@ -62,7 +62,7 @@ const house = await page.evaluate(async () => {
   const g = window.__game, out = { steps: [] }, S = H.flat(2);
   window.S = S;
   H.at(S.x - 2, S.h + 1, S.z + 1.5); await H.wait(600); window.__step(5);
-  H.key('Digit4');
+  H.key('Digit5');
   for (const [cx, cz] of [[1.5, 1.5], [4.5, 1.5], [1.5, 4.5], [4.5, 4.5]]) {
     H.at(S.x + cx - 3.2, H.ground(S.x + cx - 3.2, S.z + cz) + 0.05, S.z + cz); H.look(S.x + cx, H.ground(S.x + cx, S.z + cz), S.z + cz);
     out.steps.push({ what: 'floor', ...(await H.click()) });
@@ -71,11 +71,11 @@ const house = await page.evaluate(async () => {
   out.tops = floors.map((p) => +p.max.y.toFixed(2));
   out.aligned = floors.every((p) => Math.abs(p.min.x / 3 - Math.round(p.min.x / 3)) < 0.01 && Math.abs(p.min.z / 3 - Math.round(p.min.z / 3)) < 0.01);
   const top = Math.max(...out.tops); window.TOP = top;
-  H.key('Digit5');
-  out.slotLabel0 = document.querySelectorAll('#hotbar .slot')[4].textContent;
+  H.key('Digit6');
+  out.slotLabel0 = document.querySelectorAll('#hotbar .slot')[5].textContent;
   const edges = [[1.5, 0.15], [4.5, 0.15], [1.5, 5.85], [4.5, 5.85], [0.15, 1.5], [0.15, 4.5], [5.85, 1.5], [5.85, 4.5]];
   for (const [k, [ex, ez]] of edges.entries()) {
-    if (k === 1) { H.wheel(1); out.slotLabel1 = document.querySelectorAll('#hotbar .slot')[4].textContent; out.info1 = document.getElementById('build-info').textContent; }
+    if (k === 1) { H.wheel(1); out.slotLabel1 = document.querySelectorAll('#hotbar .slot')[5].textContent; out.info1 = document.getElementById('build-info').textContent; }
     if (k === 2) H.wheel(1);
     if (k === 3) { H.wheel(-1); H.wheel(-1); }
     const inner = [Math.min(Math.max(ex, 1.5), 4.5), Math.min(Math.max(ez, 1.5), 4.5)];
@@ -84,13 +84,13 @@ const house = await page.evaluate(async () => {
   }
   // the same edge again
   H.at(S.x + 1.5, top + 0.02, S.z + 1.5); H.look(S.x + 1.5, top, S.z + 0.15); out.again = H.plan();
-  H.key('Digit4');
+  H.key('Digit5');
   H.at(S.x + 4.5, top + 0.02, S.z + 4.5); H.look(S.x + 1.5, top, S.z + 1.5); out.floorAgain = H.plan();
   for (const [cx, cz, wx, wz] of [[1.5, 1.5, 1.5, 0.05], [4.5, 1.5, 5.95, 1.5], [1.5, 4.5, 0.05, 4.5], [4.5, 4.5, 4.5, 5.95]]) {
     H.at(S.x + cx, top + 0.02, S.z + cz); H.look(S.x + wx, top + 2.6, S.z + wz);
     out.steps.push({ what: 'upper floor', ...(await H.click()) });
   }
-  H.key('Digit7');
+  H.key('Digit8');
   for (const [px, pz, wx, wz] of [[1.5, -4, 1.5, 0], [4.5, -4, 4.5, 0], [1.5, 10, 1.5, 6], [4.5, 10, 4.5, 6]]) {
     H.at(S.x + px, H.ground(S.x + px, S.z + pz) + 0.05, S.z + pz); H.look(S.x + wx, top + 2.8, S.z + wz);
     out.steps.push({ what: 'roof', ...(await H.click()) });
@@ -160,7 +160,7 @@ const deck = await page.evaluate(async () => {
   const g = window.__game, out = {}, D = H.slope();
   out.found = !!D;
   if (!D) return out;
-  H.key('Digit4');
+  H.key('Digit5');
   H.at(D.x - 2, H.ground(D.x - 2, D.z + 1.5) + 0.05, D.z + 1.5); await H.wait(400); window.__step(3);
   H.look(D.x + 1.5, H.ground(D.x + 1.5, D.z + 1.5), D.z + 1.5);
   out.first = await H.click();
@@ -178,7 +178,7 @@ const deck = await page.evaluate(async () => {
   // carry on a third and a fourth square out over the drop: the support runs out eventually or the legs hold it
   H.at(D.x + 5.4, f1.max.y + 0.02, D.z + 1.5); window.__step(3); H.look(D.x + 7.5, f1.max.y, D.z + 1.5); out.third = await H.click();
   // stairs on the first square, built from the second: they climb away from you (toward -x); R turns them
-  H.key('Digit6');
+  H.key('Digit7');
   H.at(D.x + 4.6, f1.max.y + 0.02, D.z + 1.5); window.__step(2);
   H.look(D.x + 1.5, f1.max.y, D.z + 1.5);
   const st0 = g.tool.plan, up0 = new st0.pos.constructor(1, 0, 0).applyQuaternion(st0.q);
@@ -197,7 +197,7 @@ const deck = await page.evaluate(async () => {
     g.input.down.delete('KeyW');
     out.climbed = +(top - f1.max.y).toFixed(2); // (then off the top: there's no landing yet)
     // a landing at the top: aim at the upper half of the stairs with a floor
-    H.key('Digit4');
+    H.key('Digit5');
     H.at(D.x + 4.6, f1.max.y + 0.05, D.z + 1.5); H.look(D.x + 0.6, f1.max.y + 2.5, D.z + 1.5);
     out.landingPlan = H.plan();
     out.landing = await H.click();
@@ -220,12 +220,12 @@ const sup = await page.evaluate(async () => {
   const g = window.__game, out = {}, S = H.flat(1, 1.5);
   // a floor on the ground, then floors out over nothing: lay them one storey up on a wall... simplest: a floor on
   // top of a single wall, then keep extending at that height until support runs out
-  H.key('Digit5'); while (g.tool.type !== 'wall') H.wheel(1);
+  H.key('Digit6'); while (g.tool.type !== 'wall') H.wheel(1);
   H.at(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5) + 0.05, S.z + 1.5); await H.wait(300); window.__step(3);
   H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 0.1), S.z + 0.1);
   out.wall = await H.click();
   const w = H.all('wall').sort((a, b) => Math.hypot(a.p.x - S.x, a.p.z - S.z) - Math.hypot(b.p.x - S.x, b.p.z - S.z))[0];
-  H.key('Digit4');
+  H.key('Digit5');
   H.at(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5) + 0.05, S.z + 1.5); H.look(S.x + 1.5, w.max.y - 0.3, S.z);
   out.onWall = await H.click();
   const results = [];
@@ -256,16 +256,16 @@ ok(sup.fell === 1 && sup.floorsLeft >= 5, `take away the one on the wall and the
 // ---------- 5) material, copy, costs, furniture, old pieces ----------
 const misc = await page.evaluate(async () => {
   const g = window.__game, out = {}, S = window.S, top = window.TOP;
-  H.key('Digit4'); const m0 = g.tool.material; H.key('KeyV'); out.material = [m0, g.tool.material]; while (g.tool.material !== 'wood') H.key('KeyV');
+  H.key('Digit5'); const m0 = g.tool.material; H.key('KeyV'); out.material = [m0, g.tool.material]; while (g.tool.material !== 'wood') H.key('KeyV');
   // middle click on the doorway: the wall slot, set to doorway
-  H.key('Digit6');
+  H.key('Digit7');
   const dw = H.all('doorway')[0];
   H.at((dw.min.x + dw.max.x) / 2 + 0.8, top + 0.02, dw.max.z + 2); H.look((dw.min.x + dw.max.x) / 2 + 1.2, top + 2.7, dw.min.z);
   await H.click(1); window.__step(2);
   out.copied = { type: g.tool.type, slot: g.slot };
   // costs in survival: a palm-wood floor is 1 palm wood (its posts are free), a doorway 1 + its door 1
   g.creative = false; for (const k of Object.keys(g.inv)) g.inv[k] = 0;
-  H.key('Digit5'); while (g.tool.type !== 'doorway') H.wheel(1);
+  H.key('Digit6'); while (g.tool.type !== 'doorway') H.wheel(1);
   const F = H.flat(1, 1.5);
   H.at(F.x + 1.5, H.ground(F.x + 1.5, F.z + 1.5) + 0.05, F.z + 1.5); await H.wait(300); window.__step(2);
   H.look(F.x + 1.5, H.ground(F.x + 1.5, F.z + 0.1), F.z + 0.1);
@@ -292,7 +292,7 @@ const misc = await page.evaluate(async () => {
   return out;
 });
 ok(misc.material[0] !== misc.material[1], `V changes the material (${misc.material.join(' -> ')})`);
-ok(misc.copied.type === 'doorway' && misc.copied.slot === 4, `middle click on a doorway picks the doorway on the wall slot (${JSON.stringify(misc.copied)})`);
+ok(misc.copied.type === 'doorway' && misc.copied.slot === 5, `middle click on a doorway picks the doorway on the wall slot (${JSON.stringify(misc.copied)})`);
 ok(!misc.noWood.valid && /Needs/.test(misc.noWood.why), `without wood it says what's needed ("${misc.noWood.why}")`);
 ok(misc.built.valid && misc.doorwayCost.find((c) => c.res === 'palm')?.n === 2 && misc.palmLeft === 8, `a palm-wood doorway costs 2 palm wood with its door (${JSON.stringify(misc.doorwayCost)}, ${misc.palmLeft} left)`);
 ok(misc.fire.valid && misc.fireBuilt && misc.fireOffGrid, `furniture is still placed freely (${misc.fire.why || 'campfire placed off the grid'})`);
@@ -302,7 +302,7 @@ ok(misc.oldLoaded && misc.oldGone, 'a plank from the old free building still loa
 const axe = await page.evaluate(async () => {
   const g = window.__game, out = {}, F = H.flat(1, 1.5);
   g.creative = true;
-  H.key('Digit5'); while (g.tool.type !== 'wall') H.wheel(1);
+  H.key('Digit6'); while (g.tool.type !== 'wall') H.wheel(1);
   H.at(F.x + 1.5, H.ground(F.x + 1.5, F.z + 1.5) + 0.05, F.z + 1.5);
   for (let k = 0; k < 40 && !g.terrain.isLoaded(F.x + 1.5, F.z + 1.5); k++) { await H.wait(100); window.__step(1); }
   H.at(F.x + 1.5, H.ground(F.x + 1.5, F.z + 1.5) + 0.05, F.z + 1.5); window.__step(2);
@@ -329,9 +329,9 @@ ok(axe.afterRight && axe.outline, `right click leaves a piece alone; the axe out
 ok(axe.gone && axe.drops?.some((d) => d.palm === 1), `${axe.hits} axe hits break a palm-wood wall and its wood drops (${JSON.stringify(axe.drops)})`);
 
 // the hotbar shows the piece each slot was left on, also after a reload
-const lbl = () => page.evaluate(() => document.querySelectorAll('#hotbar .slot')[4]?.textContent || '');
+const lbl = () => page.evaluate(() => document.querySelectorAll('#hotbar .slot')[5]?.textContent || '');
 await page.evaluate(() => { const g = window.__game; g.tool.cooldown = 0; window.__step(1); });
-await page.keyboard.press('Digit5');
+await page.keyboard.press('Digit6');
 await page.evaluate(() => { const g = window.__game; for (let k = 0; k < 4 && g.tool.type !== 'doorway'; k++) { g.input.wheel = 1; window.__step(1); g.input.wheel = 0; window.__step(1); } g.tool.save?.(); });
 const before = await lbl();
 await page.reload();
@@ -365,11 +365,11 @@ const built = await A.evaluate(async () => {
   const gy = (x, z) => g.terrain.groundAt(x, g.gen.height(x, z) + 8, z, 30) ?? g.gen.height(x, z);
   g.player.pos.set(S.x - 2, gy(S.x - 2, S.z + 1.5) + 0.05, S.z + 1.5); g.player.vel.set(0, 0, 0);
   for (let k = 0; k < 20; k++) { await wait(80); window.__step(1); }
-  g.input.pressedSet.add('Digit4'); window.__step(1);
+  g.input.pressedSet.add('Digit5'); window.__step(1);
   look(S.x + 1.5, gy(S.x + 1.5, S.z + 1.5), S.z + 1.5);
   const r1 = await click();
   const f = [...g.build.pieces.values()].find((p) => p.t === 'floor');
-  g.input.pressedSet.add('Digit5'); window.__step(1);
+  g.input.pressedSet.add('Digit6'); window.__step(1);
   while (g.tool.type !== 'doorway') { g.input.wheel = 1; window.__step(1); g.input.wheel = 0; }
   g.player.pos.set(S.x + 1.5, f.max.y + 0.02, S.z + 1.5); window.__step(3);
   look(S.x + 1.5, f.max.y, S.z + 0.15);

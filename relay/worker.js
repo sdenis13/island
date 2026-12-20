@@ -395,6 +395,10 @@ export class World extends DurableObject {
     const a = Array.isArray(pc.a) ? pc.a.filter((x) => typeof x === 'string' && x.length <= 12).slice(0, 4) : [];
     if (this.pieces.size >= MAX_PIECES) { ws.send(JSON.stringify({ t: 'notice', text: 'This world has reached its building limit.' })); return; }
     const rec = { id: pc.id, t: pc.t, m: pc.m, l: pc.l, p: pc.p.map((x) => +x.toFixed(3)), q: pc.q.map((x) => +x.toFixed(5)), a };
+    if (rec.t === 'stairs') { // how high they climb (a storey unless it says)
+      if (pc.r !== undefined && (typeof pc.r !== 'number' || !(pc.r >= 0.25 && pc.r <= 9.5))) return;
+      if (pc.r !== undefined) rec.r = +pc.r.toFixed(3);
+    }
     if (rec.t === 'floor' && pc.s) rec.s = 1; // put up on posts of its own (src/building.js)
     if (pc.bp && PIECE_COST[rec.t]) rec.bp = {}; // a blueprint: it starts empty
     if (TRAPS[rec.t]) rec.c = Date.now();   // traps start catching from when they're set

@@ -2,7 +2,7 @@
 // path search (round the house, in through an open door, up the stairs) for when the straight way is blocked.
 // Mixed into Mobs (src/mobs.js); only the host runs it.
 import * as THREE from 'three';
-import { PIECES, GRID, stairTop } from './pieces.js';
+import { PIECES, GRID, stairTop, stairUnder } from './pieces.js';
 
 export const STEP = 0.65;        // how high a creature can step up
 export const SUB = 0.1;                 // longest single move: shorter than the body, so nothing gets through a wall in one go
@@ -32,9 +32,9 @@ export function bodyContact(build, x, y, z, r, h) {
     const lp = _p.set(x, y, z).applyMatrix4(pc.inv), lx = lp.x, ly = lp.y, lz = lp.z;
     for (const b of def.parts ? def.parts(pc.l) : [pc.box]) {
       const cx = Math.max(b.min.x, Math.min(b.max.x, lx)), cz = Math.max(b.min.z, Math.min(b.max.z, lz));
-      let top = b.max.y;
-      if (def.stairs) top = stairTop(cx); else if (def.tri) top = GRID * (1 - cx / pc.l);
-      if (top <= ly + STEP || b.min.y >= ly + h) continue;
+      let top = b.max.y, low = b.min.y;
+      if (def.stairs) { top = stairTop(cx, pc.r); low = stairUnder(cx); } else if (def.tri) top = GRID * (1 - cx / pc.l);
+      if (top <= ly + STEP || low >= ly + h) continue;
       let dx = lx - cx, dz = lz - cz, depth;
       const d = Math.hypot(dx, dz);
       if (d > 1e-6) { if (d >= r) continue; dx /= d; dz /= d; depth = r - d; }
@@ -111,7 +111,7 @@ export const navMethods = {
     const gy = this.ground(x, z, y);
     if (gy > y + STEP || gy < y - DROP || !this.walkable(m, def, gy)) return null;
     if (this.terrain.density(x, gy + Math.max(0.6, def.height * 0.9), z) > 0) return null;
-    const c = bodyContact(this.build, x, gy, z, bodyRadius(def) - 0.03, def.height * 0.95);
+    const c = bodyContact(this.build, x, gy, z, bodyRadius(def) - 0.07, def.height * 0.95); // (a little slimmer than it is: between a deck's posts it squeezes)
     return c && c.depth > 0.01 ? null : gy;
   },
   // Is the straight way open?
@@ -137,7 +137,13 @@ export const navMethods = {
     const sx = Math.round(m.pos.x / CELL), sz = Math.round(m.pos.z / CELL);
     const first = { i: sx, k: sz, x: m.pos.x, z: m.pos.z, y: m.pos.y, g: 0, f: 0, from: null };
     const d = Math.hypot(goal.x - m.pos.x, goal.z - m.pos.z);
-    return { goal: goal.clone(), open: [first], seen: new Map([[`${sx},${sz},${Math.round(m.pos.y)}`, first]]), done: [], cx: (goal.x + m.pos.x) / 2, cz: (goal.z + m.pos.z) / 2, R: d / 2 + 9, version: this.build.version };
+    return { goal: goal.clone(), open: [first], seen: new Map([[`${sx},${sz},${Math.round(m.pos.y)}`, first]]), done: [], cx: (goal.x + m.pos.x) / 2, cz: (goal.z + m.pos.z) / 2, R: d / 2 + 9, version: this.build.version, avoid: this.avoided(m) };
+  },
+  // Spots it got stuck on its way to: it plans round them for a while, or until something is built or opened.
+  avoided(m) {
+    const a = m.nav?.avoid;
+    if (!a || a.version !== this.build.version || a.spots.size > 24) { if (m.nav) m.nav.avoid = null; return null; }
+    return a.spots;
   },
   // Looks at up to n spots. Returns undefined while still looking, else { path } or { path: null, reached }.
   search(s, m, def, n) {
@@ -160,10 +166,11 @@ export const navMethods = {
         if (di && dk && !(side[`${di},0`] && side[`0,${dk}`])) continue; // no cutting corners
         const i = c.i + di, k = c.k + dk, x = i * CELL, z = k * CELL;
         if (Math.hypot(x - s.cx, z - s.cz) > s.R) continue;
+        if (s.avoid?.has(`${i},${k}`)) continue;
         const y = this.standAt(m, def, x, z, c.y);
         if (y === null) continue;
         if (!di || !dk) side[`${di},${dk}`] = true;
-        const key = `${i},${k},${Math.round(y)}`, g = c.g + (di && dk ? 1.414 : 1) * CELL + Math.abs(y - c.y) * 0.5, o = seen.get(key);
+        const key = `${i},${k},${Math.round(y)}`, g = c.g + (di && dk ? 1.414 : 1) * CELL + Math.abs(y - c.y) * 0.5 + Math.max(0, y - c.y - 0.4) * 4, o = seen.get(key);
         if (o && (o.closed || o.g <= g)) continue;
         const e = { i, k, x, z, y, g, f: g + Math.hypot(x - goal.x, z - goal.z) + Math.abs(y - goal.y) * 0.8, from: c };
         if (o) o.closed = true; // a better way there
@@ -212,7 +219,11 @@ export const navMethods = {
         m.yaw += Math.max(-4 * dt, Math.min(4 * dt, off));
         const ok = this.step(m, _d.set(w.x, w.y, w.z).clone(), speed * Math.max(0.12, Math.cos(off)), dt), d = Math.hypot(w.x - m.pos.x, w.z - m.pos.z);
         if (n.at !== w || d < n.near - 0.05) { n.at = w; n.near = d; n.stall = 0; } else n.stall += dt; // (shuffling from side to side isn't getting nearer)
-        if (n.stall > 0.7) { n.path = null; n.stall = 0; n.cool = Math.min(n.cool, 0.2); } // something changed on the way
+        if (n.stall > 0.7) {
+          if (!n.avoid || n.avoid.version !== this.build.version) n.avoid = { version: this.build.version, spots: new Set() };
+          if (w.i !== undefined) n.avoid.spots.add(`${w.i},${w.k}`);
+          n.path = null; n.stall = 0; n.cool = Math.min(n.cool, 0.2);
+        }
         return ok;
       }
     }

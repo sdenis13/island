@@ -91,7 +91,7 @@ const night = await page.evaluate(async () => {
 });
 ok(night.where === 'night' && night.heat < 20 && night.air < 26, `at night it's cooler (${night.temp}, heat 50 → ${night.heat})`);
 
-// ---------- 2) water: thirst, coconuts, boiled water, tea; F drinks or eats ----------
+// ---------- 2) water: thirst, coconuts, boiled water, tea; 0 drinks, 9 eats ----------
 const water = await page.evaluate(async () => {
   const g = window.__game, b = g.body, out = {};
   const O = H.openSpot(); await H.go(O.x, O.z);
@@ -99,30 +99,30 @@ const water = await page.evaluate(async () => {
   H.sim(60); out.drain60 = +(100 - b.water).toFixed(2); // a minute (some of it in the sun)
   for (const k of Object.keys(g.inv)) g.inv[k] = 0;
   b.water = 50; g.food = 90; g.inv.coconut = 2; g.inv.fishCooked = 1;
-  H.key('KeyF'); out.afterCoco = { water: +b.water.toFixed(1), shell: g.inv.cocoShell, coco: g.inv.coconut, fish: g.inv.fishCooked };
-  // hungrier than thirsty: F eats
-  b.water = 95; g.food = 40; H.key('KeyF'); out.ate = { fish: g.inv.fishCooked, food: +g.food.toFixed(0), coco: g.inv.coconut };
+  H.key('Digit0'); out.afterCoco = { water: +b.water.toFixed(1), shell: g.inv.cocoShell, coco: g.inv.coconut, fish: g.inv.fishCooked };
+  // 9 eats, 0 drinks
+  b.water = 95; g.food = 40; H.key('Digit9'); out.ate = { fish: g.inv.fishCooked, food: +g.food.toFixed(0), coco: g.inv.coconut };
   // boil water in the shell at a fire, then drink it
   g.nearFire = () => true;
   g.toggleCraft(true); g.craftMenu.render();
   const btn = document.querySelector('#craft [data-recipe="freshwater"]'); out.recipe = !!btn; btn?.click();
   g.toggleCraft(false); delete g.nearFire;
   out.boiled = { fresh: g.inv.freshwater, shell: g.inv.cocoShell };
-  b.water = 30; g.food = 100; H.key('KeyF'); out.drankFresh = { water: +b.water.toFixed(1), fresh: g.inv.freshwater, shell: g.inv.cocoShell };
+  b.water = 30; g.food = 100; H.key('Digit0'); out.drankFresh = { water: +b.water.toFixed(1), fresh: g.inv.freshwater, shell: g.inv.cocoShell };
   // nothing to drink, not hungry
   for (const k of Object.keys(g.inv)) g.inv[k] = 0;
-  b.water = 50; H.key('KeyF'); out.noneToast = document.getElementById('toast').textContent;
+  b.water = 50; H.key('Digit0'); out.noneToast = document.getElementById('toast').textContent;
   // dying of thirst
   b.water = 0; g.hp = 100; H.sim(5); out.hpThirst = +g.hp.toFixed(1);
   b.water = 100; g.hp = 100;
   return out;
 });
 ok(water.drain60 > 2.5 && water.drain60 < 8, `water runs down (−${water.drain60} in a minute)`);
-ok(water.afterCoco.water === 80 && water.afterCoco.shell === 1 && water.afterCoco.coco === 1 && water.afterCoco.fish === 1, `thirstier than hungry: F drinks a coconut (+30) and keeps the shell (${JSON.stringify(water.afterCoco)})`);
-ok(water.ate.fish === 0 && water.ate.coco === 1, `hungrier than thirsty: F eats instead (${JSON.stringify(water.ate)})`);
+ok(water.afterCoco.water === 80 && water.afterCoco.shell === 1 && water.afterCoco.coco === 1 && water.afterCoco.fish === 1, `0 drinks a coconut (+30) and keeps the shell (${JSON.stringify(water.afterCoco)})`);
+ok(water.ate.fish === 0 && water.ate.coco === 1, `9 eats (${JSON.stringify(water.ate)})`);
 ok(water.recipe && water.boiled.fresh === 1 && water.boiled.shell === 0, `the shell boils seawater at a fire into fresh water (${JSON.stringify(water.boiled)})`);
 ok(water.drankFresh.water === 70 && water.drankFresh.shell === 1, `fresh water gives +40 and the shell back (${JSON.stringify(water.drankFresh)})`);
-ok(/coconut/i.test(water.noneToast), `with nothing to drink F says where to find some ("${water.noneToast}")`);
+ok(/coconut/i.test(water.noneToast), `with nothing to drink 0 says where to find some ("${water.noneToast}")`);
 ok(water.hpThirst < 97, `with no water at all you lose health (${water.hpThirst})`);
 
 // ---------- 3) coconuts on palms: E shakes them down ----------

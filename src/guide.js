@@ -35,7 +35,7 @@ const ISLANDS = [
   ['Mangrove Swamp', 'Shallow mud and mangrove trees: the place for resin, and for mangrove seedlings.'],
   ['Coral Atoll', 'A ring of sand around a lagoon full of coral, rays and turtles.'],
   ['Volcano Island', 'Black rock and obsidian around a smoking crater. The far east of the map.'],
-  ['Wreck Islets', 'Three tiny islets around an old wreck. Salvage crates give cloth and iron. Mara\'s tender lies sunk off the biggest one.'],
+  ['Wreck Islets', 'Three tiny islets around an old wreck. <b>Salvage crates</b> (2 hits with the axe) give 2 cloth and 1 iron each: the place to get cloth. Mara\'s tender lies sunk off the biggest one.'],
 ];
 
 export class Guide {
@@ -156,15 +156,15 @@ export class Guide {
   start() {
     return `<p>You've washed up on an archipelago with nothing but an axe. Gather, craft, build a shelter, grow food and explore the other islands. Friends can join your world with the invite link.</p>
     <h3>Your first day</h3><ol>
-      <li><b>Gather.</b> Hold the axe (${key('2')}) and chop palms for palm wood, cut bushes for fibre, pick up driftwood on the beach. Some palms have <b>coconuts</b>: ${key('E')} shakes them down. They're your first water.</li>
+      <li><b>Gather.</b> With your hand (${key('1')}), click to pick up driftwood on the beach, fibre from bushes, flowers and washed-up boxes. Chop palms with the axe (${key('2')}) for palm wood. Some palms have <b>coconuts</b>: click one with your hand (or ${key('E')}) to shake them down. They're your first water.</li>
       <li><b>Craft.</b> Open crafting with ${key('Tab')}. A <b>workbench</b> unlocks iron tools and cable; a <b>campfire</b> cooks food and keeps the sea-folk away.</li>
-      <li><b>Build.</b> Pick a piece (${key('4')}–${key('7')}) and click to place it. Everything sits on a 3 m grid; the wheel picks the kind of piece (wall, doorway, window...), ${key('R')} turns it.</li>
+      <li><b>Build.</b> Pick a piece (${key('5')}–${key('8')}) and click to place it. Everything sits on a 3 m grid; the wheel picks the kind of piece (wall, doorway, window...), ${key('R')} turns it.</li>
       <li><b>Before night.</b> The conch maidens come out of the sea after dark. Have a fire, walls, a spear (${key('3')}) and a bed (wake up there if you die).</li>
       <li><b>Plant a garden.</b> Craft a garden bed and plant what you gather; it keeps growing while you're away.</li>
     </ol>
     <h3>Staying alive</h3>
     <p><b>Health</b> drops when the sea-folk hit you, when you fall from high up, starve, go thirsty, overheat or run out of air. It comes back slowly while you're fed and watered (faster asleep).
-    <b>Food</b> empties over about 45 minutes and <b>water</b> over about 30 (faster in the heat): ${key('F')} eats or drinks, whichever you need more.
+    <b>Food</b> empties over about 45 minutes and <b>water</b> over about 30 (faster in the heat): ${key('9')} eats, ${key('0')} drinks.
     <b>Energy</b> runs down over about two days: sleep in a bed (${key('E')}) or on the ground (${key('Z')}, slower). Exhausted, you can't run, and at empty you pass out.
     <b>Heat</b> builds up in the midday sun (the temperature shows above the bars): get into the shade (a roof, a tree, a hill) or go for a swim to cool off. Overheated, you lose health. <b>Air</b> shows when you dive.</p>
     <p>If you die you lose half your resources (not tools or crafted gear) and wake at your bed, or on the beach.</p>
@@ -175,7 +175,7 @@ export class Guide {
     const G = this.data.gather;
     // Mara's six rare plants have their own pages in the diary, so they're left out here
     const rows = Object.entries(G).filter(([, g]) => !Object.keys(g.give).some((k) => k.startsWith('spec'))).map(([k, g]) => [g.name[0].toUpperCase() + g.name.slice(1), g.hits > 1 ? `${g.hits} hits` : '1 hit', list(g.give)]);
-    return `<p>Hold the <b>axe</b> (${key('2')}) and left-click. The iron axe needs half the hits. Things you gather grow back after about 45 minutes.</p>
+    return `<p>Your <b>hand</b> (${key('1')}) picks everything that takes 1 hit: left-click. For the rest, use the <b>axe</b> (${key('2')}); it picks small things too. The iron axe needs half the hits. Things you gather grow back after about 45 minutes.</p>
     ${table(['What', 'Axe', 'You get'], rows)}
     <h3>Leaves and compost</h3><p>Palms, trees, bushes, banana plants, ferns and mangroves also give <b>leaves</b>. Put them in a <b>compost heap</b> (${key('Tab')}) with ${key('E')}: 3 leaves rot into 1 compost every 2 minutes. Garden beds need compost.</p>
     <h3>Fishing and crabs</h3><p>With a spear (${key('3')}) you can catch fish in shallow water and crabs on the beaches.</p>
@@ -189,21 +189,21 @@ export class Guide {
   }
 
   building() {
-    const rows = [['floor', '4'], ['wall', '5'], ['doorway', '5'], ['window', '5'], ['halfwall', '5'], ['stairs', '6'], ['roof', '7'], ['triangle', '7']].map(([t, k]) => {
+    const rows = [['floor', '5'], ['wall', '6'], ['doorway', '6'], ['window', '6'], ['halfwall', '6'], ['stairs', '7'], ['roof', '8'], ['triangle', '8']].map(([t, k]) => {
       const c = pieceCosts(t, PIECES[t].len, 'wood')[0], door = t === 'doorway' ? pieceCosts('door', PIECES.door.len, 'wood')[0].n : 0;
       return [`${key(k)} ${PIECES[t].name}`, `${c.n + door} palm wood${door ? ' (with its door)' : ''}`];
     });
     const mats = Object.values(MATERIALS).map((m) => [m.name, item(m.res), m.hp]);
-    return `<p>Everything is built on a grid of ${GRID} m squares. Pick a piece on the hotbar, look where it should go and left-click. A <b>floor</b> fills a square, a <b>wall</b> stands on a square's edge (${GRID} m tall), <b>stairs</b> climb one storey over one square and a <b>roof</b> rises one storey over one square. To take a piece down, <b>break it with the axe</b> (${key('2')}): it drops what it was made of.</p>
+    return `<p>Everything is built on a grid of ${GRID} m squares. Pick a piece on the hotbar, look where it should go and left-click. A <b>floor</b> fills a square, a <b>wall</b> stands on a square's edge (${GRID} m tall), <b>stairs</b> climb to a floor of any height (planks between two beams: you can walk under them) and a <b>roof</b> rises one storey over one square. To take a piece down, <b>break it with the axe</b> (${key('2')}): it drops what it was made of.</p>
     ${table(['Piece', 'Cost'], rows)}
     <h3>How to build</h3><ul>
-      <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('5')}; roof and roof end on ${key('7')}. A doorway comes with its door (${key('E')} opens it).</li>
+      <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('6')}; roof and roof end on ${key('8')}. A doorway comes with its door (${key('E')} opens it).</li>
       <li><b>Floors on the ground</b> sit on a height level (every 0.5 m), so floors next to each other line up. On a slope a floor stays level, resting on the highest ground under it, and stands on <b>posts</b> wherever it would hang in the air. The posts are free, and they follow your deck as it grows.</li>
       <li>Standing on your floor, aim past its edge to carry on outwards at the same height.</li>
       <li><b>Walls:</b> look at the edge of a floor. Aim at the top half of a wall for the wall above it.</li>
       <li><b>Upstairs:</b> aim at the top half of a wall with a floor to lay the next storey's floor on top of it.</li>
       <li><b>Roofs:</b> aim at the top of a wall: the roof goes over the house, rising from that wall. Do the same from the opposite wall and the two meet at the ridge. Close the ends with <b>roof ends</b>, aimed at the wall under the roof's side.</li>
-      <li><b>Stairs</b> climb away from you; ${key('R')} turns them (and roofs) a quarter. ${key('V')} changes the material, ${key('Middle click')} copies a piece you look at.</li></ul>
+      <li><b>Stairs</b> (${key('7')}) fit themselves to a floor: aim at a raised floor's side, at the ground in front of it, or stand on it and aim past its edge, and the flight is made exactly as high as it needs to be (up to 9 m). Anywhere else they climb a whole storey, away from you. ${key('R')} goes through the ways they can stand, and turns roofs a quarter. ${key('V')} changes the material, ${key('Middle click')} copies a piece you look at.</li></ul>
     <h3>Materials</h3>${table(['Material', 'Made from', 'Health'], mats)}
     <h3>Support</h3><p>Everything must connect back to the ground. Walls carry weight well. A floor over a drop stands on its own posts if the ground is less than 8 m below; over anything deeper it hangs from its neighbours, and that only reaches a few squares. Hardwood and metal reach furthest; stone is the toughest against raids but heavy, so it spans a little less than palm wood. The ghost turns yellow when a piece is only just held up. Take away what holds something up and it falls down.</p>`;
   }
@@ -215,7 +215,7 @@ export class Guide {
       <li>They want the rare plants back. The more of Mara's six you carry, the more come, from further away, and they go for whoever carries the most.</li></ul>
     <h3>Raids</h3><p>Some nights a pack of them led by the <b>Matriarch</b> (${MOB.brute.hp} health) comes for a camp of 12 or more pieces (6 or more if you carry a rare plant). A horn warns you. They go for the <b>weakest</b> wall or door, smash through it and anything in the way, then come for you.</p>
     <ul><li>Build outer walls from stone or metal; driftwood and palm wood break fast.</li>
-      <li><b>Doors</b> come with a doorway (${key('5')}, wheel): ${key('E')} opens and closes them.</li>
+      <li><b>Doors</b> come with a doorway (${key('6')}, wheel): ${key('E')} opens and closes them.</li>
       <li><b>Spike traps</b> and <b>fire traps</b> (${key('Tab')}) hurt anything that walks over them and wear out.</li>
       <li>Damaged pieces get darker. Hold a building piece and ${key('Shift')}+click a damaged one to repair it.</li>
       <li>The spear (${key('3')}) is your weapon; the obsidian spear hits nearly twice as hard. Traps burn them shell or no shell.</li></ul>`;
@@ -254,7 +254,7 @@ export class Guide {
       row('coconut', 'Wreck Islets', 'Slow: just walk away. Armoured shell.'),
       row('viper', 'Anywhere, in the grass', "Step back: it won't follow far."),
     ])}
-    <h3>Venom</h3><p>Komodo dragons and vipers are venomous: your health bar turns green and keeps falling for a while. <b>Herbal salve</b> (${key('H')}) or <b>hibiscus tea</b> (${key('F')}) cures it.</p>
+    <h3>Venom</h3><p>Komodo dragons and vipers are venomous: your health bar turns green and keeps falling for a while. <b>Herbal salve</b> (${key('H')}) or <b>hibiscus tea</b> (${key('0')}) cures it.</p>
     <p class="note">Kill one with the spear for raw meat (roast it at a fire: 45 hunger). Sharks give fish, coconut crabs crab meat, cassowaries feathers too.</p>`;
   }
   camp() {
@@ -267,7 +267,7 @@ export class Guide {
       <li>Only a <b>burning</b> fire cooks, gives light and keeps the sea-folk away. Your <b>torch</b> lights at one (${key('L')}) and burns for about 10 minutes while it's on.</li></ul>
     <p class="note">Fire-starting skill: <b>${Math.floor(sk.fire || 0)}/10</b>. Every fire you light makes the next one easier (more heat per stroke, a wider band).</p>
     <h3>Fishing</h3>
-    <p>Craft a <b>fishing rod</b> and hold it with ${key('1')}. Aim at open water and click to cast.</p>
+    <p>Craft a <b>fishing rod</b> and hold it with ${key('4')}. Aim at open water and click to cast.</p>
     <ul><li>Small dips are nibbles: wait. When the float goes right under, <b>click at once</b>.</li>
       <li>Then reel: hold the mouse button to wind in; let go when the line bar gets red, or it snaps. Big fish (more often in deep water) fight harder and give two.</li>
       <li>Bites come sooner at dawn and dusk, in deeper water, and if you carry <b>feathers</b> (for a lure).</li>
@@ -280,7 +280,7 @@ export class Guide {
   }
   food() {
     const rows = Object.entries(FOOD).map(([k, n]) => [ITEMS[k], `+${n}`, { fishCooked: 'Rod, fish trap or spear; cook at a campfire', birdCooked: 'Spear a bird or trap one; roast at a campfire', crabCooked: 'Spear crabs on the beach, cook at a campfire', tea: 'Also heals 10 health', coconut: 'Palms, or grow your own', banana: 'Banana plants', berries: 'Grow a berry bush', mushroom: 'Pick or grow glow mushrooms' }[k] || (k.endsWith('Raw') ? 'Cook it at a campfire' : '')]);
-    return `<p>Press ${key('F')} to eat or drink: it picks whichever you need more, and the best you have.</p>${table(['Food', 'Hunger', 'Notes'], rows)}
+    return `<p>${key('9')} eats the best food you have and ${key('0')} drinks. The hotbar shows what that would be.</p>${table(['Food', 'Hunger', 'Notes'], rows)}
     <h3>Water</h3>${table(['Drink', 'Water', 'Notes'], [
       ['Coconut', '+30', `Shake them down from palms that have them (${key('E')}); also +6 food. Leaves you the shell.`],
       ['Fresh water', '+40', 'Boil seawater in a coconut shell at a campfire (Tab). Leaves you the shell again.'],
@@ -302,14 +302,15 @@ export class Guide {
     const rows = [
       ['Move / sprint / jump', `${key('W')}${key('A')}${key('S')}${key('D')} · ${key('Shift')} · ${key('Space')}`],
       ['Swim up / dive', `${key('Space')} · ${key('C')}`],
-      ['Hotbar', `${key('1')} fishing rod · ${key('2')} axe · ${key('3')} weapon (again: spear → bow → speargun) · ${key('4')} floor · ${key('5')} wall · ${key('6')} stairs · ${key('7')} roof (${key('Wheel')} picks the piece)`],
+      ['Hotbar', `${key('1')} hand (again: crafting) · ${key('2')} axe · ${key('3')} weapon (again: spear → bow → speargun) · ${key('4')} fishing rod · ${key('5')} floor · ${key('6')} wall · ${key('7')} stairs · ${key('8')} roof (${key('Wheel')} picks the piece)`],
+      ['Hand: pick up, open, use, add to a blueprint', 'left click (or E)'],
       ['Quest trail: fold / unfold', key('J')],
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],
       ['Crafting', key('Tab')],
       ['Mara\'s diary and field notes', key('I')],
       ['Map', key('M')],
-      ['Eat or drink / heal', `${key('F')} · ${key('H')}`],
+      ['Eat / drink / heal', `${key('9')} · ${key('0')} · ${key('H')}`],
       ['Sleep on the ground (a bed: E)', key('Z')],
       ['Torch', key('L')],
       ['Build: pick the piece (wall, doorway, window...) / turn it', `${key('Wheel')} · ${key('R')}`],

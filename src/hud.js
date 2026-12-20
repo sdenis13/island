@@ -26,7 +26,16 @@ export class Hud {
   setPlace(text) { if (this.placeEl.textContent !== text) this.placeEl.textContent = text; }
   setTargetHint(text) { if (this.targetEl.textContent !== text) this.targetEl.textContent = text; }
   setSlotLabel(i, text) { const el = this.slots[i]; if (el) el.innerHTML = `<b>${el.querySelector('b').textContent}</b>${text}`; }
-  setSlot(i, building = i > 1) {
+  // The eat and drink slots: what the key would have now, and how many ('' when there's nothing).
+  setMeal(i, what, n) {
+    const el = this.slots[i], key = `${what}|${n}`;
+    if (!el || el.dataset.k === key) return;
+    el.dataset.k = key;
+    el.classList.toggle('none', !what);
+    el.querySelector('em').textContent = what ? `${what} ${n > 9000 ? '∞' : n}` : 'nothing';
+  }
+  flashSlot(i) { const el = this.slots[i]; if (!el) return; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 180); }
+  setSlot(i, building = false) {
     this.slots.forEach((el, k) => el.classList.toggle('active', k === i));
     const b = building;
     this.buildEl.classList.toggle('hidden', !b); this.whyEl.classList.toggle('hidden', !b); this.keysEl.classList.toggle('hidden', !b);

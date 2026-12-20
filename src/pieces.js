@@ -13,8 +13,13 @@ export const LEN_MIN = 0.5, LEN_MAX = 6, LEN_STEP = 0.25;
 // The building grid: walls are GRID tall and floors GRID deep; every board (floors, walls, planks) is T thick and
 // BOARD wide; a beam is T x T, so it lines up with the end of a plank like the plank carrying on.
 export const GRID = 3, T = 0.1, BOARD = 0.25, STAIR_STEPS = 10;
-// The top of the stairs' step under local x (stairs climb GRID over a run of GRID).
-export const stairTop = (x) => Math.min(GRID, (Math.floor(Math.max(0, x) / (GRID / STAIR_STEPS)) + 1) * (GRID / STAIR_STEPS));
+// Stairs climb `r` metres (a storey unless the piece says otherwise) over a run of the same length, in steps of about
+// 0.3 m: plank treads between two side beams, open underneath. stairTop: the top of the tread over local x;
+// stairUnder: the underside of the flight there.
+export const STAIR_MIN = 0.3, STAIR_MAX = 9;
+export const stairSteps = (r = GRID) => Math.max(1, Math.ceil(r / (GRID / STAIR_STEPS) - 0.08)); // (no step much over 0.3 m)
+export const stairTop = (x, r = GRID) => { const s = r / stairSteps(r); return Math.min(r, (Math.floor(Math.max(0, x) / s) + 1) * s); };
+export const stairUnder = (x) => Math.max(0, x - 0.25);
 // Each material comes from a different resource (res), holds a different amount of weight (lower loss = stronger)
 // and takes a different beating from raids (hp).
 export const MATERIALS = {
@@ -112,12 +117,12 @@ export const PIECES = {
     anchors: (l) => [{ name: 'bottom corner', p: v(0, 0, 0) }, { name: 'bottom middle', p: v(l / 2, 0, 0) }, { name: 'far corner', p: v(l, 0, 0) }, { name: 'top', p: v(0, GRID, 0) }],
     rest: 0,
   },
-  // Stairs: climb one storey (GRID) over one square (GRID) in STAIR_STEPS steps; the length is their width: half a
-  // square, so two flights side by side make a wide staircase.
+  // Stairs: planks held between two side beams. They climb r (a storey, or whatever it takes to reach a floor) over a
+  // run of r; the length is their width: half a square, so two flights side by side make a wide staircase.
   stairs: {
     name: 'Stairs', len: GRID / 2, axisZ: true, stairs: true, grid: 'cell',
-    box: (l) => ({ min: v(0, 0, 0), max: v(GRID, GRID, l) }),
-    features: (l) => ({ points: [v(0, 0, 0), v(0, 0, l), v(0, 0, l / 2), v(GRID, GRID, 0), v(GRID, GRID, l), v(GRID, GRID, l / 2)], lines: [[v(0, 0, 0), v(0, 0, l)], [v(GRID, GRID, 0), v(GRID, GRID, l)]] }),
+    box: (l, r = GRID) => ({ min: v(0, 0, 0), max: v(r, r, l) }),
+    features: (l, r = GRID) => ({ points: [v(0, 0, 0), v(0, 0, l), v(0, 0, l / 2), v(r, r, 0), v(r, r, l), v(r, r, l / 2)], lines: [[v(0, 0, 0), v(0, 0, l)], [v(r, r, 0), v(r, r, l)]] }),
     anchors: (l) => [{ name: 'top edge middle', p: v(GRID, GRID, l / 2) }, { name: 'bottom edge middle', p: v(0, 0, l / 2) }, { name: 'top corner', p: v(GRID, GRID, 0) }, { name: 'bottom corner', p: v(0, 0, 0) }],
     rest: 0,
   },
@@ -283,11 +288,11 @@ export const BLUEPRINTS = ['windmill', 'battery', 'compressor', 'lamp'];
 const COST_PER_M = { plank: 0.5, beam: 0.5, pole: 0.5, floor: 8 / 3, wall: 8 / 3, doorway: 8 / 3, window: 8 / 3, halfwall: 4 / 3, roof: 8 / 3, triangle: 4 / 3, door: 2, stairs: 4 }; // a 3 m floor or wall: 8 wood
 // Palm wood is the cheap everyday wood: an eighth of that (a 3 m floor or wall: 1 palm wood).
 const CHEAP = { wood: 8 };
-export const pieceCost = (t, l, m) => Math.max(1, Math.ceil((l * COST_PER_M[t]) / (CHEAP[m] || 1) - 1e-6));
+export const pieceCost = (t, l, m, r) => Math.max(1, Math.ceil((l * COST_PER_M[t] * (t === 'stairs' && r ? r / GRID : 1)) / (CHEAP[m] || 1) - 1e-6));
 // Everything a piece costs, as [{ res, n }] (wood pieces cost their wood; furniture has its own recipe).
-export function pieceCosts(t, l, m) {
+export function pieceCosts(t, l, m, r) { // r: how high a flight of stairs climbs
   if (PIECES[t].craft) return Object.entries(PIECES[t].craft).map(([res, n]) => ({ res, n }));
-  return [{ res: MATERIALS[m].res, n: pieceCost(t, l, m) }];
+  return [{ res: MATERIALS[m].res, n: pieceCost(t, l, m, r) }];
 }
 // How much support a piece loses (0..1). Upright pieces (poles, walls) carry weight well; horizontal spans don't.
 // q: world rotation. Beams are the strongest horizontal piece, planks the weakest.
@@ -305,12 +310,12 @@ export function supportLoss(t, m, q) {
 
 // Is a local point inside the piece's solid shape (with an optional margin)?
 const inBox = (b, p, margin) => !(p.x < b.min.x - margin || p.x > b.max.x + margin || p.y < b.min.y - margin || p.y > b.max.y + margin || p.z < b.min.z - margin || p.z > b.max.z + margin);
-export function insideLocal(type, l, p, margin = 0) {
-  const b = PIECES[type].box(l);
+export function insideLocal(type, l, p, margin = 0, r = undefined) {
+  const b = PIECES[type].box(l, r);
   if (PIECES[type].parts) return PIECES[type].parts(l).some((pb) => inBox(pb, p, margin)); // walls with an opening
   if (p.x < b.min.x - margin || p.x > b.max.x + margin || p.y < b.min.y - margin || p.y > b.max.y + margin || p.z < b.min.z - margin || p.z > b.max.z + margin) return false;
   if (PIECES[type].tri && p.x / l + p.y / GRID > 1 + margin) return false;
-  if (PIECES[type].stairs && p.y > stairTop(p.x) + margin) return false;
+  if (PIECES[type].stairs && (p.y > stairTop(p.x, r) + margin || p.y < stairUnder(p.x) - margin)) return false;
   return true;
 }
 
@@ -343,18 +348,21 @@ function boards(count, across, along, thick, axisAcross) {
   return mergeGeometries(parts);
 }
 
-export function pieceGeometry(type, solid = false) {
+export function pieceGeometry(type, solid = false, steps = STAIR_STEPS) { // steps: of a flight of stairs
   solidBoards = solid;
-  try { return pieceGeometryInner(type); } finally { solidBoards = false; }
+  try { return pieceGeometryInner(type, steps); } finally { solidBoards = false; }
 }
-function pieceGeometryInner(type) {
+function pieceGeometryInner(type, steps) {
   let g;
   switch (type) {
     case 'plank': g = colorize(strip(new THREE.BoxGeometry(1, T, BOARD).translate(0.5, 0, 0)), 0.95); break;
     case 'beam': g = colorize(strip(new THREE.BoxGeometry(1, T, T).translate(0.5, 0, 0)), 0.9); break;
-    case 'stairs': { // solid steps, unit width along z (scaled by the length)
-      const parts = [], r = GRID / STAIR_STEPS;
-      for (let i = 0; i < STAIR_STEPS; i++) parts.push(colorize(strip(new THREE.BoxGeometry(GRID - i * r, r, 1).translate(i * r + (GRID - i * r) / 2, i * r + r / 2, 0.5)), i % 2 ? 0.88 : 0.95));
+    case 'stairs': { // plank treads between two side beams, unit width along z (scaled by the length)
+      const parts = [], s = GRID / STAIR_STEPS, L = steps * s, beam = 0.05;
+      for (let i = 0; i < steps; i++) parts.push(colorize(strip(new THREE.BoxGeometry(s + 0.03, 0.07, 1 - beam).translate(i * s + s / 2 - 0.015, (i + 1) * s - 0.035, 0.5)), i % 2 ? 0.96 : 1.04));
+      // a beam's side view: along the slope, cut level at the foot and plumb at the top
+      const side = new THREE.Shape([[0, 0], [0.25, 0], [L, L - 0.25], [L, L], [L - s * 0.6, L], [0, s * 0.6]].map(([x, y]) => new THREE.Vector2(x, y)));
+      for (const z of [0, 1 - beam]) parts.push(colorize(strip(new THREE.ExtrudeGeometry(side, { depth: beam, bevelEnabled: false }).translate(0, 0, z)), 0.74));
       g = mergeGeometries(parts);
       break;
     }
@@ -532,7 +540,8 @@ function pieceGeometryInner(type) {
 
 // Instance matrix for a piece (length scales the unit geometry along its length axis).
 const _s = new THREE.Vector3();
-export function pieceMatrix(type, l, p, q, out = new THREE.Matrix4()) {
+export function pieceMatrix(type, l, p, q, out = new THREE.Matrix4(), r = undefined) {
+  if (type === 'stairs') { const k = (r || GRID) / (stairSteps(r) * (GRID / STAIR_STEPS)); return out.compose(p, q, _s.set(k, k, l)); } // (drawn with whole steps, stretched to the exact height)
   if (PIECES[type].axisY) _s.set(1, l, 1); else if (PIECES[type].axisZ) _s.set(1, 1, l); else _s.set(l, 1, 1);
   return out.compose(p, q, _s);
 }

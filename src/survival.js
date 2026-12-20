@@ -5,7 +5,7 @@ import { sunDirection } from './sky.js';
 import { SEA } from './gen.js';
 import { PALM_TOP } from './vegetation.js';
 
-// What each drink gives (F drinks when you're thirstier than hungry). Coconuts and boiled water leave you a shell.
+// What each drink gives (0 drinks the first of these you have). Coconuts and boiled water leave you a shell.
 export const DRINK = {
   freshwater: { water: 40, shell: 1 },
   coconut: { water: 30, food: 6, shell: 1 },
@@ -95,7 +95,7 @@ export class Body {
     if (!this.sleeping && this.energy <= 0) { this.sleep(false, true); }
     this.warn('heat', this.heat > 70, 'You are getting very hot: find some shade or go for a swim', 4);
     this.warn('cook', this.heat >= 100, 'You are overheating! Get out of the sun, now', 4);
-    this.warn('thirst', this.water < 20, 'You are thirsty: drink (F). Some palms have coconuts (E to shake them down)', 4.5);
+    this.warn('thirst', this.water < 20, 'You are thirsty: drink (0). Some palms have coconuts (E to shake them down)', 4.5);
     this.warn('tired', this.energy < 15 && !this.sleeping, 'You are exhausted: sleep in a bed (E) or on the ground (Z)', 4.5);
 
     // too hot, too thirsty or starving: you wake up (passed out, only once you've come round a little)

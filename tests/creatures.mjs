@@ -92,7 +92,7 @@ const dawn = await A.evaluate(() => { const g = window.__game; g.mobs.clear(); c
 ok(dawn.n0 === 3 && dawn.n1 < dawn.n0, `at dawn crawlers retreat into the sea (${dawn.n0} -> ${dawn.n1})`);
 
 // 6) food, bandage, drowning
-const food = await A.evaluate(() => { const g = window.__game; g.food = 10; g.body.water = 100; g.inv.banana = 1; g.input.pressedSet.add('KeyF'); window.__step(1); return g.food; });
+const food = await A.evaluate(() => { const g = window.__game; g.food = 10; g.body.water = 100; g.inv.banana = 1; g.input.pressedSet.add('Digit9'); window.__step(1); return g.food; });
 ok(food > 21 && food < 23, `eating a banana fills 12 hunger (food ${food.toFixed(1)})`);
 const band = await A.evaluate(() => { const g = window.__game; g.hp = 40; g.inv.bandage = 1; g.input.pressedSet.add('KeyH'); window.__step(1); return g.hp; });
 ok(band >= 75, `a bandage heals 35 (health ${band.toFixed(0)})`);

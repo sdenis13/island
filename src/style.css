@@ -246,3 +246,13 @@ summary { cursor: pointer; }
 #quest .q-log { margin-top: 5px; font-size: 11px; color: rgba(210,230,226,0.6); }
 
 .recipe .tag.plan { background: #1e4a5a; color: #a9e4ff; }
+
+/* ten slots: narrower, with what 9 and 0 would eat and drink underneath */
+#hotbar { gap: 4px; }
+#hotbar .slot { min-width: 52px; padding: 5px 6px 4px; font-size: 12.5px; }
+#hotbar .slot.meal { min-width: 64px; border-style: dashed; }
+#hotbar .slot.meal:nth-child(9) { margin-left: 8px; }
+#hotbar .slot em { display: block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 10px; color: #bfe3b0; }
+#hotbar .slot.none { opacity: 0.6; } #hotbar .slot.none em { color: #a9b6b2; }
+#hotbar .slot.flash { border-color: #9ff0a8; background: rgba(30,80,40,0.7); }
+@media (max-width: 1180px) { #hotbar { left: auto; right: 14px; transform: none; } }

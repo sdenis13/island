@@ -62,9 +62,9 @@ const st = await page.evaluate(async () => {
   const g = window.__game, out = {}, S = H.flat(1);
   window.S = S;
   await H.go(S.x - 3, S.z + 2.2);
-  H.key('Digit4'); H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5), S.z + 1.5); out.floor = await H.click();
+  H.key('Digit5'); H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5), S.z + 1.5); out.floor = await H.click();
   const f = H.all('floor')[0]; out.top = f.max.y;
-  H.key('Digit6');
+  H.key('Digit7');
   // aim at the +z half of the square: the stairs take that half, climbing away from you (+x)
   H.at(S.x - 2, f.max.y + 0.02, S.z + 2.2); H.look(S.x + 1.2, f.max.y, S.z + 2.2);
   out.p1 = H.plan(); out.s1 = await H.click();
@@ -110,15 +110,15 @@ ok(st.now.jumps <= 1 && st.now.jerk < st.old.jerk / 2, `the view rises smoothly 
 const cut = await page.evaluate(async () => {
   const g = window.__game, out = {}, S = H.flat(1);
   await H.go(S.x - 3, S.z + 1.5);
-  H.key('Digit4'); H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5), S.z + 1.5); await H.click();
+  H.key('Digit5'); H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5), S.z + 1.5); await H.click();
   const f = H.all('floor').find((p) => Math.abs(p.min.x - S.x) < 0.01 && Math.abs(p.min.z - S.z) < 0.01), top = f.max.y;
-  H.key('Digit5'); while (g.tool.type !== 'wall') H.wheel(1);
+  H.key('Digit6'); while (g.tool.type !== 'wall') H.wheel(1);
   for (const [ex, ez] of [[1.5, 0.15], [1.5, 2.85], [0.15, 1.5], [2.85, 1.5]]) { H.at(S.x + 1.5, top + 0.02, S.z + 1.5); H.look(S.x + ex, top, S.z + ez); await H.click(); }
-  H.key('Digit7'); while (g.tool.type !== 'roof') H.wheel(1);
+  H.key('Digit8'); while (g.tool.type !== 'roof') H.wheel(1);
   H.at(S.x + 1.5, H.ground(S.x + 1.5, S.z - 4) + 0.05, S.z - 4); H.look(S.x + 1.5, top + 2.8, S.z); out.roof = await H.click();
   const walls0 = H.all('wall').length, roof = H.all('roof')[0];
   // window: from inside, aim at the middle of the +z wall
-  H.key('Digit5'); while (g.tool.type !== 'window') H.wheel(1);
+  H.key('Digit6'); while (g.tool.type !== 'window') H.wheel(1);
   H.at(S.x + 1.5, top + 0.02, S.z + 1.2); H.look(S.x + 1.5, top + 1.4, S.z + 3);
   out.wplan = H.plan(); out.w = await H.click();
   // doorway: the -x wall
@@ -159,7 +159,7 @@ const carve = await page.evaluate(async () => {
   const M0 = new g.camera.matrix.constructor(), P0 = g.camera.position.clone(), vb = new Map();
   const plants = (fn) => { for (const [kind, k] of Object.entries(g.veg.kinds)) for (const mesh of [k.mesh, k.near]) { if (!mesh || kind === 'coconut') continue; for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, M0); P0.setFromMatrixPosition(M0); if (Math.abs(P0.x - D.x) > 7 || P0.z < D.z - 3 || P0.z > D.z + 6) continue; const gy = g.terrain.groundAt(P0.x, P0.y + 3, P0.z, 8); if (gy != null) fn(`${kind}|${P0.x.toFixed(2)},${P0.z.toFixed(2)}`, P0.y - gy); } } };
   plants((key, v) => vb.set(key, v));
-  H.key('Digit4'); H.look(D.x + 1.5, H.ground(D.x + 1.5, D.z + 1.5), D.z + 1.5); out.first = await H.click();
+  H.key('Digit5'); H.look(D.x + 1.5, H.ground(D.x + 1.5, D.z + 1.5), D.z + 1.5); out.first = await H.click();
   const f1 = H.all('floor').find((p) => Math.abs(p.min.x - D.x) < 0.01 && Math.abs(p.min.z - D.z) < 0.01);
   if (!f1) return out;
   // stand on it, aim past its uphill edge: the deck carries on into the hill at the same height
@@ -225,7 +225,7 @@ const sts = await page.evaluate(async () => {
   }
   if (!S) return out;
   await H.go(S.x + 5, S.z + 0.75);
-  H.key('Digit6'); H.look(S.x + 1.5, g.gen.height(S.x + 1.5, S.z + 0.7), S.z + 0.7); out.r = await H.click();
+  H.key('Digit7'); H.look(S.x + 1.5, g.gen.height(S.x + 1.5, S.z + 0.7), S.z + 0.7); out.r = await H.click();
   const st = H.all('stairs').find((q) => Math.hypot(q.center.x - S.x - 1.5, q.center.z - S.z - 0.75) < 2.5);
   if (!st) return out;
   for (let k = 0; k < 60 && g.terrain.busyCount; k++) { await H.wait(100); window.__step(1); }
@@ -249,10 +249,10 @@ const B = await open(`http://localhost:8787/?debug&noloop&creative&name=Ben&auto
 const on = await A.evaluate(async () => {
   const g = window.__game, S = H.flat(1);
   await H.go(S.x - 3, S.z + 1.5);
-  H.key('Digit4'); H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5), S.z + 1.5); const rf = await H.click(); await H.wait(400); window.__step(2);
+  H.key('Digit5'); H.look(S.x + 1.5, H.ground(S.x + 1.5, S.z + 1.5), S.z + 1.5); const rf = await H.click(); await H.wait(400); window.__step(2);
   const f = H.all('floor')[0];
   if (!f) return { r: rf, step: 'floor' };
-  H.key('Digit5'); while (g.tool.type !== 'wall') H.wheel(1);
+  H.key('Digit6'); while (g.tool.type !== 'wall') H.wheel(1);
   H.at(S.x + 1.5, f.max.y + 0.02, S.z + 1.5); H.look(S.x + 1.5, f.max.y, S.z + 2.85); const rw = await H.click(); await H.wait(400); window.__step(2);
   const w = H.all('wall')[0];
   if (!w) return { r: rw, step: 'wall' };

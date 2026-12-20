@@ -290,8 +290,8 @@ const q = await A.evaluate(async () => {
   H.key('KeyJ');
   return { t0, panel, s1, t1, s2: Q.s, t2: Q.step.title, marker, folded };
 });
-ok(/Gather branches/.test(q.t0) && /Press 2 for the axe/.test(q.panel), `the trail starts with "${q.t0}" and says how ("${q.panel.split('\n').pop().slice(0, 60)}…")`);
-ok(q.s1 === 1 && q.t1 === 'Cut bushes for fibre', `picking up 3 driftwood finishes the step: next "${q.t1}"`);
+ok(/Gather branches/.test(q.t0) && /hand/i.test(q.panel), `the trail starts with "${q.t0}" and says how ("${q.panel.split('\n').pop().slice(0, 60)}…")`);
+ok(q.s1 === 1 && q.t1 === 'Pick bushes for fibre', `picking up 3 driftwood finishes the step: next "${q.t1}"`);
 ok(q.s2 === 4 && q.t2 === 'Light the fire' && q.marker && q.folded, `a campfire finishes "Build a campfire"; "${q.t2}" shows a marker over the fire; J folds the panel (${JSON.stringify(q)})`);
 const all = await A.evaluate(() => {
   const g = window.__game, Q = g.quests, errs = [], titles = [];

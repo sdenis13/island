@@ -53,11 +53,11 @@ await settle(A);
 const dims = await A.evaluate(() => {
   const g = window.__game, out = {};
   for (const pc of g.build.pieces.values()) out[pc.t] = [+(pc.max.x - pc.min.x).toFixed(3), +(pc.max.y - pc.min.y).toFixed(3), +(pc.max.z - pc.min.z).toFixed(3)];
-  const slots = [...document.querySelectorAll('#hotbar .slot')].map((s) => s.textContent.replace(/^\d/, ''));
+  const slots = [...document.querySelectorAll('#hotbar .slot')].slice(0, 8).map((s) => s.textContent.replace(/^\d/, ''));
   return { out, slots };
 });
 ok(dims.out.floor[0] === 3 && dims.out.floor[2] === 3 && dims.out.wall[1] === 3, `walls are 3 m tall and floors 3 × 3 m (${JSON.stringify(dims.out)})`);
-ok(dims.slots.join(' ') === 'Rod Axe Spear Floor Wall Stairs Roof', `the hotbar builds on the grid: floor, wall, stairs, roof; no planks or beams (${dims.slots.join(' ')})`);
+ok(dims.slots.join(' ') === 'Hand Axe Spear Rod Floor Wall Stairs Roof', `the hotbar builds on the grid: floor, wall, stairs, roof; no planks or beams (${dims.slots.join(' ')})`);
 
 // ---------- stairs ----------
 const stairs = await A.evaluate(async () => {
@@ -77,11 +77,11 @@ const stairs = await A.evaluate(async () => {
   const trace = [];
   for (let i = 0; i < 180; i++) { window.__step(1); if (i % 20 === 0) trace.push([+(g.player.pos.x - x).toFixed(2), +(g.player.pos.y - y).toFixed(2)]); }
   g.input.down.delete('KeyW');
-  return { trace, y0: y, y: g.player.pos.y, x: g.player.pos.x - x, inside: g.build.pointInside(x + 1.5, y + 0.5, z + 0.75), above: g.build.pointInside(x + 0.5, y + 2, z + 0.75), support: st.support };
+  return { trace, y0: y, y: g.player.pos.y, x: g.player.pos.x - x, inside: g.build.pointInside(x + 1.5, y + 1.6, z + 0.75), under: g.build.pointInside(x + 2.5, y + 0.5, z + 0.75), above: g.build.pointInside(x + 0.5, y + 2, z + 0.75), support: st.support };
 });
 stairs.y = stairs.y0 + Math.max(...stairs.trace.map((t) => t[1])); stairs.x = stairs.trace.find((t) => t[1] > 2.9)?.[0] ?? 0;
 ok(stairs.y > stairs.y0 + 2.9 && stairs.x > 3, `you can walk up the stairs to the floor above (climbed ${(stairs.y - stairs.y0).toFixed(2)} m)${stairs.y > stairs.y0 + 2.9 ? '' : JSON.stringify(stairs.trace)}`);
-ok(stairs.inside && !stairs.above && stairs.support > 0, 'the stairs are solid under the steps and open above them');
+ok(stairs.inside && !stairs.above && !stairs.under && stairs.support > 0, 'the steps are solid, with open space above and under them');
 
 // ---------- no walking through walls or floors ----------
 const walls = await A.evaluate(async () => {

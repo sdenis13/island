@@ -17,7 +17,7 @@ await page.evaluate(() => {
     key(code) { g.input.pressedSet.add(code); window.__step(1); },
     click() { window.__step(3); g.input.mousePressed[0] = true; g.input.mouseDown[0] = true; window.__step(1); g.input.mouseDown[0] = false; },
     at(x, y, z) { g.player.pos.set(x, y, z); g.player.vel.set(0, 0, 0); window.__step(4); },
-    floorMode() { H.key('Digit4'); g.tool.type = 'floor'; g.tool.yaw = 0; g.tool.tilt = 0; g.tool.twist = 0; g.tool.len.floor = 3; g.tool.anchor.floor = 2; g.tool.material = 'wood'; },
+    floorMode() { H.key('Digit5'); g.tool.type = 'floor'; g.tool.yaw = 0; g.tool.tilt = 0; g.tool.twist = 0; g.tool.len.floor = 3; g.tool.anchor.floor = 2; g.tool.material = 'wood'; },
     ground(x, z) { return g.terrain.groundAt(x, g.gen.height(x, z) + 6, z, 20) ?? g.gen.height(x, z); },
     // a spot whose 3x3 m varies by lo..hi metres, sloping down towards +x (uphill at -x)
     spot(lo, hi) {
@@ -89,7 +89,7 @@ const slope = await page.evaluate(async () => {
   const wood0 = g.inv.wood;
   H.click(); await new Promise((r) => setTimeout(r, 150)); window.__step(3);
   window.__step(3);
-  const ps = H.pieces(), f = ps.find((pc) => pc.t === 'floor'), posts = g.build.props;
+  const ps = H.pieces(), f = ps.find((pc) => pc.t === 'floor'), posts = g.build.props.filter((b) => !b.stub);
   const rim = f ? H.rim([f]) : [];
   return { S, valid: p.valid, why: p.why, planPosts: p.legs.length, info, n: ps.length, floors: ps.filter((pc) => pc.t === 'floor').length, posts: posts.length, support: f?.support, rim, cost: p.costs,
     grounded: posts.every((b) => b.y0 < H.ground(b.x, b.z) - 0.1 && Math.abs(b.y1 - f.min.y) < 0.01), top: f && +(f.p.y + 0.05).toFixed(3) };
@@ -114,10 +114,10 @@ const ext = await page.evaluate(async (top) => {
   const fl = H.pieces().filter((pc) => pc.t === 'floor'), rim = H.rim(fl);
   // an old deck, built before posts: the middle floor taken out of the records of who stands on what
   const n0 = g.build.props.length; g.build.remove(fl[fl.length - 1].id); window.__step(2); const n1 = g.build.props.length;
-  return { valid: p.valid, why: p.why, posts: p.legs.length, floors: fl.length, tops: fl.map((x) => +(x.p.y + 0.05).toFixed(3)), bare: rim.filter((c) => c.gap >= 0.13 && !c.post).length, deepest: Math.max(...rim.map((c) => c.gap)), fewer: n1 < n0 };
+  return { valid: p.valid, why: p.why, posts: p.legs.length, floors: fl.length, tops: fl.map((x) => +(x.p.y + 0.05).toFixed(3)), bare: rim.filter((c) => c.gap >= 0.13 && !c.post).length, which: rim.filter((c) => c.gap >= 0.13 && !c.post), deepest: Math.max(...rim.map((c) => c.gap)), fewer: n1 < n0 };
 }, slope.top);
 ok(ext.valid && ext.floors >= 4 && new Set(ext.tops).size === 1, `the deck carries on downhill at the same height (${ext.floors} floors at ${ext.tops[0]}, ${ext.why || 'valid'})`);
-ok(ext.bare === 0 && ext.posts >= 1, `…nothing floats: every corner and outer edge has a post where there's a gap, up to ${ext.deepest.toFixed(1)} m down`);
+ok(ext.bare === 0 && ext.posts >= 1, `…nothing floats: every corner and outer edge has a post where there's a gap, up to ${ext.deepest.toFixed(1)} m down (${JSON.stringify(ext.which)})`);
 ok(ext.fewer, '…and a floor\'s posts go when the floor goes');
 
 // ---------- a floor on top of walls: no legs ----------

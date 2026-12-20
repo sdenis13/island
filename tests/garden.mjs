@@ -160,7 +160,7 @@ ok(await A.evaluate((c) => window.__game.inv.cutting === c + 1, seeds), 'cutting
 // food and healing from the garden
 const heal = await A.evaluate(() => {
   const g = window.__game; Object.keys(g.inv).forEach((k) => { if (['tea', 'salve', 'coconut', 'banana', 'berries', 'fishCooked', 'crabCooked'].includes(k)) g.inv[k] = 0; });
-  g.inv.tea = 1; g.hp = 50; g.food = 50; g.eat(); const tea = { hp: g.hp, food: g.food };
+  g.inv.tea = 1; g.hp = 50; g.food = 50; g.drink(); const tea = { hp: g.hp, food: g.food };
   g.inv.salve = 1; g.inv.bandage = 1; g.hp = 30; g.bandage(); const salve = { hp: g.hp, bandage: g.inv.bandage, salve: g.inv.salve };
   return { tea, salve };
 });

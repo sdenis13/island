@@ -15,8 +15,9 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 |---|---|
 | Move | WASD, mouse to look, Shift to sprint, Space to jump |
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
-| Tools | 1 fishing rod, 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 floor, 5 wall (wheel: wall, doorway, window wall, half wall), 6 stairs, 7 roof (wheel: roof, roof end) |
-| Survival | F eats or drinks (whichever you need more), H uses a salve or bandage, E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
+| Hotbar | 1 hand (again: crafting), 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 fishing rod, 5 floor, 6 wall (wheel: wall, doorway, window wall, half wall), 7 stairs, 8 roof (wheel: roof, roof end), 9 eat, 0 drink |
+| Hand | Left click picks up whatever takes one hit (driftwood, bushes, flowers, boxes) and otherwise does what E does: shake a palm, open, light, sleep, board, add to a blueprint |
+| Survival | 9 eats the best food you have, 0 drinks (the hotbar shows what), H uses a salve or bandage, E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
 | Crafting | Tab opens the crafting menu |
@@ -35,8 +36,8 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **No digging.** The ground can't be dug (it was removed in Dec 2026: it felt like a Minecraft copy and wasn't needed). Worlds
   that were dug before keep their old holes. Everything is drawn with smooth shading now, not flat facets.
 - **Building on a grid:** everything is built on a world grid of 3 m squares. Look where a piece should go and left-click:
-  a floor fills a square, a wall (or doorway with its door, window wall, half wall) stands on a square's edge, stairs fill
-  half a square climbing away from you (aim at a flight for a second one beside it: wide stairs), a roof rises one storey
+  a floor fills a square, a wall (or doorway with its door, window wall, half wall) stands on a square's edge, stairs
+  are half a square wide (aim at a flight for a second one beside it: wide stairs), a roof rises one storey
   over a square. With Window wall or Doorway picked, aim at a wall you've built to cut the opening into it (free; whatever
   stands on the wall stays up). Aim at a wall's top half for the next storey's
   floor or wall, at a wall's top with a roof for the roof over the house (from both sides they meet at the ridge), at the
@@ -46,6 +47,10 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   A floor built into a slope cuts the hill back to just under it (with a metre's strip around it, then a bank of
   earth), so no sand or grass shows through; stairs on a hillside cut it along their slope. Plants don't grow through
   floors or walls, and those beside a cut sit on the cut ground. Stairs walk like a smooth ramp, and the view eases over any step.
+- **Stairs** are planks held between two side beams, open underneath. They make themselves as high as they need to be:
+  aim at the side of a raised floor, at the ground in front of it, or stand on it and aim past its edge, and the flight
+  runs from the floor's edge to the ground or to a lower floor (0.3 to 9 m). Where there's no higher floor near they climb
+  one storey, away from you. R goes through the ways they can stand.
 - **Islands and resources** (shown top left; you start with 12 driftwood):
 
   | Island | What you find there |
@@ -54,7 +59,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   | Jungle Island | Hardwood, lots of fibre |
   | Rocky Isle | Iron ore, stone |
   | Mangrove Swamp | Resin and hardwood (mangrove trees) |
-  | Wreck Islets | Cloth and scrap iron from salvage crates, and the shipwreck |
+  | Wreck Islets | Cloth and scrap iron from salvage crates (2 cloth + 1 iron each), and the shipwreck |
   | Volcano Island | Obsidian, iron ore; a glowing, smoking crater |
   | Coral Atoll | A ring of sand around a turquoise lagoon |
 
@@ -74,7 +79,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   the band until it catches. Your fire-starting skill grows with every fire. A fire burns about 5 minutes; E with wood
   feeds it (up to 16). Only a burning fire cooks, gives light and keeps the sea-folk away.
 - **Torch:** craft one and light it at a burning fire (L). It burns about 10 minutes while it's on; friends see your light too. Nights are dark.
-- **Fishing:** craft a rod; it lives in slot **1**. Cast onto open water, wait out the nibbles, click
+- **Fishing:** craft a rod; it lives in slot **4**. Cast onto open water, wait out the nibbles, click
   the moment the float goes under, then reel: hold to wind in, let go when the line gets tight. Fishing skill grows with
   every catch; feathers (a lure) bring bites sooner. Fish traps in shallow water catch fish while you're away.
 - **Birds:** junglefowl, pigeons and sandpipers peck about by day and run or fly off when you come near. Spear one, or
@@ -88,7 +93,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **Chest:** shared storage for everyone in the world (E; click moves one, Shift+click moves all).
 - **Survival:** health, food (empties in about 45 minutes), water (about 30, faster in the heat), energy and heat, and air
   when diving. Long falls hurt. Food: crabs (beaches) and fish (shallow water) caught with the spear; cook them at a
-  campfire to fill up much more. F eats or drinks, whichever you need more.
+  campfire to fill up much more. 9 eats, 0 drinks.
 - **Water:** about a third of the palms have 1-3 coconuts in the crown: look at the palm and press E to shake them down
   (they're the first water, +30, and leave a shell). Boil seawater in a coconut shell at a campfire for fresh water
   (+40, shell back); hibiscus tea is a drink too.
@@ -126,7 +131,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **Fire:** campfires and torches burn with flickering cartoon flames (shader: red edge, orange body, yellow core),
   sparks and a wisp of smoke that drifts off (src/fire.js).
 - **Defence:** pieces come in five materials (V): driftwood, palm wood, hardwood, **stone** and **metal**, from weakest to strongest.
-  Damaged pieces get darker; **Shift+click** repairs one. **0** places a door (cut it wider for a gate; E opens and closes it).
+  Damaged pieces get darker; **Shift+click** repairs one. A doorway comes with its door (E opens and closes it).
   Spike traps and fire traps (Tab) hurt sea-folk that walk over them (shell or no shell) and wear out.
 - **Raids:** on some nights, conch maidens led by the Matriarch come for a camp of 12 or more pieces (6 if you carry a rare plant). They go for its weakest wall
   or door, smash through it (and anything in their way), then come for you. A horn warns you.
@@ -221,6 +226,8 @@ node tests/survival.mjs  # support and collapses, gathering, costs, saving posit
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/blueprint.mjs # rafts and machines as blueprints (fill, finish, take down), carrying a raft, a sail for a raft, furniture's two angles, shared online
 node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round a house, in through an open door, up stairs, never through a wall at 20 fps
+node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks, F does nothing
+node tests/stairs.mjs    # stairs fitted to a deck's height, feet on the ground, planks open underneath, maidens climb them, the server checks heights
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
 node tests/predators.mjs # who lives where, chasing and giving up (outrun, tired, fire), sharks and swimmers, venom and cures, loot
