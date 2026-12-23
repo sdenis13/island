@@ -1,4 +1,4 @@
-// Mara's diary (I): her letter, a page for each of the six rare plants (a clue until you find it, then her notes),
+// The Helper (H): Mara's diary: her letter, a page for each of the six rare plants (a clue until you find it, then her notes),
 // the draught and the ending, and then her field notes on island life (the old survival guide). The tables are
 // built from the game's own data, so the book can't drift out of date.
 import { ITEMS, RECIPES, FOOD, SLOTS } from './crafting.js';
@@ -80,9 +80,9 @@ export class Guide {
     const [title, fn] = this.pages[this.page];
     this.el.innerHTML = `<div class="book">
       <div class="book-tabs"><div class="tab-group">Mara's diary</div>${this.pages.map(([t, , grp, sp], i) => `${i === this.pages.findIndex((p) => !p[2]) ? '<div class="tab-group">Field notes</div>' : ''}<button data-page="${i}" class="${i === this.page ? 'on' : ''}${grp ? ' diary' : ''}">${t}${sp && this.found(sp) ? ' <span class="tick">✓</span>' : ''}</button>`).join('')}</div>
-      <div class="book-page"><div class="book-head"><h2>${title}</h2><span class="book-num">${this.page + 1} / ${this.pages.length}</span><button class="book-x" data-close title="Close (I)">×</button></div>
+      <div class="book-page"><div class="book-head"><h2>${title}</h2><span class="book-num">${this.page + 1} / ${this.pages.length}</span><button class="book-x" data-close title="Close (H)">×</button></div>
       <div class="book-body">${fn()}</div>
-      <div class="book-foot">${key('←')} ${key('→')} turn pages · ${key('I')} or ${key('Esc')} close</div></div></div>`;
+      <div class="book-foot">${key('←')} ${key('→')} turn pages · ${key('H')} or ${key('Esc')} close</div></div></div>`;
   }
 
   found(sp) { return this.game.story?.found?.includes(sp.id); }
@@ -254,7 +254,7 @@ export class Guide {
       row('coconut', 'Wreck Islets', 'Slow: just walk away. Armoured shell.'),
       row('viper', 'Anywhere, in the grass', "Step back: it won't follow far."),
     ])}
-    <h3>Venom</h3><p>Komodo dragons and vipers are venomous: your health bar turns green and keeps falling for a while. <b>Herbal salve</b> (${key('H')}) or <b>hibiscus tea</b> (${key('0')}) cures it.</p>
+    <h3>Venom</h3><p>Komodo dragons and vipers are venomous: your health bar turns green and keeps falling for a while. <b>Herbal salve</b> (${key('F')}) or <b>hibiscus tea</b> (${key('0')}) cures it.</p>
     <p class="note">Kill one with the spear for raw meat (roast it at a fire: 45 hunger). Sharks give fish, coconut crabs crab meat, cassowaries feathers too.</p>`;
   }
   camp() {
@@ -288,7 +288,7 @@ export class Guide {
     ])}
     <p class="note">You get thirstier in the heat and when you run. A drink also cools you down a little.</p>
     <h3>Healing</h3><ul><li>Health comes back slowly while your food bar is more than half full and you aren't thirsty; faster while you sleep.</li>
-      <li>${key('H')} uses a <b>herbal salve</b> (+60) if you have one, otherwise a <b>bandage</b> (+35).</li>
+      <li>${key('F')} uses a <b>herbal salve</b> (+60) if you have one and you're hurt, otherwise a <b>bandage</b> (+35). In the inventory (${key('I')}) a click on either uses that one.</li>
       <li>Hibiscus tea, brewed at a campfire, heals a little as well.</li></ul>`;
   }
 
@@ -308,9 +308,10 @@ export class Guide {
       ['Use / harvest / open / board', key('E')],
       ['Plant in the ground', key('P')],
       ['Crafting', key('Tab')],
-      ['Mara\'s diary and field notes', key('I')],
+      ['Inventory: what you carry (click food, drink or medicine to use it)', key('I')],
+      ['Helper: Mara\'s diary, field notes, quest log', key('H')],
       ['Map', key('M')],
-      ['Eat / drink / heal', `${key('9')} · ${key('0')} · ${key('H')}`],
+      ['Eat / drink / heal', `${key('9')} · ${key('0')} · ${key('F')}`],
       ['Sleep on the ground (a bed: E)', key('Z')],
       ['Torch', key('L')],
       ['Build: pick the piece (wall, doorway, window...) / turn it', `${key('Wheel')} · ${key('R')}`],

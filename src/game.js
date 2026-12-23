@@ -15,13 +15,14 @@ import { settings, quality } from './settings.js';
 import { hashString } from './noise.js';
 import { BuildWorld, BuildTool } from './building.js';
 import { PIECES, MATERIALS, pieceCosts, groupOf } from './pieces.js';
-import { ITEMS, ALWAYS_SHOWN, FOOD, newInventory, canCraft, CraftMenu, SLOTS, RECIPES, EAT_KEY, DRINK_KEY } from './crafting.js';
+import { ITEMS, FOOD, newInventory, canCraft, CraftMenu, SLOTS, RECIPES, EAT_KEY, DRINK_KEY } from './crafting.js';
 import { Mobs, MOB } from './mobs.js';
 import { Ambient } from './ambient.js';
 import { Vehicles } from './vehicles.js';
 import { createLandmarks } from './landmarks.js';
 import { Garden, SeedPicker, CROPS, CROP_KEYS, growMs } from './garden.js';
 import { Guide } from './guide.js';
+import { Inventory } from './inventory.js';
 import { Camp, TRAPS } from './camp.js';
 import { Fishing } from './fishing.js';
 import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } from './story.js';
@@ -158,6 +159,7 @@ export class Game {
     this.garden = new Garden(scene, this.veg, this.build, () => this.net.now());
     this.seedPicker = new SeedPicker(document.getElementById('seeds'));
     this.guide = new Guide(document.getElementById('guide'), this, { gather: GATHER });
+    this.inventory = new Inventory(this);
     this.story = { found: [], pol: {}, read: false }; // the diary: species found (in order), hand-pollinated plants
     this.skills = { fire: 0, fish: 0 };                // get better with practice (0..10)
     this.ending = null;                                 // the world's ending once someone brews the draught
@@ -315,7 +317,6 @@ export class Game {
         if (it.kind === 'brighamia') delete this.story.pol[it.id];
         if (gave) { this.onFound(sp); return; }
         if (first) { this.hud.toast(`Rare find: ${RARE[it.kind]}`, 5); this.audio.play('join'); return; }
-        this.hud.toast(Object.entries(g.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.6);
       }
     });
     net.on('drop', (msg) => this.drops.onDrop(msg));
@@ -496,8 +497,8 @@ export class Game {
   }
   // 9: eat the best food you have.
   bestFood() { return Object.keys(FOOD).find((k) => this.inv[k] > 0) || null; }
-  eat() {
-    const best = this.bestFood();
+  eat(k = null) { // 9 (the best food you have), or a click on one in the inventory
+    const best = k && this.inv[k] > 0 && FOOD[k] ? k : this.bestFood();
     this.hud.flashSlot(8);
     if (this.food >= 98) { this.hud.toast('You are full', 1.5); return; }
     if (!best) { this.hud.toast(this.inv.coconut > 0 || this.inv.tea > 0 ? `No food. ${this.inv.tea > 0 ? 'Tea' : 'A coconut'} fills you a little too: 0 drinks` : 'No food: fish and crabs with a spear or rod, bananas, berries', 2.5); return; }
@@ -507,8 +508,8 @@ export class Game {
     this.hud.toast(`Ate ${ITEMS[best].toLowerCase()}`, 1.2);
   }
   // 0: drink. Tea first when you're poisoned (it cures).
-  drink() {
-    const b = this.body, what = this.poison && this.inv.tea > 0 ? 'tea' : b.bestDrink();
+  drink(k = null) { // 0, or a click on a drink in the inventory
+    const b = this.body, what = k && this.inv[k] > 0 && DRINK[k] ? k : this.poison && this.inv.tea > 0 ? 'tea' : b.bestDrink();
     this.hud.flashSlot(9);
     if (!what) { this.hud.toast(this.inv.cocoShell > 0 ? 'Nothing to drink: boil seawater in your coconut shell at a fire (Tab), or shake down coconuts' : 'Nothing to drink: shake coconuts down from a palm, or boil water in a coconut shell', 2.5); return; }
     const cures = this.poison && what === 'tea';
@@ -519,11 +520,21 @@ export class Game {
     this.hud.toast(`Drank ${what === 'coconut' ? 'a coconut' : ITEMS[what].toLowerCase()}${shell ? ' (you keep the shell: boil seawater in it at a fire)' : ''}`, shell && !this.shellTold ? 3 : 1.2);
     if (shell) this.shellTold = true;
   }
-  bandage() {
-    if (this.inv.salve > 0 && (this.hp < 100 || this.poison)) { this.inv.salve--; this.invChanged = true; this.hp = Math.min(100, this.hp + 60); this.hud.toast(this.poison ? 'Herbal salve: +60 health, and the venom is gone' : 'Herbal salve: +60 health', 1.5); this.poison = null; return; }
-    if (this.inv.bandage < 1) { this.hud.toast('Craft bandages (Tab): fibre + resin', 2); return; }
-    if (this.hp >= 100) return;
-    this.inv.bandage--; this.invChanged = true; this.hp = Math.min(100, this.hp + 35);
+  // F: first aid. The salve first when you're hurt or poisoned (it cures venom), otherwise a bandage. From the
+  // inventory, k picks which.
+  bandage(k = null) {
+    const hurt = this.hp < 100 || !!this.poison;
+    const use = k === 'salve' || k === 'bandage' ? k : this.inv.salve > 0 && hurt ? 'salve' : 'bandage';
+    if (!(this.inv[use] > 0)) { this.hud.toast(use === 'salve' ? 'No herbal salve' : this.inv.salve > 0 && !hurt ? 'You are not hurt' : 'Nothing to heal with: craft bandages (Tab): fibre + resin', 2); return; }
+    if (use === 'salve' ? !hurt : this.hp >= 100) { this.hud.toast(this.poison ? 'A bandage doesn\'t cure venom: herbal salve or hibiscus tea does' : 'You are not hurt', 1.5); return; }
+    this.inv[use]--; this.invChanged = true;
+    if (use === 'salve') {
+      this.hp = Math.min(100, this.hp + 60);
+      this.hud.toast(this.poison ? 'Herbal salve: +60 health, and the venom is gone' : 'Herbal salve: +60 health', 1.5);
+      this.poison = null;
+      return;
+    }
+    this.hp = Math.min(100, this.hp + 35);
     this.hud.toast('Bandaged: +35 health', 1.2);
   }
   updateSurvival(dt) {
@@ -899,6 +910,7 @@ export class Game {
       this.player.waitingForGround = false; this.player.setCamera(0);
     }
     if (saved.inv && !this.creative) for (const k of Object.keys(this.inv)) if (Number.isInteger(saved.inv[k])) this.inv[k] = saved.inv[k];
+    this.invReset = true; // (not a pickup)
     if (Array.isArray(saved.p) && saved.p[1] < -0.5) this.player.swimming = true;
     if (typeof saved.hp === 'number') this.hp = Math.max(20, saved.hp);
     if (typeof saved.food === 'number') this.food = saved.food;
@@ -974,7 +986,7 @@ export class Game {
     this.running = true;
     this.hud.show(true);
     this.hud.toast(this.net.offline ? 'Exploring offline: nothing is saved' : `World ${this.code}: your building is saved`, 4);
-    if (!this.story.read) setTimeout(() => this.hud.toast("There's a waterlogged diary in your pack. Press I to read it.", 7), 4500);
+    if (!this.story.read) setTimeout(() => this.hud.toast("There's a waterlogged diary in your pack. Press H to read it.", 7), 4500);
     this.last = performance.now();
     window.__game = this;
     window.__step = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) this.frame(dt); };
@@ -1018,13 +1030,18 @@ export class Game {
     const inp = this.input, p = this.player, cam = this.camera;
     const playing = inp.locked || this.debug;
 
-    if (inp.pressed('KeyM')) { if (!this.hud.mapOpen) { this.toggleGuide(false); this.toggleCraft(false); this.closeOverlays(); } this.hud.toggleMap(!this.hud.mapOpen); }
-    if (inp.pressed('KeyI')) this.toggleGuide();
+    // (not on the settings or disconnected screen: a panel would open over it, then take the mouse with it still up)
+    this.menuEls ||= ['settings', 'disconnected'].map((id) => document.getElementById(id)).filter(Boolean);
+    const menuUp = this.menuEls.some((e) => !e.classList.contains('hidden'));
+    if (menuUp) for (const k of ['KeyM', 'KeyI', 'KeyH', 'Tab']) inp.pressedSet.delete(k);
+    if (inp.pressed('KeyM')) { if (!this.hud.mapOpen) { this.toggleGuide(false); this.toggleCraft(false); this.toggleInventory(false); this.closeOverlays(); } this.hud.toggleMap(!this.hud.mapOpen); }
+    if (inp.pressed('KeyI')) this.toggleInventory();
+    if (inp.pressed('KeyH')) this.toggleGuide(); // the Helper: Mara's diary, field notes, quest log
     if (this.seedPicker.open) this.updateSeedPicker();
     else if (inp.pressed('KeyP') && playing && !this.ride && !this.dead) this.openSeedPicker(this.gardenTarget(true), true);
     if (inp.pressed('Tab')) this.toggleCraft();
     if (!this.seedPicker.open && !this.dead) { if (inp.pressed(EAT_KEY)) this.eat(); if (inp.pressed(DRINK_KEY)) this.drink(); }
-    if (inp.pressed('KeyH') && !this.dead) this.bandage();
+    if (inp.pressed('KeyF') && !this.dead) this.bandage(); // first aid
     this.updateSurvival(dt);
     this.attackCool -= dt; this.thrust = Math.max(0, this.thrust - dt * 4);
     if (inp.pressed('KeyL') && !this.dead) this.camp.toggleTorch(); // a torch lights only at a burning fire
@@ -1126,7 +1143,7 @@ export class Game {
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
     this.axe.rotation.set(-0.3 - s * 1.3, 0.3, -0.2 - s * 0.3);
     this.updateDebris(dt);
-    this.hud.setInventory(this.inv, ITEMS, ALWAYS_SHOWN);
+    if (this.notePickups() && this.inventory.open) this.inventory.render();
     { const f = this.bestFood(), d = this.body.bestDrink(); this.hud.setMeal(8, f ? ITEMS[f] : '', this.inv[f]); this.hud.setMeal(9, d ? ITEMS[d] : '', this.inv[d]); }
     this.craftRenderT = (this.craftRenderT || 0) - dt;
     if (this.craftMenu.open && (this.invChanged || this.craftRenderT <= 0)) { this.craftMenu.render(); this.craftRenderT = 0.5; } // launch spot / workbench distance change as you move
@@ -1345,7 +1362,7 @@ export class Game {
     else { this.story.found = this.story.found.filter((x) => x !== sp.id); this.story.found.push(sp.id); } // most recent last
     const n = this.specimenCount();
     this.audio.play('page');
-    this.hud.toast(first ? `${sp.name}! A new page in Mara's diary (I): ${n} of 6 found. The sea-folk will smell it on you tonight.` : `${sp.name}: back in your pack (${n} of 6).`, 6);
+    this.hud.toast(first ? `${sp.name}! A new page in Mara's diary (H): ${n} of 6 found. The sea-folk will smell it on you tonight.` : `${sp.name}: back in your pack (${n} of 6).`, 6);
     this.saveNow(true);
   }
   // Brewing: all six over a fire, then the choice (for the whole world).
@@ -1482,8 +1499,7 @@ export class Game {
       if (pl.p.distanceTo(this.camera.position) < 30) this.audio.play(c.tree ? 'chop' : 'unbuild', pl.p.clone());
       if (from === net.id) {
         for (const [k, n] of Object.entries(c.give)) this.inv[k] += n;
-        this.invChanged = true;
-        this.hud.toast(Object.entries(c.give).map(([k, n]) => `+${n} ${ITEMS[k].toLowerCase()}`).join('  '), 1.8);
+        this.invChanged = true; // (what you got shows above the hotbar)
       }
     } else if (m.op === 'del') {
       const pl = g.remove(m.id);
@@ -1497,6 +1513,34 @@ export class Game {
     if (this.camp.fg) this.camp.endFireGame(false);
     if (this.endingOpen) { document.getElementById('ending').classList.add('hidden'); this.endingOpen = false; }
     if (this.hud.mapOpen) this.hud.toggleMap(false);
+    if (this.inventory?.open) this.inventory.show(false); // (whatever opens next takes the mouse)
+  }
+  // I: the inventory. Opening it closes the book, crafting and the other panels; closing it takes the mouse back.
+  toggleInventory(v = !this.inventory.open) {
+    if (v === this.inventory.open) return;
+    if (v) {
+      this.closeOverlays();
+      if (this.guide.open) this.guide.show(false);
+      if (this.craftMenu.open) this.craftMenu.show(false);
+      if (this.seedPicker.open) this.seedPicker.hide();
+    }
+    this.inventory.show(v);
+    if (v) document.exitPointerLock?.(); else if (!this.debug) this.input.requestLock();
+    this.onCraftToggle?.(v);
+  }
+  // What you pick up shows for a moment above the hotbar (gathering, drops, loot, traps, the chest...). Only gains;
+  // the first look (and loading a save) just takes note.
+  notePickups() {
+    const seen = this.invSeen;
+    if (!seen || this.invReset) { this.invSeen = { ...this.inv }; this.invReset = false; return true; }
+    let changed = false;
+    for (const k in this.inv) {
+      const n = this.inv[k], d = n - (seen[k] || 0);
+      if (!d) continue;
+      changed = true; seen[k] = n;
+      if (d > 0 && ITEMS[k] && n < 9000) this.hud.pickup(k, ITEMS[k], d, n);
+    }
+    return changed; // (every frame, so a change made without invChanged still counts)
   }
   toggleGuide(v = !this.guide.open) {
     if (v === this.guide.open) return;

@@ -17,9 +17,11 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Swim | Space swims up, C dives (deep water), Shift swims faster |
 | Hotbar | 1 hand (again: crafting), 2 axe, 3 weapon (3 again: spear → bow → speargun), 4 fishing rod, 5 floor, 6 wall (wheel: wall, doorway, window wall, half wall), 7 stairs, 8 roof (wheel: roof, roof end), 9 eat, 0 drink |
 | Hand | Left click picks up whatever takes one hit (driftwood, bushes, flowers, boxes) and otherwise does what E does: shake a palm, open, light, sleep, board, add to a blueprint |
-| Survival | 9 eats the best food you have, 0 drinks (the hotbar shows what), H uses a salve or bandage, E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
+| Survival | 9 eats the best food you have, 0 drinks (the hotbar shows what), F heals (a herbal salve first, then bandages), E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
+| Inventory | I: everything you carry, in groups (building materials, crafting materials, food, drinks, medicine, tools, rafts, seeds, Mara's plants), with what each thing is for; a click on food, a drink or medicine uses it. What you pick up shows for a few seconds above the right end of the hotbar |
+| Helper | H: Mara's diary, her field notes (gathering, crafting, building, defence, gardening, food, diving, electricity, the islands, controls) and the quest log |
 | Crafting | Tab opens the crafting menu |
 | Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off. Shift+E picks one up to carry: left click puts it down (water or land), R turns it, Shift+E puts it back, X takes it apart |
 | Blueprint | Look at it and hold E to add materials; the axe takes a machine's blueprint down |
@@ -51,7 +53,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   aim at the side of a raised floor, at the ground in front of it, or stand on it and aim past its edge, and the flight
   runs from the floor's edge to the ground or to a lower floor (0.3 to 9 m). Where there's no higher floor near they climb
   one storey, away from you. R goes through the ways they can stand.
-- **Islands and resources** (shown top left; you start with 12 driftwood):
+- **Islands and resources** (in the inventory, I; you start with 12 driftwood):
 
   | Island | What you find there |
   |---|---|
@@ -103,8 +105,8 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **Energy and sleep:** energy runs down over about two days and nights awake (faster running). Sleep in a bed (E, about
   30 s to rested; you also wake there after dying) or on the ground (Z, slower). Exhausted you can't run; at empty you pass
   out. Being attacked wakes you.
-  Bandages (fibre + resin) heal. If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
-- **The story:** you wash up with a waterlogged diary (I). Find the six rare plants of the islands (one per island,
+  Bandages (fibre + resin) and herbal salve heal (F). If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
+- **The story:** you wash up with a waterlogged diary (H). Find the six rare plants of the islands (one per island,
   each with a catch: a Rafflesia that blooms one day in three, a ghost orchid you can only see at night, a silversword
   high on the volcano, a Brighamia on the cliffs you have to pollinate by hand, a moonflower that opens after dark, and
   a camellia in a glass case buried by the wreck), then brew the draught at a campfire and choose the ending for your
@@ -119,7 +121,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   broken, but can't be made any more. You can't walk through walls or floors.
 - **Drops:** a broken piece drops all it was made of (pieces that fall down drop half); felled trees, broken rocks, cut
   bushes and killed animals drop theirs too. Everyone sees drops and the first to walk over one gets it; they last 30 min.
-- **Compass** under the clock (the quest marker shows on it). **I → Quest log** lists every quest step, done and to come.
+- **Compass** under the clock (the quest marker shows on it). **H → Quest log** lists every quest step, done and to come.
 - **Support:** every piece needs a path down to the ground. Walls carry weight well; a floor over a drop of up to 8 m
   stands on its own posts, and over anything deeper it hangs from its neighbours and loses support with each square. Hardwood is
   the strongest, driftwood the weakest. The ghost turns yellow when support is low and red when the piece wouldn't hold.
@@ -159,7 +161,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   (Tab → Lay cable: ends snap onto the machines' copper terminals and onto each other, Shift+wheel sets the length), a
   **battery** stores 200 units, the **air compressor** refills your dive tank (E; 90 units for a full tank) and
   **electric lamps** light up at night. The wind is the same for everyone; look at a machine to see what it's wired to.
-- **Survival guide:** press **I** for a book covering gathering, crafting, building, defence, gardening, food, diving, electricity, the islands and controls.
+- **Helper:** press **H** for Mara's diary and her field notes, covering gathering, crafting, building, defence, gardening, food, diving, electricity, the islands and controls.
 - **Nature:** flowers, ferns, banana plants (food), glowing mushrooms, orchids high on jungle trees and, if you're lucky,
   a huge rare Rafflesia in the jungle. Reefs have coral and seagrass; watch for manta and eagle rays, turtles, dolphins,
   hornbills, fireflies, and the odd whale.
@@ -226,7 +228,8 @@ node tests/survival.mjs  # support and collapses, gathering, costs, saving posit
 node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passengers, saved), torch, new islands
 node tests/blueprint.mjs # rafts and machines as blueprints (fill, finish, take down), carrying a raft, a sail for a raft, furniture's two angles, shared online
 node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round a house, in through an open door, up stairs, never through a wall at 20 fps
-node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks, F does nothing
+node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks
+node tests/inventory.mjs # nothing at the top left; I opens the inventory (groups, counts, what things are for, a click eats/drinks/heals), pickups above the hotbar, H the Helper, F heals, panels take turns
 node tests/stairs.mjs    # stairs fitted to a deck's height, feet on the ground, planks open underneath, maidens climb them, the server checks heights
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures
 node tests/handover.mjs # the host leaves (flying birds and all) and a guest takes over; bad messages to the server are ignored
@@ -256,7 +259,8 @@ src/main.js           menus, creating/joining worlds, pause and settings screens
 src/game.js           the running game: frame loop, tools, network wiring
 src/gen.js            archipelago generation: island shapes, heights, voxel density, terrain colours
 src/garden.js         gardening: crops, garden beds, growth, the seed picker
-src/guide.js          the survival guide book (I)
+src/guide.js          the Helper book (H): Mara's diary, field notes, quest log
+src/inventory.js      the inventory panel (I)
 src/ambient.js        local wildlife: birds, rays, turtles, dolphins, fish, butterflies, fireflies
 src/mesher.js         surface-nets chunk mesher (smooth natural ground, crisp edited cubes)
 src/mesher.worker.js  runs the mesher in Web Workers

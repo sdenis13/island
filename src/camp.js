@@ -143,7 +143,6 @@ export class Camp {
       if (op.lv !== undefined) { pc.rec.lv = op.lv; pc.rec.cp = op.cp; }
       if (mine && op.n > 0 && ITEMS[op.k]) {
         g.inv[op.k] += op.n; g.invChanged = true;
-        g.hud.toast(`+${op.n} ${ITEMS[op.k].toLowerCase()}`, 1.6);
         g.audio.play('pickup', pc.p.clone());
       }
     } else if (op.op === 'chest') {

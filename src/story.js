@@ -1,5 +1,5 @@
 // The story: Dr Mara Ellison's expedition, the six rare species, and the draught.
-// You wash up from the wreck of her ship. Her field diary (the I book) fills in as you find each species; with all
+// You wash up from the wreck of her ship. Her field diary (the Helper, H) fills in as you find each species; with all
 // six you can brew the draught at a campfire and choose its ending for the whole world. The conch maidens want the
 // plants back: the more you carry, the more of them come at night, and if they kill you they take one.
 import { mulberry32 } from './noise.js';

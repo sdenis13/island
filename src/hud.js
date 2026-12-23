@@ -11,15 +11,18 @@ export class Hud {
     this.slots = [...document.querySelectorAll('#hotbar .slot')];
     this.buildEl = $('build-info'); this.whyEl = $('build-why'); this.keysEl = $('build-keys');
     this.toastTimer = 0;
+    this.pickEl = $('pickups'); this.picks = [];
     this.mapImage = null;
   }
   show(v) { this.el.classList.toggle('hidden', !v); }
   toast(text, secs = 3) {
+    this.lastToast = text; // (the inventory shows what a click there did)
     this.toastEl.textContent = text;
     this.toastEl.classList.add('show');
     this.toastTimer = secs;
   }
   update(dt) {
+    if (this.picks.length) { const fading = this.picks.some((p) => p.t >= 0.6 && p.t - dt < 0.6); for (const p of this.picks) p.t -= dt; const n = this.picks.length; this.picks = this.picks.filter((p) => p.t > 0); if (fading || n !== this.picks.length) this.drawPicks(); }
     if (this.toastTimer > 0) { this.toastTimer -= dt; if (this.toastTimer <= 0) this.toastEl.classList.remove('show'); }
   }
   setClock(text) { if (this.clockEl.textContent !== text) this.clockEl.textContent = text; }
@@ -40,12 +43,17 @@ export class Hud {
     const b = building;
     this.buildEl.classList.toggle('hidden', !b); this.whyEl.classList.toggle('hidden', !b); this.keysEl.classList.toggle('hidden', !b);
   }
-  setInventory(inv, names, always = []) {
-    const key = JSON.stringify(inv);
-    if (key === this.invKey) return;
-    this.invKey = key;
-    $('inventory').innerHTML = Object.keys(names).filter((k) => always.includes(k) || inv[k] > 0)
-      .map((k) => `<div class="res res-${k}"><span>${names[k]}</span><b>${inv[k] > 9000 ? '∞' : inv[k]}</b></div>`).join('');
+  // A line above the hotbar for each thing you pick up ("+2 Driftwood  14"); the same thing again soon after adds to
+  // its line. Lines fade after a few seconds; at most five.
+  pickup(k, name, n, total) {
+    let it = this.picks.find((p) => p.k === k && p.t > 0.6);
+    if (it) { it.n += n; it.t = 3.5; this.picks.splice(this.picks.indexOf(it), 1); this.picks.push(it); }
+    else { it = { k, n, t: 3.5 }; this.picks.push(it); if (this.picks.length > 5) this.picks.shift(); }
+    it.name = name; it.total = total;
+    this.drawPicks();
+  }
+  drawPicks() {
+    this.pickEl.innerHTML = this.picks.map((p) => `<div class="pick${p.t < 0.6 ? ' fade' : ''}"><b>+${p.n}</b> ${p.name}<span>${p.total}</span></div>`).join('');
   }
   setBars(hp, food, breath, body) {
     const set = (id, v) => { const el = $(id); const w = `${Math.max(0, Math.min(100, v)).toFixed(0)}%`; if (el.style.width !== w) el.style.width = w; };

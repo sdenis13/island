@@ -164,12 +164,12 @@ const heal = await A.evaluate(() => {
   g.inv.salve = 1; g.inv.bandage = 1; g.hp = 30; g.bandage(); const salve = { hp: g.hp, bandage: g.inv.bandage, salve: g.inv.salve };
   return { tea, salve };
 });
-ok(heal.tea.hp === 60 && heal.tea.food === 64 && heal.salve.hp === 90 && heal.salve.salve === 0 && heal.salve.bandage === 1, `hibiscus tea fills 14 and heals 10; H uses a salve (+60) before bandages (${JSON.stringify(heal)})`);
+ok(heal.tea.hp === 60 && heal.tea.food === 64 && heal.salve.hp === 90 && heal.salve.salve === 0 && heal.salve.bandage === 1, `hibiscus tea fills 14 and heals 10; F uses a salve (+60) before bandages (${JSON.stringify(heal)})`);
 
 // ---------- the guide ----------
-await A.evaluate(() => H.key('KeyI'));
+await A.evaluate(() => H.key('KeyH'));
 const g1 = await A.evaluate(() => ({ open: window.__game.guide.open, vis: !document.getElementById('guide').classList.contains('hidden'), tabs: [...document.querySelectorAll('.book-tabs button')].map((b) => b.textContent), title: document.querySelector('.book-head h2').textContent }));
-ok(g1.open && g1.vis && g1.tabs.includes('Building') && g1.tabs.includes('Gardening') && g1.title === 'The wreck' && g1.tabs.includes('Washed ashore'), `I opens Mara's diary (${g1.tabs.length} pages: ${g1.tabs.join(', ')})`);
+ok(g1.open && g1.vis && g1.tabs.includes('Building') && g1.tabs.includes('Gardening') && g1.title === 'The wreck' && g1.tabs.includes('Washed ashore'), `H opens the Helper (Mara's diary (${g1.tabs.length} pages: ${g1.tabs.join(', ')}))`);
 await A.click('.book-tabs button:has-text("Gardening")');
 const g2 = await A.evaluate(() => ({ title: document.querySelector('.book-head h2').textContent, rows: document.querySelectorAll('.book-body tbody tr').length, raff: document.querySelector('.book-body').textContent.includes('Rafflesia') }));
 ok(g2.title === 'Gardening' && g2.rows === 13 && g2.raff, `the Gardening page lists all ${g2.rows} plants`);
@@ -179,8 +179,8 @@ const pages = [];
 for (let i = 0; i < 23; i++) { pages.push(await A.evaluate(() => [document.querySelector('.book-head h2').textContent, document.querySelector('.book-body').textContent.length])); await A.keyboard.press('ArrowRight'); }
 ok(g3 === 'Food & health' && pages.length === 23 && pages.every(([, n]) => n > 200), `arrow keys turn pages; every page has content (${pages.map(([t, n]) => `${t} ${n}`).join(', ')})`);
 await A.screenshot({ path: '/tmp/guide.png' });
-await A.evaluate(() => H.key('KeyI'));
-ok(await A.evaluate(() => !window.__game.guide.open && document.getElementById('guide').classList.contains('hidden')), 'I closes it again');
+await A.evaluate(() => H.key('KeyH'));
+ok(await A.evaluate(() => !window.__game.guide.open && document.getElementById('guide').classList.contains('hidden')), 'H closes it again');
 await A.close();
 
 // ---------- online: plants are stored by the server and shared ----------

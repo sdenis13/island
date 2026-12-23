@@ -85,7 +85,6 @@ export class Drops {
     for (const [k, n] of Object.entries(msg.items)) if (ITEMS[k]) g.inv[k] = (g.inv[k] || 0) + n;
     g.invChanged = true;
     g.audio.play('pickup', d ? d.p.clone() : null);
-    g.hud.toast(Object.entries(msg.items).map(([k, n]) => `+${n} ${(ITEMS[k] || k).toLowerCase()}`).join('  '), 1.6);
     g.quests?.count('pickup');
   }
   update(dt) {

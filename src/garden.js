@@ -155,7 +155,7 @@ export class SeedPicker {
   show(options, title) {
     this.options = options; this.open = true;
     this.el.innerHTML = `<div class="sp-title">${title}</div>` + (options.length ? options.map((o, i) =>
-      `<div class="sp-row ${o.why ? 'no' : ''}"><b>${i + 1}</b> ${o.label}${o.why ? `<span class="sp-why">${o.why}</span>` : ''}</div>`).join('') : '<div class="sp-row no">You have nothing to plant here. Gather seeds and cuttings from wild plants (see the guide, I).</div>')
+      `<div class="sp-row ${o.why ? 'no' : ''}"><b>${i + 1}</b> ${o.label}${o.why ? `<span class="sp-why">${o.why}</span>` : ''}</div>`).join('') : '<div class="sp-row no">You have nothing to plant here. Gather seeds and cuttings from wild plants (see the Helper, H).</div>')
       + '<div class="sp-foot">Number key: plant · E or Esc: close</div>';
     this.el.classList.remove('hidden');
   }

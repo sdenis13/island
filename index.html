@@ -39,11 +39,12 @@
           <p><b>Tab</b> Crafting: rope, torch, workbench (iron tools, cable), furniture (<b>R</b> turns it). Rafts and machines are <b>blueprints</b>: put one down, then hold <b>E</b> on it to add materials. <b>E</b> boards a raft; <b>Shift+E</b> picks it up to carry, a click puts it down. <b>L</b> torch.
             Each island has its own resources: hardwood on Jungle Island, iron ore on Rocky Isle, resin in the Mangrove Swamp,
             cloth at the Wreck Islets, obsidian on Volcano Island.</p>
-          <p><b>3</b> Spear: fight the <b>conch maidens</b> (sea-folk that come out of the sea at night; hit them while they sing, not while they hide in their shells), catch crabs, fish and birds. Fish traps and bird traps (Tab) catch food while you're away; a <b>compost heap</b> turns leaves into compost for garden beds; a <b>chest</b> is shared with everyone. <b>H</b> heals.
+          <p><b>3</b> Spear: fight the <b>conch maidens</b> (sea-folk that come out of the sea at night; hit them while they sing, not while they hide in their shells), catch crabs, fish and birds. Fish traps and bird traps (Tab) catch food while you're away; a <b>compost heap</b> turns leaves into compost for garden beds; a <b>chest</b> is shared with everyone. <b>F</b> heals (herbal salve first, then bandages).
             Campfires have to be lit (E, with fibre for tinder: spin the bow drill with A and D, then blow with Space) and fed with wood; a burning fire cooks food and keeps the sea-folk away, and your torch lights at one. A bed (press E on it) is where you wake up after dying. Dying costs half your resources.</p>
-          <p><b>Predators:</b> crocodiles in the mangroves, Komodo dragons on Jungle Island, wild boar on Rocky Isle, cassowaries on the volcano, coconut crabs on the wreck islets, sharks in the sea (most round the atoll) and venomous vipers anywhere. Run: they give up when you get far enough away, or stand by a burning fire. Salve or tea cures venom.</p>
+          <p><b>Predators:</b> crocodiles in the mangroves, Komodo dragons on Jungle Island, wild boar on Rocky Isle, cassowaries on the volcano, coconut crabs on the wreck islets, sharks in the sea (most round the atoll) and venomous vipers anywhere. Run: they give up when you get far enough away, or stand by a burning fire. Salve (<b>F</b>) or tea (<b>0</b>) cures venom.</p>
           <p><b>4</b> Fishing rod (craft one first): cast with a left click, strike when the float goes under, hold to reel.</p>
-          <p><b>I</b> Mara's diary: find the six rare plants of the islands and brew the draught. The sea-folk want them back:
+          <p><b>I</b> Inventory: everything you carry, grouped, with what each thing is for; click food, drinks or medicine to use them. What you pick up shows for a moment above the hotbar.</p>
+          <p><b>H</b> Helper: Mara's diary, her field notes on island life and the quest log. Her diary sends you after the six rare plants of the islands, to brew her draught. The sea-folk want them back:
             the more you carry, the more come at night, and if they kill you they take one.</p>
           <p>A <b>doorway</b> comes with its door (E opens and closes it). Pieces come in palm wood, driftwood, hardwood,
             <b>stone</b> and <b>metal</b> (V): stronger materials survive raids longer. <b>Shift+click</b> repairs a damaged piece.
@@ -78,7 +79,7 @@
       </div>
       <p class="muted">WASD move · Shift sprint · Space jump / swim up · C dive · M map<br>
         1 Hand (pick up, open, use; 1 again: crafting) · 2 Axe (chop, break pieces) · 3 Weapon (3 again: spear / bow / speargun) · 4 Fishing rod · 5–8 build pieces (left build, middle copy) · 9 eat · 0 drink<br>
-        Tab crafting · I survival guide · H heal · E use / harvest / shake a palm / sleep in a bed · Z sleep on the ground · P plant in the ground · L torch<br>
+        Tab crafting · I inventory · H helper (diary, field notes, quest log) · F heal · E use / harvest / shake a palm / sleep in a bed · Z sleep on the ground · P plant in the ground · L torch<br>
         Rafts and machines: put the blueprint down (Tab), hold E on it to add materials · Shift+E picks a raft up, click puts it down<br>
         Building: wheel picks the piece (wall, doorway, window...) · R turn · V material · middle click copy · the axe takes pieces down · R turns furniture too</p>
       <div class="row">
@@ -113,8 +114,10 @@
     </div>
   </div>
 
-  <!-- Survival guide / Mara's diary (I) -->
+  <!-- The Helper: Mara's diary, field notes, quest log (H) -->
   <div id="guide" class="screen hidden"></div>
+  <!-- Inventory (I) -->
+  <div id="inv" class="screen hidden"></div>
   <!-- A shared chest (E) -->
   <div id="chest" class="screen hidden"></div>
   <!-- Lighting a fire: the bow drill -->
@@ -146,7 +149,7 @@
     <div id="build-why" class="hidden"></div>
     <div id="build-info" class="hidden"></div>
     <div id="build-keys" class="hidden">Wheel: pick the piece · Left click build · R turn · V material · Middle click copy · Axe breaks</div>
-    <div id="inventory"></div>
+    <div id="pickups"></div>
     <div id="hotbar">
       <div class="slot active"><b>1</b>Hand</div><div class="slot"><b>2</b>Axe</div><div class="slot"><b>3</b>Spear</div><div class="slot"><b>4</b>Rod</div>
       <div class="slot"><b>5</b>Floor</div><div class="slot"><b>6</b>Wall</div><div class="slot"><b>7</b>Stairs</div><div class="slot"><b>8</b>Roof</div>

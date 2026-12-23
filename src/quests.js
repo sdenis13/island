@@ -92,7 +92,7 @@ export const QUESTS = [
     how: () => `Dive and spear or shoot a fish. <b>Groupers</b> are big and slow, <b>snappers</b> quick and shy. Move slowly (don't sprint) and they let you come closer. Mind the sharks.`,
     done: (g, c) => n(c, 'killwater') >= 1, target: (q) => q.nearestMob(['grouper', 'snapper', 'fish']) },
   { id: 'tender', title: 'Find the sunken tender',
-    how: () => `Mara's tender sank off the Wreck Islets with the expedition's diving gear (see her diary, ${key('I')}). Follow the marker, dive down to the wreck (about 10 m) and press ${key('E')} on the dive locker. Every castaway can take one dive set.`,
+    how: () => `Mara's tender sank off the Wreck Islets with the expedition's diving gear (see her diary, ${key('H')}). Follow the marker, dive down to the wreck (about 10 m) and press ${key('E')} on the dive locker. Every castaway can take one dive set.`,
     done: (g) => has(g, 'scuba'), target: (q) => q.tender() },
   { id: 'salvage', title: 'Salvage the hold',
     how: () => `The tender's hold has machinery crates: ${key('E')} opens them for <b>machine parts</b> and <b>copper wire</b>. Sunken chests have some too. The windmill, battery and compressor need ${['windmill', 'battery', 'compressor'].reduce((a, id) => a + (recipeOf(id).needs.parts || 0), 0)} machine parts and ${['windmill', 'battery', 'compressor'].reduce((a, id) => a + (recipeOf(id).needs.copper || 0), 0)} copper wire.`,
@@ -113,7 +113,7 @@ export const QUESTS = [
     how: () => `Blueprints again: a <b>Battery</b> (${cost('battery')}; stores 200 units) and <b>Electric lamps</b> (${cost('lamp')}). Wire them to the windmill with cable. Lamps come on at dusk when there's power.`,
     done: (g) => !!anyPiece(g, 'lamp', (pc) => { const net = g.power.netFor(pc.id); return !!net && net.sources.length > 0 && net.stores.length > 0; }) },
   { id: 'story', title: "Mara's six plants",
-    how: () => `Read Mara's diary (${key('I')}). Find the six rare plants she wrote about, one on each kind of island, then brew her draught over a fire. What you do with it decides the world's ending.`,
+    how: () => `Read Mara's diary (${key('H')}). Find the six rare plants she wrote about, one on each kind of island, then brew her draught over a fire. What you do with it decides the world's ending.`,
     progress: (g) => `${(g.story?.found || []).length}/6 found`, done: (g) => !!g.ending },
 ];
 
@@ -203,7 +203,7 @@ export class Quests {
     const g = this.game;
     let prog = '';
     try { prog = st.progress ? st.progress(g, this.c) : ''; } catch { prog = ''; }
-    const html = `<div class="q-head"><span class="q-num">Quest ${this.s + 1}/${QUESTS.length}</span><b>${st.title}</b>${prog ? `<span class="q-prog">${prog}</span>` : ''}<span class="q-key">${key('J')}</span></div>${this.hidden ? '' : `<div class="q-how">${st.how()}</div><div class="q-log">${key('I')} → Quest log: every step, done and to come</div>`}`;
+    const html = `<div class="q-head"><span class="q-num">Quest ${this.s + 1}/${QUESTS.length}</span><b>${st.title}</b>${prog ? `<span class="q-prog">${prog}</span>` : ''}<span class="q-key">${key('J')}</span></div>${this.hidden ? '' : `<div class="q-how">${st.how()}</div><div class="q-log">${key('H')} → Quest log: every step, done and to come</div>`}`;
     if (html !== this.html) { this.html = html; this.el.innerHTML = html; }
     this.el.classList.toggle('small', this.hidden);
   }

@@ -77,7 +77,7 @@ const meal = await page.evaluate(() => {
   g.inv.tea = 1; g.poison = { t: 9, dps: 1 }; b.water = 100; H.key('Digit0'); out.cured = !g.poison && g.inv.tea === 0; return out;
 });
 ok(meal.ate.join() === '1,2,1,62,50', `9 eats a banana and touches nothing you drink (${meal.ate})`);
-ok(meal.drank[0] === 1 && meal.drank[4] > 75 && meal.slot === 0 && meal.f, `0 drinks, and you keep holding what you held; F does nothing now (${meal.drank})`);
+ok(meal.drank[0] === 1 && meal.drank[4] > 75 && meal.slot === 0 && meal.f, `0 drinks, and you keep holding what you held; F doesn't eat (it heals now) (${meal.drank})`);
 ok(/Banana 2/.test(meal.labels[0]) && /2|1/.test(meal.labels[1]) && meal.empty.join() === 'nothing,nothing', `the slots show what you'd have (${meal.labels.join(' / ')}; then ${meal.empty.join(' / ')})`);
 ok(/full/.test(meal.full) && /not thirsty/.test(meal.notThirsty) && /No food/.test(meal.noFood) && /Nothing to drink/.test(meal.noDrink), `and say why when you can't ("${meal.noFood}" / "${meal.noDrink}")`);
 ok(meal.cured, 'tea on 0 cures venom');
