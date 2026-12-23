@@ -23,7 +23,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Inventory | I: everything you carry, in groups (building materials, crafting materials, food, drinks, medicine, tools, rafts, seeds, Mara's plants), with what each thing is for; a click on food, a drink or medicine uses it. What you pick up shows for a few seconds above the right end of the hotbar |
 | Helper | H: Mara's diary, her field notes (gathering, crafting, building, defence, gardening, food, diving, electricity, the islands, controls) and the quest log |
 | Crafting | Tab opens the crafting menu |
-| Raft | E boards a raft (the first seat steers: W/S paddle, A/D steer), E gets off. Shift+E picks one up to carry: left click puts it down (water or land), R turns it, Shift+E puts it back, X takes it apart |
+| Raft | Walk and jump about on a raft; Space in the water next to one climbs aboard, and standing on it you move with it while someone paddles. E sits down (the first seat steers: W/S paddle, A/D steer), E stands up again on the deck. Shift+E picks one up to carry: left click puts it down (water or land), R turns it, Shift+E puts it back, X takes it apart |
 | Blueprint | Look at it and hold E to add materials; the axe takes a machine's blueprint down |
 | Torch | L lights or puts out your torch |
 | Build | Left click builds the green ghost, middle click copies a piece; break a piece with the axe (it outlines the piece it will hit) and it drops what it was made of |
@@ -229,6 +229,7 @@ node tests/raft.mjs      # crafting, workbench, rafts (drive, run aground, passe
 node tests/blueprint.mjs # rafts and machines as blueprints (fill, finish, take down), carrying a raft, a sail for a raft, furniture's two angles, shared online
 node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round a house, in through an open door, up stairs, never through a wall at 20 fps
 node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks
+node tests/raftdeck.mjs  # standing on rafts: climb aboard from the water, jump, walk off, ride along (also while a friend paddles), the mast, one on the beach, sit and stand up
 node tests/inventory.mjs # nothing at the top left; I opens the inventory (groups, counts, what things are for, a click eats/drinks/heals), pickups above the hotbar, H the Helper, F heals, panels take turns
 node tests/stairs.mjs    # stairs fitted to a deck's height, feet on the ground, planks open underneath, maidens climb them, the server checks heights
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures

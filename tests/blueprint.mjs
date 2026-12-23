@@ -97,19 +97,19 @@ const r2 = await A.evaluate(async () => {
 ok(r2.up && r2.hidden && r2.kept, 'Shift+E picks the raft up; a hotbar key doesn\'t drop it');
 ok(r2.back, 'Shift+E again puts it back where it was');
 ok(r2.turn, 'R turns it between two directions');
-ok(r2.water && r2.n === 1 && /board/.test(r2.hint), `carried to the sea and put down on the water (${r2.why || 'fits'}, "${r2.hint}")`);
+ok(r2.water && r2.n === 1 && /sit down/.test(r2.hint), `carried to the sea and put down on the water (${r2.why || 'fits'}, "${r2.hint}")`);
 ok(r2.ride === 0 && r2.went > 3 && r2.off, `E boards it and it paddles (${r2.went.toFixed(1)} m)`);
 
 // ---------- a sail for a raft you have; taking one apart; a raft crafted before blueprints ----------
 const r3 = await A.evaluate(async () => {
   const g = window.__game, out = {}, v = H.raft();
-  await H.at(v.pos.x - 3.4, v.pos.z, -1.4); H.look(v.pos.x, 0.1, v.pos.z);
+  await H.at(v.pos.x - 3.4, v.pos.z, -1.4); window.__step(30); H.look(v.pos.x, 0.1, v.pos.z); // (let the body settle in the water before aiming: it may have come off the deck)
   H.craft('sailraft'); window.__step(2); await H.click();
   out.up = !!H.raft().rec.up; out.n = g.vehicles.list.size; out.bp = JSON.stringify(H.raft().rec.bp);
   for (const k of Object.keys(g.inv)) g.inv[k] = 0;
   H.look(H.raft().pos.x, 0.1, H.raft().pos.z); window.__step(1); out.hint = g.raftHint;
   await H.key('KeyE'); out.boards = !!g.ride; if (g.ride) await H.key('KeyE'); // still usable while it waits for its sail
-  await H.at(H.raft().pos.x - 3.2, H.raft().pos.z, -1.4); H.look(H.raft().pos.x, 0.1, H.raft().pos.z);
+  await H.at(H.raft().pos.x - 3.2, H.raft().pos.z, -1.4); window.__step(30); H.look(H.raft().pos.x, 0.1, H.raft().pos.z);
   Object.assign(g.inv, { rope: 2, hard: 2, cloth: 3 }); await H.holdE(2.5);
   out.sail = H.raft().sail && !H.raft().rec.bp; out.left = g.inv.rope + g.inv.hard + g.inv.cloth;
   H.look(H.raft().pos.x, 0.1, H.raft().pos.z); await H.key('KeyE', true); window.__step(15); await H.key('KeyX');

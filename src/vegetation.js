@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
-import { patchWind } from './shaders.js';
+import { patchWind, patchFoliage } from './shaders.js';
 import { storySpots, rafflesiaBlooming } from './story.js';
 import { diveSpots } from './diving.js';
 
@@ -552,15 +552,15 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
   const rand = mulberry32(gen.seed ^ 0x51ed);
   const kinds = {
     coconut: { geo: coconutGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: Math.round(1500 * q.trees), dist: Math.min(q.treeDist, 150) },
-    palm: { geo: palmGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.004, start: 2, freq: 1.1 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.35 },
-    jungle: { geo: jungleTreeGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.45 },
-    bush: { geo: bushGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.03, start: 0.3, freq: 1.5 }), max: Math.round(1200 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
+    palm: { geo: palmGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.004, start: 2, freq: 1.1 })), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.35 },
+    jungle: { geo: jungleTreeGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), { fill: 0.75 }), max: Math.round(900 * q.trees), dist: q.treeDist, shadow: true, r: 0.45 },
+    bush: { geo: bushGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.03, start: 0.3, freq: 1.5 }), { fill: 0.75 }), max: Math.round(1200 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
     rock: { geo: rockGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(900 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
     ore: { geo: oreGeometry(rand, false), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(300 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
     obsidian: { geo: oreGeometry(rand, true), mat: new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 90, specular: 0x8070a0 }), max: Math.round(300 * q.trees), dist: Math.min(q.treeDist, 200), shadow: true, r: 0.8 },
-    mangrove: { geo: mangroveGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), max: Math.round(700 * q.trees), dist: q.treeDist, shadow: true, r: 0.4 },
+    mangrove: { geo: mangroveGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { amp: 0.003, start: 3, freq: 0.8 }), { fill: 0.75 }), max: Math.round(700 * q.trees), dist: q.treeDist, shadow: true, r: 0.4 },
     crate: { geo: crateGeometry(), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: 200, dist: Math.min(q.treeDist, 150), shadow: true, r: 0.5 },
-    hibiscus: { geo: hibiscusGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { amp: 0.03, start: 0.3, freq: 1.5 }), max: Math.round(500 * q.trees), dist: Math.min(q.treeDist, 120), shadow: true },
+    hibiscus: { geo: hibiscusGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { amp: 0.03, start: 0.3, freq: 1.5 })), max: Math.round(500 * q.trees), dist: Math.min(q.treeDist, 120), shadow: true },
     frangipani: { geo: frangipaniGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.4, start: 0, freq: 2 }), max: Math.round(800 * q.grass + 100), dist: Math.max(30, q.grassDist), shadow: false },
     wildflower: { geo: wildflowerGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.5, start: 0, freq: 2.2 }), max: Math.round(2500 * q.grass + 200), dist: Math.max(30, q.grassDist), shadow: false },
     morningglory: { geo: morningGloryGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: Math.round(600 * q.grass + 100), dist: Math.max(35, q.grassDist), shadow: false },
@@ -577,15 +577,15 @@ export function createVegetation(scene, gen, terrain, q, now = () => Date.now())
     moonflower: { geo: moonflowerGeometry(rand, true), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0xfffff0, emissiveIntensity: 0.25 }), max: 30, dist: 90, shadow: false },
     moonbud: { geo: moonflowerGeometry(rand, false), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: 30, dist: 90, shadow: false },
     orchid: { geo: orchidGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: 200, dist: 70, shadow: false },
-    banana: { geo: bananaGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.01, start: 1.6, freq: 1.2 }), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 180), shadow: true, r: 0.25 },
-    fern: { geo: fernGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.15, start: 0.1, freq: 1.6 }), max: Math.round(1500 * q.grass + 150), dist: Math.max(35, q.grassDist), shadow: false },
+    banana: { geo: bananaGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.01, start: 1.6, freq: 1.2 })), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 180), shadow: true, r: 0.25 },
+    fern: { geo: fernGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.15, start: 0.1, freq: 1.6 })), max: Math.round(1500 * q.grass + 150), dist: Math.max(35, q.grassDist), shadow: false },
     mushroom: { geo: mushroomGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2ad4c0, emissiveIntensity: 0 }), max: 400, dist: 60, shadow: false },
     coral: { geo: coralGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), max: Math.round(900 * q.trees), dist: Math.min(q.treeDist, 110), shadow: false },
     seagrass: { geo: seagrassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { amp: 0.6, start: 0, freq: 0.9 }), max: Math.round(2000 * q.grass + 200), dist: Math.max(30, q.grassDist), shadow: false },
     starfish: { geo: starfishGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: 300, dist: 40, shadow: false },
     drift: { geo: driftwoodGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(400 * q.trees), dist: Math.min(q.treeDist, 150), shadow: true },
-    grass: { geo: grassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.25, start: 0, freq: 2 }), max: Math.round(16000 * q.grass), dist: q.grassDist, shadow: false },
-    dunegrass: { geo: duneGrassGeometry(rand), mat: patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.35, start: 0, freq: 1.8 }), max: Math.round(1500 * q.grass), dist: Math.max(40, q.grassDist), shadow: false },
+    grass: { geo: grassGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.25, start: 0, freq: 2 })), max: Math.round(16000 * q.grass), dist: q.grassDist, shadow: false },
+    dunegrass: { geo: duneGrassGeometry(rand), mat: patchFoliage(patchWind(new THREE.MeshLambertMaterial({ vertexColors: true }), { amp: 0.35, start: 0, freq: 1.8 })), max: Math.round(1500 * q.grass), dist: Math.max(40, q.grassDist), shadow: false },
     weed: { geo: weedGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true }), max: Math.round(3000 * q.grass), dist: Math.min(40, q.grassDist), shadow: false },
     pebble: { geo: pebbleGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), max: Math.round(2500 * q.grass), dist: Math.min(40, q.grassDist), shadow: false },
     shell: { geo: shellGeometry(rand), mat: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max: Math.round(800 * q.grass), dist: Math.min(30, q.grassDist), shadow: false },

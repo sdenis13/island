@@ -293,7 +293,7 @@ export class Guide {
   }
 
   sea() {
-    return `<p>Swim with ${key('Space')} (up) and ${key('C')} (dive). Watch your air. To reach the other islands, build a <b>raft</b>: ${key('Tab')} → Raft puts its blueprint down, on the beach or on the water, and holding ${key('E')} adds the materials. ${key('Shift')}+${key('E')} picks a raft up (anywhere, also one that lies on land), a click puts it down again, and ${key('E')} boards it when it floats. A <b>sail raft</b> is nearly twice as fast: put its blueprint on a raft you have and it only needs the sail. ${key('M')} opens the map.</p>
+    return `<p>Swim with ${key('Space')} (up) and ${key('C')} (dive). Watch your air. To reach the other islands, build a <b>raft</b>: ${key('Tab')} → Raft puts its blueprint down, on the beach or on the water, and holding ${key('E')} adds the materials. ${key('Shift')}+${key('E')} picks a raft up (anywhere, also one that lies on land), a click puts it down again, Walk or jump onto a raft and stand on it (from the water, ${key('Space')} next to it climbs aboard); ${key('E')} sits down on it when it floats (the first seat paddles) and stands up again. A <b>sail raft</b> is nearly twice as fast: put its blueprint on a raft you have and it only needs the sail. ${key('M')} opens the map.</p>
     ${table(['Island', 'What you find there'], ISLANDS.map(([n, d]) => [`<b>${n}</b>`, d]))}
     <h3>Wildlife</h3><p>Gulls and frigatebirds circle the coasts, hornbills fly over the jungle, butterflies dance among the flowers and fireflies come out at night. In the water look for manta rays, spotted eagle rays, turtles, reef fish and dolphins, and keep an eye on the horizon for whales.</p>`;
   }
@@ -318,7 +318,7 @@ export class Guide {
       ['Build: cut a window or doorway into a wall', 'pick Window wall or Doorway, aim at the wall, left click'],
       ['Build: material, copy, repair', `${key('V')} · middle click · ${key('Shift')}+click`],
       ['Take a piece down', `the axe (${key('2')}), left click until it breaks`],
-      ['Raft: paddle and steer / get off / pick up and carry', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}, then click to put it down`],
+      ['Raft: paddle and steer / sit down or stand up / pick up and carry', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}, then click to put it down`],
       ['Carrying a raft: turn / take it apart', `${key('R')} · ${key('X')}`],
       ['Blueprint: add materials', `look at it and hold ${key('E')}`],
       ['Furniture: turn it', key('R')],

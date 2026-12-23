@@ -70,7 +70,7 @@ export const QUESTS = [
     how: () => `${key('Tab')} → <b>Workbench</b> (${cost('bench')}). Building materials (cable, bolts) and iron tools are made next to it.`,
     done: (g) => !!anyPiece(g, 'bench') },
   { id: 'raft', title: 'Build a raft',
-    how: () => `${key('Tab')} → <b>Raft</b> puts down a see-through blueprint: click on the beach or the water. Look at it and hold ${key('E')} to add ${cost('raft')} (rope is ${cost('rope')}). ${key('Shift')}+${key('E')} picks a raft up, a click puts it down: in the water, ${key('E')} boards it. ${key('W')}/${key('S')} paddle, ${key('A')}/${key('D')} steer.`,
+    how: () => `${key('Tab')} → <b>Raft</b> puts down a see-through blueprint: click on the beach or the water. Look at it and hold ${key('E')} to add ${cost('raft')} (rope is ${cost('rope')}). ${key('Shift')}+${key('E')} picks a raft up, a click puts it down. You can walk and jump about on it (from the water, ${key('Space')} next to it climbs aboard); ${key('E')} sits you down in the paddling seat: ${key('W')}/${key('S')} paddle, ${key('A')}/${key('D')} steer, ${key('E')} stands you up again.`,
     done: (g, c) => n(c, 'raft') >= 1 || !!g.ride || [...g.vehicles.list.values()].some((v) => !v.rec.bp), target: (q, g) => { const v = [...g.vehicles.list.values()].find((x) => x.rec.bp); return v ? { x: v.pos.x, y: v.pos.y + 1, z: v.pos.z } : null; } },
   { id: 'island', title: 'Sail to another island',
     how: () => `Paddle to <b>Jungle Island</b> (hardwood) or <b>Rocky Isle</b> (iron ore), or any other island. ${key('M')} opens the map.`,

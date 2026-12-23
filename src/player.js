@@ -19,7 +19,7 @@ export class Player {
   }
   spawn(sp) {
     this.pos.set(sp.x, sp.y + 0.3, sp.z); this.vel.set(0, 0, 0);
-    this.yaw = sp.yaw ?? 0; this.pitch = -0.05; this.waitingForGround = true;
+    this.yaw = sp.yaw ?? 0; this.pitch = -0.05; this.waitingForGround = true; this.onRaft = null;
   }
   get eye() { return this.camera.position; }
   get underwater() { return this.camera.position.y < SEA - 0.05; }
@@ -118,6 +118,8 @@ export class Player {
       this.vel.y -= GRAVITY * dt;
       if (this.onGround && inp.pressed('Space')) { this.vel.y = 6.6; this.onGround = false; }
     }
+    // Space in the water next to a raft: pull yourself up onto its deck (swimming or wading, too low to jump on)
+    if (inp.pressed('Space') && this.pos.y < SEA - 0.3 && this.climbAboard?.()) { this.setCamera(dt); return; }
 
     // horizontal movement, one axis at a time so we slide along walls, in small steps so a fast player (or a slow
     // frame) can't skip through a thin wall
@@ -142,18 +144,22 @@ export class Player {
     const g = t.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach);
     let ground = typeof g === 'number' ? g : -Infinity;
     if (this.build && this.build.pieces.size) ground = Math.max(ground, this.build.groundAt(this.pos.x, this.pos.y + STEP + 0.05, this.pos.z, reach, RADIUS * 0.8, true));
+    const deck = this.decks?.(this.pos.x, this.pos.z, this.pos.y + STEP + 0.05, reach, RADIUS * 0.8); // a raft
+    if (deck && deck.y > ground) ground = deck.y;
     if (ground === -Infinity) { // off the centre ray: still standing if the ground under our edge is solid
       for (const [ox, oz] of RING) if (t.density(this.pos.x + ox * RADIUS * 0.9, this.pos.y - 0.04, this.pos.z + oz * RADIUS * 0.9) > 0) { ground = this.pos.y; break; }
     }
     const wasGround = this.onGround, y0 = this.pos.y;
     if (this.vel.y <= 0.01 && (ny <= ground + 0.001 || (wasGround && !this.swimming && ny - ground < 0.35))) {
       this.pos.y = ground; this.vel.y = 0; this.onGround = true;
+      if (deck && deck.y === ground) this.swimming = false;
     } else {
       this.pos.y = ny; this.onGround = this.swimming ? false : (ny - ground < 0.05);
     }
     // stepping up or down onto something (a floor's edge, a step): the body moves at once, the eyes follow smoothly
     // (a slope or the stairs' ramp rises at most about 1:1, so only a bigger change than that counts as a step)
     if (wasGround && this.onGround && Math.abs(this.pos.y - y0) > Math.hypot(this.pos.x - hx0, this.pos.z - hz0) * 1.15 + 0.08) this.stepOff = Math.max(-0.7, Math.min(0.7, (this.stepOff || 0) - (this.pos.y - y0)));
+    this.onRaft = this.onGround && deck && Math.abs(this.pos.y - deck.y) < 1e-3 ? deck.v : null; // standing on a raft: it carries us (src/game.js)
     if (!wasGround && this.onGround && this.lastFallV < -7) this.onLand?.(this.lastFallV);
     this.lastFallV = this.vel.y;
     // stuck inside the ground (e.g. a friend filled a cell on us): nudge up
@@ -167,6 +173,18 @@ export class Player {
     this.setCamera(dt);
   }
 
+  // Onto a raft's deck from the water, if one is within reach: the body moves at once, the eyes follow.
+  climbAboard() {
+    const spot = this.boardSpot?.(this.pos.x, this.pos.z, this.pos.y);
+    if (!spot) return false;
+    if (this.blocked(spot.x, spot.y, spot.z)) return false;
+    const dy = spot.y - this.pos.y;
+    this.pos.set(spot.x, spot.y, spot.z); this.vel.set(0, 0, 0);
+    this.swimming = false; this.onGround = true; this.onRaft = spot.v;
+    this.stepOff = Math.max(-0.7, Math.min(0.7, (this.stepOff || 0) - dy * 0.5));
+    this.onClimb?.();
+    return true;
+  }
   nearShoreLedge() {
     const d = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const x = this.pos.x + d.x * 0.7, z = this.pos.z + d.z * 0.7;

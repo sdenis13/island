@@ -347,6 +347,16 @@ land predators. Venom: poison ticks until it wears off; salve (F; it was H until
 ## Decisions log
 - Digging: cubes once dug, half-cubes on slopes (Dec 2026). Then removed entirely (Dec 2026); compost replaces soil for gardens.
 - Default rotation step when placing pieces: 15° (Dec 2026).
+- Standing on rafts (Dec 23, 2026): a raft's deck is ground you can walk and jump on (Vehicles.deckUnder, used by the
+  player's ground check like a floor), and its mast is a collider. From the water, Space next to a raft pulls you up
+  onto the deck (Vehicles.boardFrom, Player.climbAboard). Standing on one, you move and turn with it each frame
+  (Game.rideAlong, from how far it moved since last frame), whoever paddles it. E sits you down; E again stands you up
+  on the deck where you sat (it used to drop you into the sea beside it).
+- Graphics (Dec 23, 2026): soft-edged shadows that let some sky light in (shadow.radius 2.5, intensity 0.8); wet,
+  darker sand just above the sea and a sea floor that takes on the water's colour with depth (src/shaders.js), so the
+  shallows read clearer; leaves and grass vary in colour plant to plant, their shaded sides get more fill light, and
+  they glow when you look towards the sun through them (patchFoliage). A new first-person hand: back of the hand up,
+  three-jointed fingers loosely curled, a tucked thumb, nails, a rolled sleeve.
 - Inventory (Dec 23, 2026): the resource list at the top left of the screen is gone. I opens an inventory panel
   (src/inventory.js): every item in one of nine groups, the building materials always shown, a details line on what
   each thing does and which recipes use it, and a click on food, a drink or medicine uses that one (eat(k), drink(k),

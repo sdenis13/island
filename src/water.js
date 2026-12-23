@@ -47,19 +47,19 @@ export function createWater(scene, heightTex, half) {
         bool below = cameraPosition.y < vW.y;
         if (below) n.y = -n.y;
         float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-        vec3 shallow = vec3(0.12, 0.62, 0.6), mid = vec3(0.03, 0.32, 0.45), deep = vec3(0.01, 0.1, 0.22);
+        vec3 shallow = vec3(0.05, 0.58, 0.58), mid = vec3(0.02, 0.3, 0.44), deep = vec3(0.01, 0.09, 0.21);
         vec3 base = mix(shallow, mid, smoothstep(0.4, 5.0, depth));
         base = mix(base, deep, smoothstep(5.0, 18.0, depth));
         vec3 light = uAmbient * 0.75 + uSunCol * uSunI * max(dot(n, uSunDir), 0.0) * 0.35;
         vec3 col = base * light;
         // less sky mirrored in the shallows (it made the water by the beach look milky), more out at sea
-        col = mix(col, uSky, fres * mix(0.28, 0.7, smoothstep(0.4, 4.0, depth)));
+        col = mix(col, uSky, fres * mix(0.16, 0.7, smoothstep(0.4, 4.0, depth)));
         // caustics: bright wavy light patterns on the shallows
         vec2 cq = p * 0.85;
         float ca = abs(noise(cq + vec2(t * 0.35, t * 0.2)) - noise(cq * 1.37 + vec2(-t * 0.27, t * 0.31)));
         float caus = pow(1.0 - min(ca * 3.0, 1.0), 6.0);
         float camb = (1.0 - smoothstep(0.6, 4.5, depth)) * step(0.05, depth) * (1.0 - smoothstep(60.0, 110.0, length(cameraPosition - vW)));
-        col += uSunCol * uSunI * caus * 0.2 * camb;
+        col += uSunCol * uSunI * caus * 0.14 * camb;
         vec3 R = reflect(-V, n);
         col += uSunCol * uSunI * pow(max(dot(R, uSunDir), 0.0), 180.0) * 1.6;
         // shore foam: a band that pulses with the waves
@@ -70,7 +70,7 @@ export function createWater(scene, heightTex, half) {
         float lace = smoothstep(0.3, 0.62, noise(p * 3.1 - t * 0.6) * 0.6 + foamN * 0.4);
         foam *= mix(0.55, 1.0, lace);
         col = mix(col, vec3(0.95) * (uAmbient * 0.6 + uSunCol * uSunI * 0.3), clamp(foam, 0.0, 1.0) * 0.8);
-        float alpha = mix(0.5, 0.94, smoothstep(0.2, 5.0, depth));
+        float alpha = mix(0.4, 0.94, smoothstep(0.2, 5.0, depth)); // clear in the shallows: the sea floor shows through, tinted (src/shaders.js)
         alpha = max(alpha, foam * 0.9);
         if (below) { col = deep * uAmbient * 1.4 + vec3(0.02, 0.06, 0.08); alpha = 0.85; }
         gl_FragColor = vec4(col, alpha);

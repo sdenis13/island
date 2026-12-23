@@ -12,6 +12,8 @@ export const RAFT_COST = { raft: { palm: 3, rope: 4 }, sail: { palm: 3, rope: 6,
 export const raftKind = (rec) => (rec.sail || rec.up ? 'sail' : 'raft'); // up: a finished raft that's getting a sail
 export const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x2f9dff, transparent: true, opacity: 0.45, depthWrite: false });
 
+const DECK = { x: 1.05, z: 1.62, y: 0.16 }; // half the deck's width and length, and the top of the logs
+const _p = new THREE.Vector3();
 const BOX = new THREE.Box3(new THREE.Vector3(-1.2, -0.25, -1.8), new THREE.Vector3(1.2, 0.55, 1.8)); // for looking at it
 const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 let mats = null;
@@ -119,6 +121,58 @@ export class Vehicles {
     }
     return best;
   }
+  // The deck, to stand and walk on: the top of the logs under (x, z), if it's between fromY - reach and fromY. r widens
+  // the raft a little (your feet are wider than a point). Returns { y, v } or null.
+  deckUnder(x, z, fromY, reach, r = 0) {
+    let best = null;
+    for (const v of this.list.values()) {
+      if (v.rec.by || v.rec.bp || !v.mesh.visible) continue;
+      const m = v.mesh, dx = x - m.position.x, dz = z - m.position.z;
+      if (dx * dx + dz * dz > 9) continue;
+      const c = Math.cos(v.yaw), s = Math.sin(v.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lx) > DECK.x + r || Math.abs(lz) > DECK.z + r) continue;
+      m.updateMatrix();
+      const y = _p.set(Math.max(-DECK.x, Math.min(DECK.x, lx)), DECK.y, Math.max(-DECK.z, Math.min(DECK.z, lz))).applyMatrix4(m.matrix).y;
+      if (y <= fromY + 1e-3 && y >= fromY - reach && (!best || y > best.y)) best = { y, v };
+    }
+    return best;
+  }
+  // Climbing aboard from the water: the nearest raft whose side is within reach of (x, z), and a spot on its deck
+  // just inside that side. { x, y, z, v } or null.
+  boardFrom(x, z, feetY) {
+    let best = null, bd = Infinity;
+    for (const v of this.list.values()) {
+      if (v.rec.by || v.rec.bp || !v.mesh.visible) continue;
+      const m = v.mesh, dx = x - m.position.x, dz = z - m.position.z;
+      if (dx * dx + dz * dz > 12) continue;
+      const c = Math.cos(v.yaw), s = Math.sin(v.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const ox = Math.max(0, Math.abs(lx) - DECK.x), oz = Math.max(0, Math.abs(lz) - DECK.z), d = Math.hypot(ox, oz);
+      if (d > 0.9 || d >= bd) continue;
+      const in_ = 0.45; // where you end up: just inside the edge
+      const tx = Math.max(-DECK.x + in_, Math.min(DECK.x - in_, lx)), tz = Math.max(-DECK.z + in_, Math.min(DECK.z - in_, lz));
+      m.updateMatrix();
+      const w = _p.set(tx, DECK.y, tz).applyMatrix4(m.matrix);
+      if (w.y - feetY > 2.4 || w.y < feetY - 0.3) continue;
+      bd = d; best = { x: w.x, y: w.y, z: w.z, v };
+    }
+    return best;
+  }
+  // Since last frame: how far each raft moved and turned (for whoever stands on it). Call once a frame, after update().
+  moved(v) {
+    const p = v.prev, out = p ? { dx: v.mesh.position.x - p.x, dz: v.mesh.position.z - p.z, dyaw: Math.atan2(Math.sin(v.yaw - p.yaw), Math.cos(v.yaw - p.yaw)), cx: v.mesh.position.x, cz: v.mesh.position.z } : null;
+    return out;
+  }
+  // A sail raft's mast, to bump into when you walk about on deck.
+  masts() {
+    this._masts ||= []; this._masts.length = 0;
+    for (const v of this.list.values()) {
+      if (!v.sail || v.rec.by || v.rec.bp || !v.mesh.visible) continue;
+      const w = _p.set(0, 0, -0.75).applyQuaternion(v.mesh.quaternion).add(v.mesh.position);
+      this._masts.push({ x: w.x, z: w.z, r: 0.07, y: v.mesh.position.y, h: 4.3 });
+    }
+    return this._masts;
+  }
+  remember() { for (const v of this.list.values()) v.prev = { x: v.mesh.position.x, z: v.mesh.position.z, yaw: v.yaw }; }
   seatWorld(v, i, out = new THREE.Vector3()) { return out.copy(SEATS[i]).applyQuaternion(v.mesh.quaternion).add(v.mesh.position); }
   groundY(x, z, y) { const g = this.build.groundUnder(x, y, z, 14); return g === null ? -30 : g; }
   // How a raft lies on sloping ground: rotations about its own x and z.

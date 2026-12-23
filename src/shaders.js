@@ -1,7 +1,8 @@
 // Shared shader tweaks: wind sway for plants, procedural detail on the ground, and a soft glow sprite.
 import * as THREE from 'three';
+import { SEA } from './gen.js';
 
-export const shared = { uTime: { value: 0 } };
+export const shared = { uTime: { value: 0 }, uFolSun: { value: new THREE.Vector3(0, 1, 0) }, uFolSunCol: { value: new THREE.Color(0, 0, 0) } }; // (the sun, for light through leaves: set each frame by the game)
 
 // Soft round sprite texture (glows, fireflies, sun halo).
 export function makeGlowTexture(size = 64, soft = 2.2) {
@@ -39,6 +40,43 @@ export function patchWind(material, { amp = 0.02, start = 1.5, freq = 1.2 } = {}
         }`);
   };
   material.customProgramCacheKey = () => `wind-${amp}-${start}-${freq}`;
+  return material;
+}
+
+// Leaves and grass: each plant a slightly different green (from where it stands), and their shaded sides lit a little
+// by the light coming through the leaves, so a canopy isn't one dark, flat blob against the sky.
+export function patchFoliage(material, { vary = 0.14, fill = 0.35 } = {}) {
+  const prev = material.onBeforeCompile, prevKey = material.customProgramCacheKey?.bind(material);
+  material.onBeforeCompile = (shader, r) => {
+    prev?.(shader, r);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFolTint;\nvarying vec3 vFolW;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vFolW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          #else
+            vFolW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          #endif
+          vec3 ip = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          #ifdef USE_INSTANCING
+            ip += instanceMatrix[3].xyz;
+          #endif
+          float a = fract(sin(dot(floor(ip.xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+          float b = fract(sin(dot(floor(ip.xz * 0.5), vec2(39.346, 11.135))) * 24634.6345);
+          vFolTint = vec3(1.0 + (a - 0.5) * ${(2 * vary).toFixed(3)}) * mix(vec3(0.96, 1.0, 1.06), vec3(1.08, 1.02, 0.86), b);
+        }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFolTint;\nvarying vec3 vFolW;\nuniform vec3 uFolSun, uFolSunCol;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vFolTint;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= ${(1 + fill).toFixed(2)};
+        // looking towards the sun through the leaves, they glow (thin leaves let light through)
+        float folBack = pow(max(dot(normalize(vFolW - cameraPosition), uFolSun), 0.0), 3.0);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uFolSunCol * folBack * 0.6;`);
+    shader.uniforms.uFolSun = shared.uFolSun; shader.uniforms.uFolSunCol = shared.uFolSunCol;
+  };
+  material.customProgramCacheKey = () => `fol2-${vary}-${fill}-${prevKey ? prevKey() : ''}`;
   return material;
 }
 
@@ -217,12 +255,20 @@ export function patchDetail(material) {
             mul *= mix(1.0, 1.12, (rim - line) * k);
             mul *= mix(1.0, 0.45, line * k);
           }
+          // --- the water's edge: wet, darker sand and soil just above the sea, and under it the ground takes on the
+          // sea's colour and darkens with depth (clear turquoise shallows instead of pale sand under a milky film) ---
+          float aboveSea = w.y - ${SEA.toFixed(1)};
+          float wetK = (1.0 - smoothstep(0.05, 0.45, aboveSea + (dNoise(w * 0.8) - 0.5) * 0.12)) * step(-0.02, aboveSea) * (sandW + soilW);
+          mul *= mix(vec3(1.0), vec3(0.74, 0.72, 0.68), wetK);
+          float under = max(0.0, -aboveSea);
+          mul *= mix(vec3(1.0), vec3(0.45, 0.84, 0.98), smoothstep(0.0, 0.7, under));
+          mul *= mix(1.0, 0.5, smoothstep(1.5, 14.0, under));
           diffuseColor.rgb *= mul;
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= 1.0 + dugLift * 1.1;`);
   };
-  material.customProgramCacheKey = () => 'detail10';
+  material.customProgramCacheKey = () => 'detail11';
   return material;
 }
 

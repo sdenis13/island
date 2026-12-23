@@ -68,7 +68,7 @@ export class Blueprints {
     if (!t) return '';
     const k = this.next(t), m = this.missing(t);
     const state = k ? `${Object.entries(t.cost).filter(([r]) => m[r] || !t.rec.up).map(([r, n]) => `${name(r)} ${t.rec.bp[r] || 0}/${n}`).join(', ')}  ·  Hold E: add ${name(k)}` : `still needs ${list(m)}`;
-    return `${t.name}: ${state}${t.v ? `${t.rec.up && !k ? '  ·  E: board' : ''}  ·  Shift+E: pick it up` : '  ·  Axe: take it down'}`;
+    return `${t.name}: ${state}${t.v ? `${t.rec.up && !k ? '  ·  E: sit down' : ''}  ·  Shift+E: pick it up` : '  ·  Axe: take it down'}`;
   }
   // The server's answer (or our own, offline). op: { id, k, n (taken), sent, bp (null when finished) }.
   onFeed(op, from) {
@@ -90,7 +90,7 @@ export class Blueprints {
       g.vehicles.set(rec);
       if (op.bp) return;
       if (mine) g.quests.count('raft');
-      if (near) g.hud.toast(`The ${rec.sail ? 'sail raft' : 'raft'} is finished!  ·  ${rec.land ? 'Shift+E: pick it up, and carry it to the water' : 'E: climb aboard'}`, 4);
+      if (near) g.hud.toast(`The ${rec.sail ? 'sail raft' : 'raft'} is finished!  ·  ${rec.land ? 'Shift+E: pick it up, and carry it to the water' : 'jump on, or E: sit down and paddle'}`, 4);
     }
   }
 
@@ -187,7 +187,7 @@ export class Blueprints {
     const g = this.game, mine = from === g.net.id, vs = g.vehicles;
     if (m.op === 'add' && m.v) {
       vs.add(m.v);
-      if (mine) { g.audio.play('build', null); g.hud.toast(m.v.bp ? 'Blueprint down: look at it and hold E to add materials' : `Raft down${m.v.land ? ': Shift+E picks it up' : ': E to climb aboard'}`, 3.5); if (!m.v.bp && !m.v.land) g.quests.count('launch'); }
+      if (mine) { g.audio.play('build', null); g.hud.toast(m.v.bp ? 'Blueprint down: look at it and hold E to add materials' : `Raft down${m.v.land ? ': Shift+E picks it up' : ': jump on, or E to sit down and paddle'}`, 3.5); if (!m.v.bp && !m.v.land) g.quests.count('launch'); }
     } else if (m.op === 'place' && m.v) {
       vs.set({ ...m.v, by: undefined });
       if (mine) { g.audio.play(m.v.land ? 'place' : 'splash', vs.list.get(m.v.id).pos.clone()); if (!m.v.bp && !m.v.land) g.quests.count('launch'); }

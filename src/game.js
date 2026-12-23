@@ -1,5 +1,6 @@
 // The running game: renderer, world systems, the frame loop, digging/filling and multiplayer wiring.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createWorldGen, SEA, HARD } from './gen.js';
 import { Terrain } from './terrain.js';
 import { createSky, DAY_LENGTH, clockText } from './sky.js';
@@ -133,6 +134,7 @@ export class Game {
       d.shadow.mapSize.set(q.shadows, q.shadows);
       const c = d.shadow.camera; c.left = -55; c.right = 55; c.top = 55; c.bottom = -55; c.near = 1; c.far = 400;
       d.shadow.bias = -0.0004; d.shadow.normalBias = 0.05;
+      d.shadow.radius = 2.5; d.shadow.intensity = 0.8; // soft-edged shadows that let a little sky light in, not black cut-outs
     }
     this.water = createWater(scene, this.terrain.heightTex, this.terrain.grid.half);
     this.veg = createVegetation(scene, this.gen, this.terrain, q, () => this.net.now());
@@ -143,6 +145,9 @@ export class Game {
     this.build = new BuildWorld(scene);
     this.tool = new BuildTool(scene, this.build);
     this.player.build = this.build;
+    this.player.decks = (x, z, fromY, reach, r) => this.vehicles.deckUnder(x, z, fromY, reach, r); // rafts you can stand on
+    this.player.boardSpot = (x, z, feetY) => this.vehicles.boardFrom(x, z, feetY);
+    this.player.onClimb = () => this.audio.play('splash', this.player.pos);
     this.build.terrain = this.terrain;
     this.vehicles = new Vehicles(scene, this.terrain, this.build);
     this.vehicles.carrier = (id) => { const a = this.avatars.list.get(id); return a?.root.visible ? a : null; };
@@ -397,22 +402,60 @@ export class Game {
     this.axe = g; this.camera.add(g);
   }
   // Your own hand (bare, or reaching for something): a blob-style fist on a forearm, like the other castaways'.
+  // The hand (slot 1): a relaxed right hand seen from behind, back of the hand up, fingers loosely curled as if about
+  // to take hold of something, the thumb tucked in on the inside, and the forearm going out of the bottom right of
+  // the view into a rolled-up sleeve. Each finger is three joints that curl a little more towards the tip.
   buildHand() {
-    const g = new THREE.Group(), skin = new THREE.MeshLambertMaterial({ color: 0xc98d62 }), sleeve = new THREE.MeshLambertMaterial({ color: 0xe0663a });
-    const add = (m, p) => { m.position.set(...p); g.add(m); return m; }, v = (x, y, z) => new THREE.Vector3(x, y, z);
-    // the forearm runs from the wrist out of the bottom right corner of the view, into a rolled sleeve
-    const limb = (a, b, r0, r1, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), 14, 1), mat); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(v(0, 1, 0), b.clone().sub(a).normalize()); g.add(m); };
-    limb(v(0.015, -0.01, 0.05), v(0.12, -0.16, 0.36), 0.032, 0.048, skin);
-    limb(v(0.1, -0.13, 0.3), v(0.3, -0.42, 0.9), 0.06, 0.08, sleeve);
-    add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12).scale(0.98, 0.62, 1.15), skin), [0, 0, 0]); // the back of the hand
-    for (let i = 0; i < 4; i++) { // fingers, a little curled
-      const x = -0.036 + i * 0.024, l = [0.034, 0.042, 0.039, 0.028][i];
-      add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, l, 4, 8).rotateX(Math.PI / 2 + 0.25), skin), [x * 1.05, -0.004, -0.06 - l / 2]);
-      add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0115, l * 0.6, 4, 8).rotateX(Math.PI / 2 + 1.0), skin), [x * 1.05, -0.026, -0.075 - l * 1.1]);
+    const g = new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const skin = new THREE.MeshStandardMaterial({ color: 0xc58a64, roughness: 0.68, metalness: 0 });
+    const nail = new THREE.MeshStandardMaterial({ color: 0xe9bda6, roughness: 0.32, metalness: 0 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0xd2623b, roughness: 0.92, metalness: 0 });
+    const seg = (a, b, r0, r1, mat, sides = 14) => { // a tapered limb between two points, with round ends
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), sides, 1), mat);
+      m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); g.add(m);
+      for (const [p, r] of [[a, r0], [b, r1]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, sides, 10), mat); s.position.copy(p); g.add(s); }
+      return m;
+    };
+    const dirOf = (yaw, pitch) => V(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    // the back of the hand: a slightly domed rounded slab, a little wider at the knuckles than at the wrist
+    const palmGeo = new RoundedBoxGeometry(0.084, 0.03, 0.094, 10, 0.0145), pp = palmGeo.attributes.position;
+    for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i); pp.setX(i, x * (1 - Math.max(0, z + 0.01) * 3.2)); if (y > 0) pp.setY(i, y + 0.009 * (1 - Math.min(1, (x / 0.042) ** 2))); }
+    palmGeo.computeVertexNormals();
+    g.add(new THREE.Mesh(palmGeo, skin));
+    // fingers: index to little, left to right (a right hand, palm down), fanning out a touch
+    const fingers = [[-0.029, [0.043, 0.026, 0.02], 0.0104, -0.05], [-0.0095, [0.047, 0.029, 0.021], 0.0106, 0], [0.0105, [0.044, 0.027, 0.02], 0.0101, 0.05], [0.029, [0.034, 0.021, 0.017], 0.0089, 0.12]];
+    for (const [x, lens, r, yaw] of fingers) {
+      let p = V(x, 0.004, -0.044), pitch = -0.28, rr = r;
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.22, 14, 10), skin); knuckle.position.copy(p).add(V(0, 0.003, 0)); g.add(knuckle);
+      lens.forEach((L, j) => {
+        const q = p.clone().addScaledVector(dirOf(yaw, pitch), L);
+        seg(p, q, rr, rr * 0.93, skin);
+        if (j === 2) { // the nail, on top near the tip
+          const n = new THREE.Mesh(new THREE.SphereGeometry(rr * 0.8, 10, 6).scale(1, 0.32, 1.25), nail);
+          const d = dirOf(yaw, pitch);
+          n.position.copy(p).addScaledVector(d, L * 0.62).add(V(0, rr * 0.82, 0).applyAxisAngle(V(1, 0, 0), pitch));
+          n.quaternion.setFromUnitVectors(V(0, 0, -1), d); g.add(n);
+        }
+        p = q; rr *= 0.93; pitch -= [0.42, 0.5, 0][j];
+      });
     }
-    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.045, 4, 8).rotateX(Math.PI / 2).rotateY(0.75), skin), [-0.058, -0.012, -0.03]); // thumb
-    g.position.set(0.24, -0.22, -0.5); g.rotation.set(0.1, 0.15, -0.1);
-    for (const m of g.children) m.renderOrder = 5;
+    // the thumb: from the heel of the hand, forward and inward, under the index finger
+    { let p = V(-0.035, -0.012, 0.012), pitch = -0.5, rr = 0.0128;
+      const base = new THREE.Mesh(new THREE.SphereGeometry(0.019, 14, 10).scale(1, 0.75, 1.5), skin); base.position.set(-0.028, -0.008, 0.018); g.add(base);
+      [[0.025, 0.05], [0.019, -0.25]].forEach(([L, yaw], j) => {
+        const q = p.clone().addScaledVector(dirOf(yaw, pitch), L); seg(p, q, rr, rr * 0.9, skin); p = q; rr *= 0.9; pitch -= 0.4;
+        if (j === 1) { const n = new THREE.Mesh(new THREE.SphereGeometry(rr * 0.85, 10, 6).scale(1, 0.32, 1.2), nail); n.position.copy(p).add(V(0.002, rr * 0.75, 0.006)); n.rotation.y = yaw; g.add(n); }
+      });
+    }
+    // wrist, forearm and a rolled-up sleeve
+    seg(V(0.002, -0.008, 0.03), V(0.012, -0.02, 0.085), 0.026, 0.027, skin);
+    const elbow = V(0.052, -0.066, 0.19), arm = elbow.clone().sub(V(0.012, -0.018, 0.085)).normalize();
+    seg(V(0.012, -0.018, 0.085), elbow, 0.028, 0.037, skin);
+    seg(elbow.clone().addScaledVector(arm, -0.03), elbow.clone().addScaledVector(arm, 0.6), 0.049, 0.064, cloth, 16);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.014, 8, 20), cloth);
+    cuff.position.copy(elbow).addScaledVector(arm, -0.028); cuff.quaternion.setFromUnitVectors(V(0, 0, 1), arm); g.add(cuff);
+    g.position.set(0.19, -0.165, -0.34); g.rotation.set(0.62, 0.3, -0.32);
+    g.traverse((m) => { if (m.isMesh) m.renderOrder = 5; });
     g.visible = false;
     this.handMesh = g; this.camera.add(g);
   }
@@ -745,9 +788,20 @@ export class Game {
     for (const v of this.vehicles.list.values()) { const i = v.seats.indexOf(this.net.id); if (i >= 0) mine = { v, seat: i }; }
     if (mine && (!this.ride || this.ride.v !== mine.v || this.ride.seat !== mine.seat)) {
       this.ride = mine; this.player.seated = true; this.player.swimming = false; this.player.vel.set(0, 0, 0);
-      if (mine.seat === 0) { mine.v.buf.length = 0; this.hud.toast('W/S paddle · A/D steer · E to get off', 3); }
-      else this.hud.toast('You are a passenger · E to get off', 2.5);
+      if (mine.seat === 0) { mine.v.buf.length = 0; this.hud.toast('W/S paddle · A/D steer · E to stand up', 3); }
+      else this.hud.toast('You are a passenger · E to stand up', 2.5);
     } else if (!mine && this.ride) this.leaveRaft(false);
+  }
+  // Standing on a raft as it moves and turns (someone paddling it, or it bobbing): you move with it, unless that
+  // would put you in a wall.
+  rideAlong(p, v) {
+    const m = this.vehicles.moved(v);
+    if (!m || (!m.dx && !m.dz && !m.dyaw)) return;
+    const ox = p.pos.x - (m.cx - m.dx), oz = p.pos.z - (m.cz - m.dz), c = Math.cos(m.dyaw), s = Math.sin(m.dyaw);
+    const nx = m.cx + ox * c + oz * s, nz = m.cz - ox * s + oz * c;
+    if (Math.hypot(nx - p.pos.x, nz - p.pos.z) > 30) return; // (a long, slow frame is fine; this far is something else)
+    if (p.blocked(nx, p.pos.y + 0.05, nz)) return;
+    p.pos.x = nx; p.pos.z = nz; p.yaw += m.dyaw;
   }
   leaveRaft(tell = true) {
     const r = this.ride;
@@ -757,10 +811,15 @@ export class Game {
       this.net.sendSeat(r.v.id, -1);
     }
     this.ride = null; this.player.seated = false;
-    // step off to the side (into the water, or onto the beach)
-    const side = new THREE.Vector3(1.6, 0, 0).applyQuaternion(r.v.mesh.quaternion);
-    this.player.pos.set(r.v.pos.x + side.x, r.v.pos.y + 0.4, r.v.pos.z + side.z);
-    this.player.vel.set(0, 0, 0);
+    // stand up where you sat, on the deck (walk or jump off from there); if the raft has gone, to the side
+    const p = this.player, seat = this.vehicles.list.has(r.v.id) && this.vehicles.seatWorld(r.v, r.seat);
+    const deck = seat && this.vehicles.deckUnder(seat.x, seat.z, seat.y + 1, 2);
+    if (deck && !p.blocked(seat.x, deck.y + 0.02, seat.z)) { p.pos.set(seat.x, deck.y, seat.z); p.onGround = true; p.onRaft = r.v; p.stepOff = -0.5; }
+    else {
+      const side = new THREE.Vector3(1.6, 0, 0).applyQuaternion(r.v.mesh.quaternion);
+      p.pos.set(r.v.pos.x + side.x, r.v.pos.y + 0.4, r.v.pos.z + side.z);
+    }
+    p.vel.set(0, 0, 0);
   }
   aimedDoor() {
     const hit = this.build.raycast(this.camera.position, this.player.lookDir(), 3.2);
@@ -824,7 +883,7 @@ export class Game {
       let raft = null;
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (nutsHint) this.raftHint = `E: shake the palm (${nutsHint.length > 1 ? `${nutsHint.length} coconuts` : 'a coconut'} up there)`;
-      else if ((raft = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos))) this.raftHint = raft.land ? 'E: pick up the raft and carry it to the water' : 'E: board the raft  ·  Shift+E: pick it up';
+      else if ((raft = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos))) this.raftHint = raft.land ? 'E: pick up the raft and carry it to the water' : 'E: sit down on the raft  ·  Shift+E: pick it up';
       else if (this.nearBed()) this.raftHint = `E: sleep${this.body.energy > 90 ? ' (when you are tired)' : ''}, and wake up here after dying`;
       if (!this.raftHint) this.raftHint = this.gardenHint();
       return;
@@ -835,8 +894,8 @@ export class Game {
       this.vehicles.drive(v, dt, fwd, turn);
       v.lastSent -= dt;
       if (v.lastSent <= 0) { v.lastSent = 0.1; this.net.sendVeh({ op: 'move', id: v.id, p: [+v.pos.x.toFixed(2), 0, +v.pos.z.toFixed(2)], yaw: +v.yaw.toFixed(3) }); }
-      this.raftHint = `W/S paddle · A/D steer · E get off${v.sail ? ' · sail raft' : ''}`;
-    } else this.raftHint = 'Passenger · E: get off';
+      this.raftHint = `W/S paddle · A/D steer · E stand up${v.sail ? ' · sail raft' : ''}`;
+    } else this.raftHint = 'Passenger · E: stand up';
   }
   // After a change we made: everything in `pieces` with no support left falls down (we tell everyone).
   collapse(pieces) {
@@ -1050,6 +1109,8 @@ export class Game {
     if (playing) this.updateRide(dt);
     this.vehicles.update(dt, this.time, this.ride && this.ride.seat === 0 ? this.ride.v : null);
     if (this.ride) p.pos.copy(this.vehicles.seatWorld(this.ride.v, this.ride.seat)).y -= 0.15;
+    else if (p.onRaft && this.vehicles.list.has(p.onRaft.id) && !this.dead) this.rideAlong(p, p.onRaft); // standing on a raft that moves
+    this.vehicles.remember();
     if (this.debug && inp.pressed('KeyN')) this.timeSkip = (this.timeSkip || 0) + 0.05;
     if (playing && !this.dead) p.update(dt, settings.sensitivity); else p.setCamera(dt);
     if (!Number.isFinite(p.pos.x + p.pos.y + p.pos.z)) { p.spawn(this.gen.spawnPoint()); p.setCamera(0); } // safety net
@@ -1062,7 +1123,8 @@ export class Game {
     this.terrain.update(p.pos.x, p.pos.z);
     this.veg.update(p.pos.x, p.pos.z);
     this.garden.update(dt, p.pos.x, p.pos.z);
-    p.colliders = this.landmarks.colliders.length || this.garden.colliders.length || this.build.propColliders.length ? this.veg.colliders.concat(this.landmarks.colliders, this.garden.colliders, this.build.propColliders) : this.veg.colliders;
+    const masts = this.vehicles.masts();
+    p.colliders = this.landmarks.colliders.length || this.garden.colliders.length || this.build.propColliders.length || masts.length ? this.veg.colliders.concat(this.landmarks.colliders, this.garden.colliders, this.build.propColliders, masts) : this.veg.colliders;
 
     // sky, light, water, fog
     const phase = this.dayPhase();
@@ -1074,6 +1136,7 @@ export class Game {
       d.position.set(p.pos.x + L.x * 150, p.pos.y + L.y * 150, p.pos.z + L.z * 150);
     }
     this.water.update(cam, this.sky);
+    shared.uFolSun.value.copy(this.sky.state.lightDir); shared.uFolSunCol.value.copy(this.sky.dir.color).multiplyScalar(Math.min(this.sky.dir.intensity, 2.5) * 0.45);
     const under = p.underwater;
     this.sky.group.visible = !under;
     const fog = this.scene.fog;
@@ -1139,7 +1202,7 @@ export class Game {
       }
     }
     this.landmarks.update(dt, this.time, this.sky.state.night);
-    this.handMesh.position.z = -0.5 - s * 0.16; this.handMesh.rotation.set(0.1 - s * 0.35, 0.15, -0.1);
+    this.handMesh.position.z = -0.34 - s * 0.14; this.handMesh.rotation.set(0.62 - s * 0.35, 0.3, -0.32);
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
     this.axe.rotation.set(-0.3 - s * 1.3, 0.3, -0.2 - s * 0.3);
     this.updateDebris(dt);
