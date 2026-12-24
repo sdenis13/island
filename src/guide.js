@@ -198,7 +198,8 @@ export class Guide {
     return `<p>Everything is built on a grid of ${GRID} m squares. Pick a piece on the hotbar, look where it should go and left-click. A <b>floor</b> fills a square, a <b>wall</b> stands on a square's edge (${GRID} m tall), <b>stairs</b> climb to a floor of any height (planks between two beams: you can walk under them) and a <b>roof</b> rises one storey over one square. To take a piece down, <b>break it with the axe</b> (${key('2')}): it drops what it was made of.</p>
     ${table(['Piece', 'Cost'], rows)}
     <h3>How to build</h3><ul>
-      <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('6')}; roof and roof end on ${key('8')}. A doorway comes with its door (${key('E')} opens it).</li>
+      <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('6')}; roof and roof end on ${key('8')}. A doorway comes with its door (${key('E')} opens it). Or press ${key('Tab')}: every piece is at the top of the crafting menu, <b>Door</b> and <b>Window</b> too.</li>
+      <li><b>Doors and windows</b> can be cut into a wall that's already standing, for free: pick one and aim at the wall. If a door gets broken, aim at the empty doorway with a door to hang a new one.</li>
       <li><b>Floors on the ground</b> sit on a height level (every 0.5 m), so floors next to each other line up. On a slope a floor stays level, resting on the highest ground under it, and stands on <b>posts</b> wherever it would hang in the air. The posts are free, and they follow your deck as it grows.</li>
       <li>Standing on your floor, aim past its edge to carry on outwards at the same height.</li>
       <li><b>Walls:</b> look at the edge of a floor. Aim at the top half of a wall for the wall above it.</li>
@@ -216,7 +217,7 @@ export class Guide {
       <li>They want the rare plants back. The more of Mara's six you carry, the more come, from further away, and they go for whoever carries the most.</li></ul>
     <h3>Raids</h3><p>Some nights a pack of them led by the <b>Matriarch</b> (${MOB.brute.hp} health) comes for a camp of 12 or more pieces (6 or more if you carry a rare plant). A horn warns you. They go for the <b>weakest</b> wall or door, smash through it and anything in the way, then come for you.</p>
     <ul><li>Build outer walls from stone or metal; driftwood and palm wood break fast.</li>
-      <li><b>Doors</b> come with a doorway (${key('6')}, wheel): ${key('E')} opens and closes them.</li>
+      <li><b>Doors</b> (${key('Tab')}, or ${key('6')} and the wheel): ${key('E')} opens and closes them.</li>
       <li><b>Spike traps</b> and <b>fire traps</b> (${key('Tab')}) hurt anything that walks over them and wear out.</li>
       <li>Damaged pieces get darker. Hold a building piece and ${key('Shift')}+click a damaged one to repair it.</li>
       <li>The spear (${key('3')}) is your weapon; the obsidian spear hits nearly twice as hard. Traps burn them shell or no shell.</li></ul>`;
@@ -316,7 +317,7 @@ export class Guide {
       ['Sleep on the ground (a bed: E)', key('Z')],
       ['Torch', key('L')],
       ['Build: pick the piece (wall, doorway, window...) / turn it', `${key('Wheel')} · ${key('R')}`],
-      ['Build: cut a window or doorway into a wall', 'pick Window wall or Doorway, aim at the wall, left click'],
+      ['Build: cut a window or doorway into a wall', 'pick Window or Door in the Tab menu (or 6 and the wheel), aim at the wall, left click'],
       ['Build: material, copy, repair', `${key('V')} · middle click · ${key('Shift')}+click`],
       ['Take a piece down', `the axe (${key('2')}), left click until it breaks`],
       ['Raft: paddle and steer / sit down or stand up / pick up and carry', `${key('W')}${key('S')} ${key('A')}${key('D')} · ${key('E')} · ${key('Shift')}+${key('E')}, then click to put it down`],

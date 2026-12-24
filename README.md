@@ -28,7 +28,8 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Blueprint | Look at it and hold E to add materials; the axe takes a machine's blueprint down |
 | Torch | L lights or puts out your torch |
 | Build | Left click builds the green ghost, middle click copies a piece; break a piece with the axe (it outlines the piece it will hit) and it drops what it was made of |
-| Piece | Mouse wheel picks the piece on a build slot (wall, doorway, window wall, half wall; roof, roof end), R turns stairs, roofs, roof ends and doorways, V changes the material; Window wall or Doorway aimed at a built wall cuts the opening into it |
+| Piece | Mouse wheel picks the piece on a build slot (wall, doorway, window wall, half wall; roof, roof end), R turns stairs, roofs, roof ends and doorways, V changes the material; Window wall or Doorway aimed at a built wall cuts the opening into it; Doorway aimed at a doorway whose door was broken hangs a new door |
+| Building menu | Tab: every building piece is at the top of the crafting menu (Floor, Wall, Door, Window, Half wall, Stairs, Roof, Roof end) with its cost in the material you're using; Build puts it in your hand |
 | Furniture | Stands along the grid; R (or the wheel) switches between its two directions, remembered for the next one (cables: the wheel turns freely, Shift + wheel sets the length) |
 | Map | M (shows islands and your friends) |
 | Menu | Esc (invite link, settings, leave) |
@@ -232,6 +233,7 @@ node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round 
 node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks
 node tests/raftdeck.mjs  # standing on rafts: climb aboard from the water, jump, walk off, ride along (also while a friend paddles), the mast, one on the beach, sit and stand up
 node tests/world2.mjs    # forests, living fossils and boulders (older tree ids unchanged; boulders stop you and creatures), the music, the oval-ended arm
+node tests/buildmenu.mjs # the Building section of the Tab menu (door, window and the rest), cutting them into walls, hanging a new door
 node tests/inventory.mjs # nothing at the top left; I opens the inventory (groups, counts, what things are for, a click eats/drinks/heals), pickups above the hotbar, H the Helper, F heals, panels take turns
 node tests/stairs.mjs    # stairs fitted to a deck's height, feet on the ground, planks open underneath, maidens climb them, the server checks heights
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures

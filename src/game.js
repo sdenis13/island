@@ -747,6 +747,18 @@ export class Game {
     this.audio.play('build', null);
     this.hud.toast(`Crafted: ${r.name}`, 1.5);
   }
+  // A building piece picked in the menu (Tab): in your hand, on its own hotbar slot.
+  pickPiece(t) {
+    const g = groupOf(t);
+    if (!g) return;
+    this.toggleCraft(false);
+    this.bp.cancel();
+    if (this.placing) { this.placing = null; this.tool.setActive(false); }
+    this.tool.pick[g] = t; this.tool.remember();
+    this.tool.cooldown = 0.25; // (the click on the menu isn't a click on the world)
+    this.selectSlotForce(SLOTS.indexOf(g));
+    this.hud.toast(t === 'doorway' ? 'Door: aim at a floor\'s edge, or at a wall you built to cut it in' : t === 'window' ? 'Window: aim at a floor\'s edge, or at a wall you built to cut it in' : `${PIECES[t].name}: left click to build`, 3);
+  }
   craftAction(a) { // a raft crafted before there were blueprints: from your pack
     const item = a === 'put-sailraft' ? 'sailraft' : 'raft';
     if (this.inv[item] < 1) return;
@@ -1246,6 +1258,10 @@ export class Game {
         for (const ex of tool.extraRecords(plan.cut)) this.net.sendBuild({ op: 'add', pc: ex }); // the doorway's door
         tool.remember(); tool.cooldown = 0.2; this.swing = 1;
         this.quests.count('build', plan.t);
+      } else if (plan.valid && plan.hang) { // a new door in a doorway that lost its own
+        for (const ex of tool.extraRecords(plan.hang)) this.net.sendBuild({ op: 'add', pc: ex });
+        if (!this.creative) { for (const c of plan.costs) this.inv[c.res] -= c.n; this.invChanged = true; }
+        tool.cooldown = 0.6; this.swing = 1; // (long enough for it to come back from the server: no second door)
       } else if (plan.valid) {
         const rec = tool.newRecord();
         this.net.sendBuild({ op: 'add', pc: rec });

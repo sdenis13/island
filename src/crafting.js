@@ -1,5 +1,5 @@
 // Items, recipes and the crafting menu (Tab).
-import { PIECES } from './pieces.js';
+import { PIECES, MATERIALS, pieceCost, groupOf } from './pieces.js';
 import { RAFT_COST } from './vehicles.js';
 // The hotbar: what you can hold (keys 1-8), then eating (9) and drinking (0), which just happen. The hand picks things
 // up, uses them and does the crafting (1 again opens the menu). Slot 3 holds whichever weapon you picked: spear, bow or
@@ -92,6 +92,19 @@ const GROUPS = [
 ];
 const GROUP_OF = {};
 GROUPS.forEach(([, ids], i) => ids.forEach((id) => { GROUP_OF[id] = i; }));
+// The building pieces, at the top of the menu: picking one puts it in your hand on its hotbar slot (5-8), as the mouse
+// wheel does there. `also`: the piece that comes with it.
+export const BUILDS = [
+  { t: 'floor', name: 'Floor', desc: 'Fills a 3 m square.' },
+  { t: 'wall', name: 'Wall', desc: 'Stands on a square\'s edge.' },
+  { t: 'doorway', name: 'Door', also: 'door', desc: 'A wall with a door in it (E opens). Aim at a wall you built to cut it in for free.' },
+  { t: 'window', name: 'Window', desc: 'A wall with a window. Aim at a wall you built to cut it in for free.' },
+  { t: 'halfwall', name: 'Half wall', desc: 'A railing or low wall.' },
+  { t: 'stairs', name: 'Stairs', desc: 'Fit themselves to the floor you aim at.' },
+  { t: 'roof', name: 'Roof', desc: 'Aim at the top of a wall.' },
+  { t: 'triangle', name: 'Roof end', desc: 'Closes the side under a roof.' },
+];
+export const buildCost = (b, m) => pieceCost(b.t, PIECES[b.t].len, m) + (b.also ? pieceCost(b.also, PIECES[b.also].len, m) : 0);
 export function canCraft(r, inv, nearBench, nearFire) {
   if (r.blueprint) return ''; // putting a blueprint down costs nothing
   if (r.bench && !nearBench) return 'Needs a workbench nearby';
@@ -111,6 +124,7 @@ export class CraftMenu {
     this.el.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (b?.dataset.recipe) { this.game.craft(RECIPES.find((r) => r.id === b.dataset.recipe)); this.render(); return; }
+      if (b?.dataset.build) { this.game.pickPiece(b.dataset.build); return; }
       if (b?.dataset.action) { this.game.craftAction(b.dataset.action); this.render(); return; }
       if (b || e.target.closest('.panel')) return;
       this.game.toggleCraft(false); // clicked outside the panel
@@ -124,8 +138,13 @@ export class CraftMenu {
     // grouped, and within a group what you can make right now comes first
     const order = RECIPES.filter((r) => !(r.story && g.ending)).map((r, i) => ({ r, i, why: canCraft(r, inv, bench, fire), grp: GROUP_OF[r.id] ?? GROUPS.length - 1 }));
     order.sort((a, b) => a.grp - b.grp || (!a.why - !b.why) * -1 || a.i - b.i);
+    const mat = g.tool.material, res = MATERIALS[mat].res;
+    const builds = `<h3 class="r-group">Building <span>made of ${MATERIALS[mat].name.toLowerCase()} now: V changes it while you build</span></h3><div class="builds">${BUILDS.map((b) => {
+      const n = buildCost(b, mat), can = g.creative || (inv[res] || 0) >= n;
+      return `<div class="recipe${can ? ' can' : ''}"><div class="r-head"><b>${b.name}</b><span class="tag hot">${SLOTS.indexOf(groupOf(b.t)) + 1}</span></div><div class="r-needs">${chip(res, n)}</div><div class="r-desc">${b.desc}</div><button data-build="${b.t}">Build</button></div>`;
+    }).join('')}</div>`;
     let last = -1;
-    this.list.innerHTML = order.map(({ r, why, grp }) => {
+    this.list.innerHTML = builds + order.map(({ r, why, grp }) => {
       const head = grp !== last ? `<h3 class="r-group">${GROUPS[grp][0]}</h3>` : '';
       last = grp;
       return `${head}<div class="recipe${why || (r.blueprint && Object.entries(r.needs).some(([k, n]) => (inv[k] || 0) < n)) ? '' : ' can'}"><div class="r-head"><b>${r.name}</b>${r.bench ? '<span class="tag">workbench</span>' : r.blueprint ? '<span class="tag plan">blueprint</span>' : r.fire ? '<span class="tag">campfire</span>' : ''}</div>

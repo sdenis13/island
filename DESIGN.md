@@ -55,6 +55,10 @@ piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the
   bigger than the ground's slope explains.
 - Window wall / Doorway aimed at a plain wall's lower 80%: `planCut` → the `swap` op (server: wall → window/doorway in
   place, broadcast, saved; a doorway's door is added after). Same box and support, so nothing on the wall moves. Free.
+- Tab menu, Building section (Dec 24, 2026; `BUILDS` in crafting.js → `Game.pickPiece`): the eight pieces, doors and
+  windows were only reachable with the mouse wheel on slot 6 and went unnoticed. It sets the slot's piece like the wheel.
+- A doorway without its door (broken by a raid or an axe), aimed at or through with Doorway: `planHang` → an ordinary
+  `add` of a door attached to it, at the door's own price.
 - Ground under buildings (`BuildWorld.groundWork` → `Terrain.setCarve`, recomputed when the buildings change): every floor
   cuts the ground in its square, and one sample (1 m) around it, down to 12 cm under its top and opens everything above,
   as density overrides between edits and the natural ground. The extra metre is needed because the mesh has one point

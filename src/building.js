@@ -787,6 +787,7 @@ export class BuildTool {
     const horiz = new THREE.Vector3(dir.x, 0, dir.z).normalize();
     // A window or doorway aimed at a plain wall (below its top bit): cut the opening into that wall where it stands.
     if (gp && gp.t === 'wall' && (t === 'window' || t === 'doorway') && hit.point.y < gp.min.y + GRID * 0.8) return this.planCut(gp, origin);
+    if (gp && gp.t === 'doorway' && t === 'doorway' && !this.doorOf(gp)) return this.planHang(gp, origin, inv);
     let beside = null; // stairs next to stairs: they climb the same way, as high
     if (gp) {
       const hd = PIECES[gp.t], n = hit.normal, top = gp.max.y, bottom = gp.min.y;
@@ -908,6 +909,10 @@ export class BuildTool {
     const posts = extras.filter((e) => e.post), stands = posts.some((e) => e.l - POST_SINK <= POST_HOLD);
     const support = w.previewSupport(t, this.material, l, pos, q, stands, r);
     const center = PIECES[t].box(l, r).min.clone().add(PIECES[t].box(l, r).max).multiplyScalar(0.5).applyQuaternion(q).add(pos);
+    if (t === 'doorway') { // aimed through an empty doorway: hang a door in it
+      const empty = this.doorwayAt(pos, q);
+      if (empty && !this.doorOf(empty)) return this.planHang(empty, origin, inv);
+    }
     let why = '';
     if (Math.min(center.distanceTo(origin), link ? P.distanceTo(origin) : Infinity) > REACH_GRID + 2.5) why = 'Too far';
     else if (this.occupied(t, l, pos, q, r)) why = 'Already built';
@@ -925,6 +930,24 @@ export class BuildTool {
     let why = '';
     if (wall.center.distanceTo(origin) > REACH_GRID + 2.5) why = 'Too far';
     this.plan = { t, l: wall.l, m: wall.m, pos: wall.p.clone(), q: wall.q.clone(), slot: null, attach: [wall.id], level: null, extras, legs: [], valid: !why, why, costs: [], support: 1, hitPiece: wall, grid: true, cut: wall.id };
+    return this.plan;
+  }
+  // The door hung in a doorway (null: it was broken, by a raid or an axe).
+  doorOf(dw) {
+    for (const id of this.world.near(dw.min.x - 0.2, dw.min.z - 0.2, dw.max.x + 0.2, dw.max.z + 0.2)) { const pc = this.world.pieces.get(id); if (pc.t === 'door' && (pc.a[0] === dw.id || pc.p.distanceTo(_v.set(DOOR_X, 0, 0).applyQuaternion(dw.q).add(dw.p)) < 0.3)) return pc; }
+    return null;
+  }
+  doorwayAt(pos, q) { // the doorway standing where this one would go
+    const c = new THREE.Vector3(GRID / 2, 0, 0).applyQuaternion(q).add(pos);
+    for (const id of this.world.near(c.x - 0.3, c.z - 0.3, c.x + 0.3, c.z + 0.3)) { const pc = this.world.pieces.get(id); if (pc.t === 'doorway' && Math.hypot(pc.center.x - c.x, pc.center.z - c.z) < 0.3 && Math.abs(pc.min.y - pos.y) < 0.5) return pc; }
+    return null;
+  }
+  // A new door for a doorway that lost its own: you pay for the door alone.
+  planHang(dw, origin, inv) {
+    const pos = new THREE.Vector3(DOOR_X, 0, 0).applyQuaternion(dw.q).add(dw.p);
+    const costs = pieceCosts('door', DOOR_W, this.material).map((c) => ({ ...c })), missing = inv ? costs.find((c) => (inv[c.res] || 0) < c.n) : null;
+    const why = dw.center.distanceTo(origin) > REACH_GRID + 2.5 ? 'Too far' : missing ? `Needs ${missing.n} ${MATERIALS[this.material].name.toLowerCase()} (you have ${inv[missing.res] || 0}). V changes the material.` : '';
+    this.plan = { t: 'doorway', l: dw.l, m: this.material, pos: dw.p.clone(), q: dw.q.clone(), slot: null, attach: [dw.id], level: null, extras: [{ t: 'door', l: DOOR_W, pos, q: dw.q.clone() }], legs: [], valid: !why, why, costs, support: 1, hitPiece: dw, grid: true, hang: dw.id };
     return this.plan;
   }
   // The height a floor laid on the ground in square (i, j) puts its top at: a 0.5 m level just touching the ground,
@@ -1207,6 +1230,7 @@ export class BuildTool {
     const cost = p?.costs?.length ? p.costs.map((c) => `${c.n}`).join('+') : pieceCost(t, def.len, this.material, p?.r);
     const sup = p && p.valid && p.support > 0 ? ` · support ${Math.round(Math.min(1, p.support) * 100)}%` : '';
     const lvl = (p && p.level != null ? ` · level ${p.level.toFixed(1)} m` : '') + (p?.legs?.length ? ` · on ${p.legs.length} post${p.legs.length > 1 ? 's' : ''}` : '') + (t === 'doorway' ? ' · with a door' : '') + (p?.link ? ` · fitted to the floor, ${p.r.toFixed(1)} m high` : '');
+    if (p?.hang) return `Door · hang a new one in this doorway · ${MATERIALS[this.material].name} ×${cost}`;
     if (p?.cut) return `${def.name}${pick} · cut into this wall (free)${t === 'doorway' ? ' · with a door' : ''}`;
     return `${def.name}${pick} · ${MATERIALS[this.material].name} ×${cost}${lvl}${sup}`;
   }
