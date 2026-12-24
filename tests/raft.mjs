@@ -74,7 +74,10 @@ const boarded = await A.evaluate(() => ({ ride: !!window.__game.ride, seat: wind
 ok(boarded.ride && boarded.seat === 0, `boarded the raft as the driver (${JSON.stringify(boarded)})`);
 const drive = await A.evaluate(() => {
   const g = window.__game, v = g.ride.v, x0 = v.pos.x, z0 = v.pos.z;
+  // (240 frames in one go: don't draw them, or the software renderer's backlog can run the test tab out of memory)
+  const draw = g.renderer.render, post = g.post?.render; g.renderer.render = () => {}; if (g.post) g.post.render = () => {};
   g.input.down.add('KeyW'); window.__step(120); const top = v.speed; window.__step(120); g.input.down.delete('KeyW');
+  g.renderer.render = draw; if (g.post) g.post.render = post;
   const moved = Math.hypot(v.pos.x - x0, v.pos.z - z0);
   const eye = g.camera.position, seat = g.vehicles.seatWorld(v, 0);
   return { moved, top, eyeOnRaft: Math.hypot(eye.x - seat.x, eye.z - seat.z) < 0.3 };

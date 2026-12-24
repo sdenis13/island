@@ -20,6 +20,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Survival | 9 eats the best food you have, 0 drinks (the hotbar shows what), F heals (a herbal salve first, then bandages), E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
+| Music | Quiet ambient music made in code: a plucked, ronroco-like string playing short phrases with long silences, darker at night; it steps aside when danger is near. Settings has its own Music volume |
 | Inventory | I: everything you carry, in groups (building materials, crafting materials, food, drinks, medicine, tools, rafts, seeds, Mara's plants), with what each thing is for; a click on food, a drink or medicine uses it. What you pick up shows for a few seconds above the right end of the hotbar |
 | Helper | H: Mara's diary, her field notes (gathering, crafting, building, defence, gardening, food, diving, electricity, the islands, controls) and the quest log |
 | Crafting | Tab opens the crafting menu |
@@ -57,9 +58,9 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 
   | Island | What you find there |
   |---|---|
-  | Home Island | Palm wood, driftwood, stone, fibre (bushes) |
-  | Jungle Island | Hardwood, lots of fibre |
-  | Rocky Isle | Iron ore, stone |
+  | Home Island | Palm wood, driftwood, stone, fibre (bushes, cycads); tree ferns and a few Cook pines up the hills, big boulders |
+  | Jungle Island | Hardwood (jungle trees and towering Cook pines), lots of fibre; a dense forest of tree ferns, cycads and ferns |
+  | Rocky Isle | Iron ore, stone, big boulders, Cook pines |
   | Mangrove Swamp | Resin and hardwood (mangrove trees) |
   | Wreck Islets | Cloth and scrap iron from salvage crates (2 cloth + 1 iron each), and the shipwreck |
   | Volcano Island | Obsidian, iron ore; a glowing, smoking crater |
@@ -93,7 +94,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
   you get far enough away, tire, stray too far from home, or you stand by a burning fire. Salve or tea cures venom.
   Kill them with the spear for raw meat (roast it at a fire).
 - **Chest:** shared storage for everyone in the world (E; click moves one, Shift+click moves all).
-- **Survival:** health, food (empties in about 45 minutes), water (about 30, faster in the heat), energy and heat, and air
+- **Survival:** health, food (empties in about 45 minutes), water (about 18 minutes, faster in the heat or running; always well before food), energy and heat, and air
   when diving. Long falls hurt. Food: crabs (beaches) and fish (shallow water) caught with the spear; cook them at a
   campfire to fill up much more. 9 eats, 0 drinks.
 - **Water:** about a third of the palms have 1-3 coconuts in the crown: look at the palm and press E to shake them down
@@ -230,6 +231,7 @@ node tests/blueprint.mjs # rafts and machines as blueprints (fill, finish, take 
 node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round a house, in through an open door, up stairs, never through a wall at 20 fps
 node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks
 node tests/raftdeck.mjs  # standing on rafts: climb aboard from the water, jump, walk off, ride along (also while a friend paddles), the mast, one on the beach, sit and stand up
+node tests/world2.mjs    # forests, living fossils and boulders (older tree ids unchanged; boulders stop you and creatures), the music, the oval-ended arm
 node tests/inventory.mjs # nothing at the top left; I opens the inventory (groups, counts, what things are for, a click eats/drinks/heals), pickups above the hotbar, H the Helper, F heals, panels take turns
 node tests/stairs.mjs    # stairs fitted to a deck's height, feet on the ground, planks open underneath, maidens climb them, the server checks heights
 node tests/creatures.mjs # conch maidens, spear, campfire and wall safety, dawn, food, bandage, drowning, death and bed, online creatures

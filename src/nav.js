@@ -18,6 +18,9 @@ export const bodyRadius = (def) => def.body ?? Math.min(0.45, def.radius);
 
 // The deepest overlap between an upright body (radius r, feet at y, height h) and what's built: { pc, x, z (push this
 // way), depth } or null. Anything low enough to step onto doesn't count, nor does anything overhead.
+// Big boulders and the like that creatures can't walk through (circles: x, z, r, y0, y1), set by the game.
+export const solids = { near: null };
+
 export function bodyContact(build, x, y, z, r, h) {
   let best = null;
   const take = (pc, dx, dz, depth) => { if (depth > 0 && (!best || depth > best.depth)) best = { pc, x: dx, z: dz, depth }; };
@@ -51,6 +54,11 @@ export function bodyContact(build, x, y, z, r, h) {
     const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz) || 1e-6;
     take(null, dx / d, dz / d, r + 0.1 - d);
   }
+  for (const q of solids.near?.(x, z, r) || []) { // boulders
+    if (q.y1 <= y + STEP || q.y0 >= y + h) continue;
+    const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz) || 1e-6;
+    take(null, dx / d, dz / d, r + q.r - d);
+  }
   return best;
 }
 
@@ -72,7 +80,7 @@ export const navMethods = {
   walkStep(m, def, yaw, s) {
     const r = bodyRadius(def), h = def.height * 0.95;
     let x = m.pos.x - Math.sin(yaw) * s, z = m.pos.z - Math.cos(yaw) * s;
-    if (this.build.pieces.size) {
+    if (this.build.pieces.size || solids.near) {
       const f = this.freeSpot(x, m.pos.y, z, r, h);
       if (f.hit) m.hit = f.hit;
       if (f.stuck) return 0;
@@ -88,7 +96,7 @@ export const navMethods = {
   },
   // Every tick, moving or not: out of any wall that was built (or any door that swung) into it.
   unstick(m, def, dt) {
-    if (!this.build.pieces.size || m.fly > 0 && def.bird) return;
+    if ((!this.build.pieces.size && !solids.near) || m.fly > 0 && def.bird) return;
     const r = bodyRadius(def), h = def.height * 0.95;
     const f = this.freeSpot(m.pos.x, m.pos.y, m.pos.z, r, h);
     if (!f.stuck && f.x === m.pos.x && f.z === m.pos.z) { m.jam = 0; return; }

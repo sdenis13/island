@@ -1,6 +1,5 @@
 // The running game: renderer, world systems, the frame loop, digging/filling and multiplayer wiring.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createWorldGen, SEA, HARD } from './gen.js';
 import { Terrain } from './terrain.js';
 import { createSky, DAY_LENGTH, clockText } from './sky.js';
@@ -24,6 +23,8 @@ import { createLandmarks } from './landmarks.js';
 import { Garden, SeedPicker, CROPS, CROP_KEYS, growMs } from './garden.js';
 import { Guide } from './guide.js';
 import { Inventory } from './inventory.js';
+import { solids } from './nav.js';
+import { Music } from './music.js';
 import { Camp, TRAPS } from './camp.js';
 import { Fishing } from './fishing.js';
 import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } from './story.js';
@@ -49,6 +50,8 @@ export const GATHER = {
   bush: { hits: 1, give: { fiber: 2, cutting: 1, leaves: 2 }, name: 'bush (fibre)', verb: 'cut' }, ore: { hits: 6, give: { iron: 2 }, name: 'iron ore', verb: 'break' },
   obsidian: { hits: 6, give: { obsidian: 2 }, name: 'obsidian', verb: 'break' }, mangrove: { hits: 5, give: { resin: 2, hard: 4, propagule: 1, leaves: 2 }, name: 'mangrove' },
   crate: { hits: 2, give: { cloth: 2, iron: 1 }, name: 'salvage crate', verb: 'break open' },
+  araucaria: { hits: 8, give: { hard: 18, leaves: 3 }, name: 'Cook pine' }, treefern: { hits: 3, give: { fiber: 3, fern: 2, palm: 2 }, name: 'tree fern' },
+  cycad: { hits: 2, give: { fiber: 2, leaves: 2 }, name: 'cycad' },
   banana: { hits: 2, give: { banana: 3, fiber: 1, sucker: 1, leaves: 2 }, name: 'banana plant' },
   hibiscus: { hits: 1, give: { hibiscus: 2 }, name: 'hibiscus', verb: 'pick the' },
   frangipani: { hits: 1, give: { frangipani: 2 }, name: 'frangipani', verb: 'pick the' },
@@ -96,6 +99,7 @@ const SHIRT_CSS = ['#e0663a', '#3a8fe0', '#e0c43a', '#6bc04a', '#b35ad6', '#3ac2
 export class Game {
   constructor({ canvas, input, audio, net, code, debug }) {
     this.canvas = canvas; this.input = input; this.audio = audio; this.net = net; this.code = code;
+    this.music = new Music(audio); // ambient music (src/music.js); main.js sets its volume
     this.debug = debug;
     this.params = new URLSearchParams(location.search);
     this.q = quality();
@@ -145,6 +149,7 @@ export class Game {
     this.build = new BuildWorld(scene);
     this.tool = new BuildTool(scene, this.build);
     this.player.build = this.build;
+    solids.near = (x, z, r) => this.veg.solidsNear(x, z, r); // big boulders: creatures walk round them
     this.player.decks = (x, z, fromY, reach, r) => this.vehicles.deckUnder(x, z, fromY, reach, r); // rafts you can stand on
     this.player.boardSpot = (x, z, feetY) => this.vehicles.boardFrom(x, z, feetY);
     this.player.onClimb = () => this.audio.play('splash', this.player.pos);
@@ -402,59 +407,26 @@ export class Game {
     this.axe = g; this.camera.add(g);
   }
   // Your own hand (bare, or reaching for something): a blob-style fist on a forearm, like the other castaways'.
-  // The hand (slot 1): a relaxed right hand seen from behind, back of the hand up, fingers loosely curled as if about
-  // to take hold of something, the thumb tucked in on the inside, and the forearm going out of the bottom right of
-  // the view into a rolled-up sleeve. Each finger is three joints that curl a little more towards the tip.
+  // The hand (slot 1): a plain forearm that ends in a smooth oval, the way many games draw hands, going out of the
+  // bottom right of the view into a rolled-up sleeve.
   buildHand() {
     const g = new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const skin = new THREE.MeshStandardMaterial({ color: 0xc58a64, roughness: 0.68, metalness: 0 });
-    const nail = new THREE.MeshStandardMaterial({ color: 0xe9bda6, roughness: 0.32, metalness: 0 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xc58a64, roughness: 0.6, metalness: 0 });
     const cloth = new THREE.MeshStandardMaterial({ color: 0xd2623b, roughness: 0.92, metalness: 0 });
-    const seg = (a, b, r0, r1, mat, sides = 14) => { // a tapered limb between two points, with round ends
+    const seg = (a, b, r0, r1, mat, sides = 20) => { // a tapered limb between two points, with round ends
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), sides, 1), mat);
       m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); g.add(m);
-      for (const [p, r] of [[a, r0], [b, r1]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, sides, 10), mat); s.position.copy(p); g.add(s); }
-      return m;
+      for (const [p, r] of [[a, r0], [b, r1]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, sides, 14), mat); s.position.copy(p); g.add(s); }
     };
-    const dirOf = (yaw, pitch) => V(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
-    // the back of the hand: a slightly domed rounded slab, a little wider at the knuckles than at the wrist
-    const palmGeo = new RoundedBoxGeometry(0.084, 0.03, 0.094, 10, 0.0145), pp = palmGeo.attributes.position;
-    for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i); pp.setX(i, x * (1 - Math.max(0, z + 0.01) * 3.2)); if (y > 0) pp.setY(i, y + 0.009 * (1 - Math.min(1, (x / 0.042) ** 2))); }
-    palmGeo.computeVertexNormals();
-    g.add(new THREE.Mesh(palmGeo, skin));
-    // fingers: index to little, left to right (a right hand, palm down), fanning out a touch
-    const fingers = [[-0.029, [0.043, 0.026, 0.02], 0.0104, -0.05], [-0.0095, [0.047, 0.029, 0.021], 0.0106, 0], [0.0105, [0.044, 0.027, 0.02], 0.0101, 0.05], [0.029, [0.034, 0.021, 0.017], 0.0089, 0.12]];
-    for (const [x, lens, r, yaw] of fingers) {
-      let p = V(x, 0.004, -0.044), pitch = -0.28, rr = r;
-      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.22, 14, 10), skin); knuckle.position.copy(p).add(V(0, 0.003, 0)); g.add(knuckle);
-      lens.forEach((L, j) => {
-        const q = p.clone().addScaledVector(dirOf(yaw, pitch), L);
-        seg(p, q, rr, rr * 0.93, skin);
-        if (j === 2) { // the nail, on top near the tip
-          const n = new THREE.Mesh(new THREE.SphereGeometry(rr * 0.8, 10, 6).scale(1, 0.32, 1.25), nail);
-          const d = dirOf(yaw, pitch);
-          n.position.copy(p).addScaledVector(d, L * 0.62).add(V(0, rr * 0.82, 0).applyAxisAngle(V(1, 0, 0), pitch));
-          n.quaternion.setFromUnitVectors(V(0, 0, -1), d); g.add(n);
-        }
-        p = q; rr *= 0.93; pitch -= [0.42, 0.5, 0][j];
-      });
-    }
-    // the thumb: from the heel of the hand, forward and inward, under the index finger
-    { let p = V(-0.035, -0.012, 0.012), pitch = -0.5, rr = 0.0128;
-      const base = new THREE.Mesh(new THREE.SphereGeometry(0.019, 14, 10).scale(1, 0.75, 1.5), skin); base.position.set(-0.028, -0.008, 0.018); g.add(base);
-      [[0.025, 0.05], [0.019, -0.25]].forEach(([L, yaw], j) => {
-        const q = p.clone().addScaledVector(dirOf(yaw, pitch), L); seg(p, q, rr, rr * 0.9, skin); p = q; rr *= 0.9; pitch -= 0.4;
-        if (j === 1) { const n = new THREE.Mesh(new THREE.SphereGeometry(rr * 0.85, 10, 6).scale(1, 0.32, 1.2), nail); n.position.copy(p).add(V(0.002, rr * 0.75, 0.006)); n.rotation.y = yaw; g.add(n); }
-      });
-    }
-    // wrist, forearm and a rolled-up sleeve
-    seg(V(0.002, -0.008, 0.03), V(0.012, -0.02, 0.085), 0.026, 0.027, skin);
-    const elbow = V(0.052, -0.066, 0.19), arm = elbow.clone().sub(V(0.012, -0.018, 0.085)).normalize();
-    seg(V(0.012, -0.018, 0.085), elbow, 0.028, 0.037, skin);
-    seg(elbow.clone().addScaledVector(arm, -0.03), elbow.clone().addScaledVector(arm, 0.6), 0.049, 0.064, cloth, 16);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.014, 8, 20), cloth);
-    cuff.position.copy(elbow).addScaledVector(arm, -0.028); cuff.quaternion.setFromUnitVectors(V(0, 0, 1), arm); g.add(cuff);
-    g.position.set(0.19, -0.165, -0.34); g.rotation.set(0.62, 0.3, -0.32);
+    const wrist = V(0.01, -0.02, 0.06), elbow = V(0.062, -0.078, 0.22), arm = elbow.clone().sub(wrist).normalize();
+    // the hand: an egg-shaped ball, a little flattened, its long axis along the arm
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.046, 28, 20).scale(0.95, 0.82, 1.08), skin);
+    ball.quaternion.setFromUnitVectors(V(0, 0, 1), arm); g.add(ball);
+    seg(wrist, elbow, 0.026, 0.035, skin);
+    seg(elbow.clone().addScaledVector(arm, -0.02), elbow.clone().addScaledVector(arm, 0.6), 0.047, 0.064, cloth);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 10, 24), cloth);
+    cuff.position.copy(elbow).addScaledVector(arm, -0.02); cuff.quaternion.setFromUnitVectors(V(0, 0, 1), arm); g.add(cuff);
+    g.position.set(0.19, -0.165, -0.34); g.rotation.set(0.25, 0.3, -0.2);
     g.traverse((m) => { if (m.isMesh) m.renderOrder = 5; });
     g.visible = false;
     this.handMesh = g; this.camera.add(g);
@@ -1202,7 +1174,7 @@ export class Game {
       }
     }
     this.landmarks.update(dt, this.time, this.sky.state.night);
-    this.handMesh.position.z = -0.34 - s * 0.14; this.handMesh.rotation.set(0.62 - s * 0.35, 0.3, -0.32);
+    this.handMesh.position.z = -0.34 - s * 0.14; this.handMesh.rotation.set(0.25 - s * 0.35, 0.3, -0.2);
     this.hammer.rotation.set(-0.35 - s * 1.1, 0.2, -0.25);
     this.axe.rotation.set(-0.3 - s * 1.3, 0.3, -0.2 - s * 0.3);
     this.updateDebris(dt);
@@ -1242,6 +1214,9 @@ export class Game {
     this.audio.setListener(cam);
     const gh = this.terrain.gridHeight(p.pos.x, p.pos.z);
     this.audio.setAmbient(Math.max(0, 1 - Math.abs(gh) / 10), p.pos.y, under, this.sky.state.night, gh > 2.5);
+    let danger = false; // something that bites is close: the music steps aside
+    for (const m of this.mobs.list.values()) if (MOB[m.type]?.dmg && Math.abs(m.pos.x - p.pos.x) < 28 && Math.abs(m.pos.z - p.pos.z) < 28) { danger = true; break; }
+    this.music.update(dt, { night: this.sky.state.night, danger: danger || this.dead, under });
 
     if (this.post) this.post.render(dt, { time: this.time, water: under ? 1 : 0 });
     else this.renderer.render(this.scene, cam);
@@ -1648,6 +1623,7 @@ export class Game {
 
   dispose() {
     this.running = false;
+    this.music?.dispose();
     removeEventListener('resize', this.onResize);
     this.terrain?.dispose(); // (any of these can be missing if starting up failed)
     this.build?.dispose();

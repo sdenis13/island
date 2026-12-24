@@ -49,6 +49,7 @@ async function enter(code, offline) {
   worldCode = code;
   try {
     game = new Game({ canvas, input, audio, net, code, debug });
+    game.music.setVolume(settings.music);
     game.init();
     if (offline) net.startOffline(name);
     else await net.connect(code, name);
@@ -107,14 +108,15 @@ $('btn-reload').onclick = () => { location.href = `${location.pathname}?w=${worl
 // Settings
 for (const b of document.querySelectorAll('.btn-settings')) b.onclick = () => {
   $('set-quality').value = settings.quality; $('set-sens').value = settings.sensitivity;
-  $('set-fov').value = settings.fov; $('set-vol').value = settings.volume; $('set-invert').checked = settings.invertY;
+  $('set-fov').value = settings.fov; $('set-vol').value = settings.volume; $('set-music').value = settings.music; $('set-invert').checked = settings.invertY;
   show('settings', true); show('pause', false);
 };
 $('btn-settings-close').onclick = () => {
   settings.quality = $('set-quality').value; settings.sensitivity = +$('set-sens').value;
-  settings.fov = +$('set-fov').value; settings.volume = +$('set-vol').value; settings.invertY = $('set-invert').checked;
+  settings.fov = +$('set-fov').value; settings.volume = +$('set-vol').value; settings.music = +$('set-music').value; settings.invertY = $('set-invert').checked;
   saveSettings();
   input.invertY = settings.invertY; audio.setVolume(settings.volume);
+  game?.music.setVolume(settings.music);
   if (game) { game.camera.fov = settings.fov; game.camera.updateProjectionMatrix(); }
   show('settings', false); updatePause();
 };

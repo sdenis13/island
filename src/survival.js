@@ -11,7 +11,7 @@ export const DRINK = {
   coconut: { water: 30, food: 6, shell: 1 },
   tea: { water: 25, food: 14, hp: 10 },
 };
-export const THIRST_MINUTES = 30;  // full to empty (faster when hot or running)
+export const THIRST_MINUTES = 18;  // full to empty (faster when hot or running): always quicker than food (45 min)
 export const AWAKE_MINUTES = 40;   // energy, full to empty: about two days and nights awake
 const SLEEP_BED = 30, SLEEP_GROUND = 70; // seconds of sleep from empty to rested
 const COMFORT = 33;                // feels hotter than this: you heat up; cooler: you cool down
@@ -82,7 +82,7 @@ export class Body {
 
     // thirst and tiredness
     const hot = 1 + this.heat / 100 + (running ? 0.3 : 0);
-    this.water = Math.max(0, this.water - dt * (100 / (THIRST_MINUTES * 60)) * hot * (this.sleeping ? 0.5 : 1));
+    this.water = Math.max(0, this.water - dt * (100 / (THIRST_MINUTES * 60)) * hot * (this.sleeping ? 0.6 : 1));
     if (this.sleeping) {
       this.sleeping.t += dt;
       this.energy = Math.min(100, this.energy + dt * (100 / (this.sleeping.bed ? SLEEP_BED : SLEEP_GROUND)));

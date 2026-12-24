@@ -96,7 +96,7 @@ const water = await page.evaluate(async () => {
   const g = window.__game, b = g.body, out = {};
   const O = H.openSpot(); await H.go(O.x, O.z);
   b.heat = 0; b.water = 100; g.food = 100;
-  H.sim(60); out.drain60 = +(100 - b.water).toFixed(2); // a minute (some of it in the sun)
+  H.sim(60); out.drain60 = +(100 - b.water).toFixed(2); out.food60 = +(100 - g.food).toFixed(2); // a minute (some of it in the sun)
   for (const k of Object.keys(g.inv)) g.inv[k] = 0;
   b.water = 50; g.food = 90; g.inv.coconut = 2; g.inv.fishCooked = 1;
   H.key('Digit0'); out.afterCoco = { water: +b.water.toFixed(1), shell: g.inv.cocoShell, coco: g.inv.coconut, fish: g.inv.fishCooked };
@@ -117,7 +117,8 @@ const water = await page.evaluate(async () => {
   b.water = 100; g.hp = 100;
   return out;
 });
-ok(water.drain60 > 2.5 && water.drain60 < 8, `water runs down (−${water.drain60} in a minute)`);
+ok(water.drain60 > 4.5 && water.drain60 < 10, `water runs down (−${water.drain60} in a minute)`);
+ok(water.drain60 > water.food60 * 2, `water runs out well before food (−${water.drain60} water, −${water.food60} food in the same minute)`);
 ok(water.afterCoco.water === 80 && water.afterCoco.shell === 1 && water.afterCoco.coco === 1 && water.afterCoco.fish === 1, `0 drinks a coconut (+30) and keeps the shell (${JSON.stringify(water.afterCoco)})`);
 ok(water.ate.fish === 0 && water.ate.coco === 1, `9 eats (${JSON.stringify(water.ate)})`);
 ok(water.recipe && water.boiled.fresh === 1 && water.boiled.shell === 0, `the shell boils seawater at a fire into fresh water (${JSON.stringify(water.boiled)})`);

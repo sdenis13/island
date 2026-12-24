@@ -328,7 +328,7 @@ land predators. Venom: poison ticks until it wears off; salve (F; it was H until
    ✅ **Body (Dec 2026):** `src/survival.js`. Air temperature (24 °C night, ~32 °C midday, cooler up high) and felt
    temperature (+10 × sun height in the sun; shade = a piece, the terrain or a tree crown between you and the sun; −7 in
    the water; +5 by a fire). Heat 0-100 rises above 33 °C felt (0.065/s per degree, +3 running) and falls below it; at 100:
-   −1.5 hp/s, no running. Water 0-100 over 30 min (×1 + heat/100, running more; 0 drinks: coconut +30, boiled water +40,
+   −1.5 hp/s, no running. Water 0-100 over 18 min (it was 30 until Dec 24, 2026; always quicker than food's 45) (×1 + heat/100, running more; 0 drinks: coconut +30, boiled water +40,
    tea +25; coconuts and boiled water leave a shell; Boil water = shell at a fire). Energy over 40 min awake (running
    ×1.6); sleep: bed 30 s / ground (Z) 70 s to full, lying still, screen dark; at 0 you pass out; damage from outside
    wakes you. Saved with the player (water, energy, heat). Coconuts: ~35% of palms get 1-3 (`palm.nuts`, items appended
@@ -347,6 +347,15 @@ land predators. Venom: poison ticks until it wears off; salve (F; it was H until
 ## Decisions log
 - Digging: cubes once dug, half-cubes on slopes (Dec 2026). Then removed entirely (Dec 2026); compost replaces soil for gardens.
 - Default rotation step when placing pieces: 15° (Dec 2026).
+- Dec 24, 2026: ambient music made in code (src/music.js): a plucked string with doubled strings in the spirit of the
+  Andean ronroco (Karplus-Strong), original phrases from eight motifs in D minor with rests, slides and tremolo, a quiet
+  drone and a long reverb; 15 to 40 s of silence between phrases by day, 28 to 68 at night (an octave lower); it fades
+  out while something that bites is within 28 m, is muffled underwater, and has its own Music volume (Settings).
+  The hand is now a forearm ending in a smooth oval. Fuller forests and living fossils: a new placement pass appended
+  last in each cell (ids of older items unchanged) adds hardwood trees, bushes, banana plants and ferns on Jungle
+  Island, tree ferns, cycads and Cook pines (Araucaria columnaris, about 16 to 25 m), and big boulders (3 to 9 m wide)
+  that the player and creatures can't walk through (nav.js solids). Cook pine: 8 hits, 18 hardwood; tree fern: 3 hits,
+  fibre, ferns and palm wood; cycad: 2 hits, fibre and leaves. Water now empties in 18 minutes (food 45).
 - Standing on rafts (Dec 23, 2026): a raft's deck is ground you can walk and jump on (Vehicles.deckUnder, used by the
   player's ground check like a floor), and its mast is a collider. From the water, Space next to a raft pulls you up
   onto the deck (Vehicles.boardFrom, Player.climbAboard). Standing on one, you move and turn with it each frame

@@ -1,6 +1,6 @@
 // Player settings, saved in the browser.
 const KEY = 'island-settings-v1';
-const DEFAULTS = { quality: 'high', sensitivity: 1, volume: 0.8, invertY: false, fov: 75, name: '' };
+const DEFAULTS = { quality: 'high', sensitivity: 1, volume: 0.8, music: 0.5, invertY: false, fov: 75, name: '' };
 
 export const QUALITY = {
   low: { pixelRatio: 0.75, shadows: 0, post: false, bloom: false, viewDist: 80, grass: 0, grassDist: 0, trees: 0.6, treeDist: 160 },

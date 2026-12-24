@@ -28,13 +28,13 @@ const key = (k) => `<kbd>${k}</kbd>`;
 const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
 const ISLANDS = [
-  ['Home Island', 'Where you wash up. Palms, hardwood trees, bushes, banana plants, flowers and rocks. A good place for a first base and garden.'],
-  ['Jungle Island', 'Dense hardwood forest, ferns, orchids up in the trees and, if you are lucky, a Rafflesia on the forest floor. Many hornbills.'],
-  ['Rocky Isle', 'Cliffs, stone and the only iron ore. Bring a good axe.'],
+  ['Home Island', 'Where you wash up. Palms, hardwood trees, bushes, banana plants, cycads, flowers, rocks and a few big boulders; tree ferns and tall Cook pines up the hills. A good place for a first base and garden.'],
+  ['Jungle Island', 'Dense hardwood forest full of tree ferns, cycads and ferns, with Cook pines towering over it, orchids up in the trees and, if you are lucky, a Rafflesia on the forest floor. Many hornbills.'],
+  ['Rocky Isle', 'Cliffs, big boulders, Cook pines on the slopes, stone and the only iron ore. Bring a good axe.'],
   ['Sandbars', 'Two little sandy strips between the islands. Driftwood washes up here.'],
   ['Mangrove Swamp', 'Shallow mud and mangrove trees: the place for resin, and for mangrove seedlings.'],
   ['Coral Atoll', 'A ring of sand around a lagoon full of coral, rays and turtles.'],
-  ['Volcano Island', 'Black rock and obsidian around a smoking crater. The far east of the map.'],
+  ['Volcano Island', 'Black rock, dark boulders and obsidian around a smoking crater, with tree ferns on its slopes. The far east of the map.'],
   ['Wreck Islets', 'Three tiny islets around an old wreck. <b>Salvage crates</b> (2 hits with the axe) give 2 cloth and 1 iron each: the place to get cloth. Mara\'s tender lies sunk off the biggest one.'],
 ];
 
@@ -177,6 +177,7 @@ export class Guide {
     const rows = Object.entries(G).filter(([, g]) => !Object.keys(g.give).some((k) => k.startsWith('spec'))).map(([k, g]) => [g.name[0].toUpperCase() + g.name.slice(1), g.hits > 1 ? `${g.hits} hits` : '1 hit', list(g.give)]);
     return `<p>Your <b>hand</b> (${key('1')}) picks everything that takes 1 hit: left-click. For the rest, use the <b>axe</b> (${key('2')}); it picks small things too. The iron axe needs half the hits. Things you gather grow back after about 45 minutes.</p>
     ${table(['What', 'Axe', 'You get'], rows)}
+    <p class="note">Cook pines, tree ferns and cycads are living fossils: their families grew here in the age of the dinosaurs. A Cook pine is the biggest load of hardwood on the islands.</p>
     <h3>Leaves and compost</h3><p>Palms, trees, bushes, banana plants, ferns and mangroves also give <b>leaves</b>. Put them in a <b>compost heap</b> (${key('Tab')}) with ${key('E')}: 3 leaves rot into 1 compost every 2 minutes. Garden beds need compost.</p>
     <h3>Fishing and crabs</h3><p>With a spear (${key('3')}) you can catch fish in shallow water and crabs on the beaches.</p>
     <p class="note">Seeds and cuttings for your garden come from gathering: tree seeds from hardwood trees, cuttings from bushes, suckers from banana plants, seedlings from mangroves, and the flowers, ferns and mushrooms themselves.</p>`;
@@ -286,7 +287,7 @@ export class Guide {
       ['Fresh water', '+40', 'Boil seawater in a coconut shell at a campfire (Tab). Leaves you the shell again.'],
       ['Hibiscus tea', '+25', 'Brewed at a campfire; also +14 food, +10 health, and it cures venom.'],
     ])}
-    <p class="note">You get thirstier in the heat and when you run. A drink also cools you down a little.</p>
+    <p class="note">Water runs out much sooner than food: about 18 minutes from full, faster in the heat and when you run, a little slower asleep. A drink also cools you down a little.</p>
     <h3>Healing</h3><ul><li>Health comes back slowly while your food bar is more than half full and you aren't thirsty; faster while you sleep.</li>
       <li>${key('F')} uses a <b>herbal salve</b> (+60) if you have one and you're hurt, otherwise a <b>bandage</b> (+35). In the inventory (${key('I')}) a click on either uses that one.</li>
       <li>Hibiscus tea, brewed at a campfire, heals a little as well.</li></ul>`;
