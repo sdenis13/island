@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { shared, makeGlowTexture } from './shaders.js';
 import { mulberry32 } from './noise.js';
 
-export const DAY_LENGTH = 20 * 60; // seconds for a full day: about 14 min of daylight, 6 min of night
-const DAY_PART = 0.7;
+import { DAY_LENGTH, DAY_PART, phaseHours } from './clock.js';
+export { DAY_LENGTH };
 
 const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // Keyframes by sun elevation (sine of altitude). Night values are deliberately bright: three.js colours are linear.
@@ -35,8 +35,7 @@ export function sunDirection(phase, out = new THREE.Vector3()) {
 }
 export function clockText(phase) {
   // Map to a 24 h clock: sunrise 6:00, sunset 20:00.
-  let h = phase < DAY_PART ? 6 + (phase / DAY_PART) * 14 : 20 + ((phase - DAY_PART) / (1 - DAY_PART)) * 10;
-  h %= 24;
+  const h = (6 + phaseHours(phase)) % 24;
   const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }

@@ -2,6 +2,7 @@
 // The World object relays player messages and is the authority for terrain edits:
 // it orders them, stores them in its SQLite storage, and sends the saved world to anyone who joins.
 import { DurableObject } from 'cloudflare:workers';
+import { msAhead, SLEEP_HOURS } from '../src/clock.js';
 
 const MAX_PLAYERS = 6;
 const CHUNK = 32;            // must match src/gen.js
@@ -26,6 +27,7 @@ const RESOURCES = ['palm', 'hard', 'drift', 'stone', 'soil', 'fiber', 'rope', 'i
   'scuba', 'speargun', 'bolt', 'copper', 'parts', 'cable', 'tinned', 'bow', 'arrow', 'cocoShell', 'freshwater']; // must match src/crafting.js
 // Traps: how often they catch something and how much they hold, and what. Must match src/camp.js.
 const TRAPS = { fishtrap: { every: 4 * 60000, cap: 3, item: 'fishRaw' }, birdtrap: { every: 6 * 60000, cap: 1, item: 'birdRaw' } };
+const AWAY_MS = 20000;   // a player we haven't heard from for this long (a tab in the background) doesn't keep the others from sleeping
 const FIRE_MAX_MS = 16 * 60000;   // a campfire holds at most this much fuel. Must match src/camp.js.
 const CHEST_KINDS = 40, CHEST_MAX = 9999;
 // Compost heap: 3 leaves rot into 1 compost every 2 minutes; holds 30 leaves and 20 compost. Must match src/camp.js.
@@ -112,7 +114,13 @@ export class World extends DurableObject {
     this.chunks = null; // chunkKey -> Map("x,y,z" -> v), loaded on first use
     this.pieces = null; // id -> piece record, loaded on first use
     this.rate = new Map(); // ws -> {t, n}
+    this.heard = new Map(); // ws -> when they last sent anything
+    this.sleepKey = '';     // who is asleep, as last told to everyone
+    this.sleepCheckAt = 0;
+    this.skip = Number(this.getMeta('skip')) || 0; // ms the world's clock is ahead of real time, from everyone sleeping
   }
+  // The world's clock. Everything that grows, burns, catches or grows back goes by it.
+  now() { return Date.now() + this.skip; }
 
   load() {
     if (!this.plants) {
@@ -176,19 +184,19 @@ export class World extends DurableObject {
     let saved = null;
     for (const row of this.sql.exec('SELECT data FROM players WHERE name = ?', name.toLowerCase())) saved = JSON.parse(row.data);
     // Trees and rocks that were cut recently (older ones have grown back).
-    this.sql.exec('DELETE FROM cut WHERE at < ?', Date.now() - REGROW_MS);
+    this.sql.exec('DELETE FROM cut WHERE at < ?', this.now() - REGROW_MS);
     const cut = [];
     for (const row of this.sql.exec('SELECT id, at FROM cut')) cut.push([row.id, row.at]);
     const vehicles = [];
     for (const row of this.sql.exec('SELECT data FROM vehicles')) { const v = JSON.parse(row.data), by = this.carried.get(v.id); vehicles.push(by ? { ...v, by } : v); }
-    this.sql.exec('DELETE FROM drops WHERE at < ?', Date.now() - DROP_MS);
+    this.sql.exec('DELETE FROM drops WHERE at < ?', this.now() - DROP_MS);
     const drops = [];
     for (const row of this.sql.exec('SELECT data FROM drops')) drops.push(JSON.parse(row.data));
     // forget seats of players who are no longer here
     const here = new Set(existing.map((ws) => this.info(ws).id));
     for (const [vid, seats] of this.seats) this.seats.set(vid, seats.map((pid) => (pid && here.has(pid) ? pid : null)));
     server.send(JSON.stringify({
-      t: 'welcome', id, hostId: this.hostId() || id, now: Date.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'), quest: this.getMeta('quest'), drops,
+      t: 'welcome', id, hostId: this.hostId() || id, now: this.now(), saved, cut, vehicles, seats: Object.fromEntries(this.seats), ending: this.getMeta('ending'), quest: this.getMeta('quest'), drops,
       peers: existing.map((ws) => { const a = this.info(ws); return { id: a.id, name: a.name }; }),
     }));
     // Send the saved terrain edits in batches, then a marker so the client knows the world is complete.
@@ -224,8 +232,11 @@ export class World extends DurableObject {
     if (typeof message !== 'string' || message.length > 16384) return;
     const me = this.info(ws);
     if (!me || me.gone) return;
+    this.heard.set(ws, Date.now());
+    if (Date.now() - this.sleepCheckAt > 1000) this.checkSleep(); // (someone may have gone quiet since)
     let msg;
     try { msg = JSON.parse(message); } catch { return; }
+    if (msg.t === 'sleep') { ws.serializeAttachment({ ...me, zz: msg.on ? 1 : 0 }); this.checkSleep(); return; }
     if (msg.t === 'edit') { this.edit(ws, me, msg); return; }
     if (msg.t === 'build') { this.build(ws, me, msg); return; }
     if (msg.t === 'save') { this.savePlayer(ws, me, msg); return; }
@@ -233,7 +244,7 @@ export class World extends DurableObject {
     if (msg.t === 'plant') { this.plant(ws, me, msg); return; }
     if (msg.t === 'brew') { // the story's ending: decided once, for the whole world
       if ((msg.ending !== 'accord' && msg.ending !== 'bane') || this.getMeta('ending')) return;
-      const ending = JSON.stringify({ e: msg.ending, by: me.name, at: Date.now() });
+      const ending = JSON.stringify({ e: msg.ending, by: me.name, at: this.now() });
       this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'ending', ending);
       const out = JSON.stringify({ t: 'ending', ending: JSON.parse(ending), from: me.id });
       for (const p of this.peers()) p.send(out);
@@ -242,7 +253,7 @@ export class World extends DurableObject {
     if (msg.t === 'quest') { // the shared quest trail: a step is done for everyone, once, in order
       const cur = this.getMeta('quest') || { s: 0 };
       if (!Number.isInteger(msg.s) || msg.s !== cur.s || cur.s >= QUEST_STEPS) return;
-      const next = { s: cur.s + 1, by: me.name, at: Date.now() };
+      const next = { s: cur.s + 1, by: me.name, at: this.now() };
       this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'quest', JSON.stringify(next));
       const out = JSON.stringify({ t: 'quest', q: next, done: cur.s, from: me.id });
       for (const p of this.peers()) p.send(out);
@@ -261,6 +272,31 @@ export class World extends DurableObject {
     }
     const target = to === 'host' ? this.hostId() : to;
     for (const p of this.peers()) if (this.info(p).id === target) { p.send(out); break; }
+  }
+
+  // ----- sleep -----
+  // Time is everyone's, so it only moves on when everyone in the world is asleep (`zz` in a player's attachment, so it
+  // survives hibernation): then the clock jumps SLEEP_HOURS ahead for all. Until then the others are told who sleeps.
+  checkSleep() {
+    const real = Date.now(), here = this.peers(), asleep = here.filter((ws) => this.info(ws).zz);
+    this.sleepCheckAt = real;
+    const tell = (o) => { const out = JSON.stringify(o); for (const p of here) p.send(out); };
+    if (!asleep.length) { if (this.sleepKey) { this.sleepKey = ''; tell({ t: 'sleepers', ids: [], awake: [] }); } return; }
+    const ids = asleep.map((ws) => this.info(ws).id);
+    const awake = here.filter((ws) => !this.info(ws).zz && real - Math.max(this.heard.get(ws) || 0, this.info(ws).joined) < AWAY_MS).map((ws) => this.info(ws).id);
+    if (awake.length) {
+      const key = `${ids.join()}|${awake.join()}`;
+      if (key !== this.sleepKey) { this.sleepKey = key; tell({ t: 'sleepers', ids, awake }); }
+      return;
+    }
+    const jump = msAhead(this.now(), SLEEP_HOURS);
+    this.skip += jump;
+    this.sql.exec("INSERT INTO meta (k, v) VALUES ('skip', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(this.skip));
+    // what lies on the ground doesn't rot away overnight (a backpack from a death, say)
+    for (const row of [...this.sql.exec('SELECT data FROM drops')]) { const d = JSON.parse(row.data); d.at += jump; this.sql.exec('UPDATE drops SET at = ?, data = ? WHERE id = ?', d.at, JSON.stringify(d), d.id); }
+    for (const ws of asleep) ws.serializeAttachment({ ...this.info(ws), zz: 0 });
+    this.sleepKey = '';
+    tell({ t: 'time', now: this.now(), jump, hours: SLEEP_HOURS, ids });
   }
 
   // Validate, store and broadcast a terrain edit (to everyone, sender included, so all clients apply edits in the same order).
@@ -336,7 +372,7 @@ export class World extends DurableObject {
       const take = pc && PIECE_COST[pc.t] ? feedBlueprint(pc, PIECE_COST[pc.t], msg.k, n) : 0;
       const reply = { t: 'build', op: 'feed', id: msg.id, k: msg.k, n: take, sent: n, bp: pc?.bp || null, from: me.id };
       if (!take) { ws.send(JSON.stringify(reply)); return; } // nothing taken: the sender gets it back
-      if (!pc.bp && pc.t === 'battery') { pc.e = reply.e = 0; pc.c = reply.c = Date.now(); } // a new battery starts flat
+      if (!pc.bp && pc.t === 'battery') { pc.e = reply.e = 0; pc.c = reply.c = this.now(); } // a new battery starts flat
       this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
       const out = JSON.stringify(reply);
       for (const p of this.peers()) p.send(out);
@@ -401,10 +437,10 @@ export class World extends DurableObject {
     }
     if (rec.t === 'floor' && pc.s) rec.s = 1; // put up on posts of its own (src/building.js)
     if (pc.bp && PIECE_COST[rec.t]) rec.bp = {}; // a blueprint: it starts empty
-    if (TRAPS[rec.t]) rec.c = Date.now();   // traps start catching from when they're set
+    if (TRAPS[rec.t]) rec.c = this.now();   // traps start catching from when they're set
     if (rec.t === 'chest') rec.items = {};
-    if (rec.t === 'compost') { rec.lv = 0; rec.cp = 0; rec.c = Date.now(); }
-    if (rec.t === 'battery') { rec.e = 0; rec.c = Date.now(); } // a new battery starts flat
+    if (rec.t === 'compost') { rec.lv = 0; rec.cp = 0; rec.c = this.now(); }
+    if (rec.t === 'battery') { rec.e = 0; rec.c = this.now(); } // a new battery starts flat
     this.pieces.set(rec.id, rec);
     this.sql.exec('INSERT INTO pieces (id, data) VALUES (?, ?)', rec.id, JSON.stringify(rec));
     const out = JSON.stringify({ t: 'build', op: 'add', pc: rec, from: me.id });
@@ -418,7 +454,7 @@ export class World extends DurableObject {
     if (!this.rateOk(ws)) return;
     const pc = typeof msg.id === 'string' && this.pieces.get(msg.id);
     if (!pc) return;
-    const now = Date.now(), save = () => this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
+    const now = this.now(), save = () => this.sql.exec('UPDATE pieces SET data = ? WHERE id = ?', JSON.stringify(pc), pc.id);
     const send = (o) => { const out = JSON.stringify({ t: 'build', ...o, id: pc.id, from: me.id }); for (const p of this.peers()) p.send(out); };
     if (msg.op === 'fire') {
       if (pc.t !== 'campfire' || typeof msg.f !== 'number' || !Number.isFinite(msg.f)) return;
@@ -471,7 +507,7 @@ export class World extends DurableObject {
   plant(ws, me, msg) {
     if (!this.rateOk(ws, 'plant', 25)) return;
     this.load();
-    const now = Date.now(), send = (o) => { const out = JSON.stringify({ t: 'plant', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
+    const now = this.now(), send = (o) => { const out = JSON.stringify({ t: 'plant', ...o, from: me.id }); for (const p of this.peers()) p.send(out); };
     if (msg.op === 'add') {
       const pl = msg.pl, fin = (a, n) => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x));
       if (!pl || typeof pl.id !== 'string' || !/^[a-z0-9]{8,12}$/.test(pl.id) || this.plants.has(pl.id) || !CROP_GROW[pl.k] || !fin(pl.p, 3)) return;
@@ -522,7 +558,7 @@ export class World extends DurableObject {
       const items = {};
       for (const [k, n] of Object.entries(d.items).slice(0, DROP_KINDS)) if (RESOURCES.includes(k) && Number.isInteger(n) && n > 0 && n <= DROP_MAX) items[k] = n;
       if (!Object.keys(items).length) return;
-      const rec = { id: d.id, items, p: d.p.map((x) => +x.toFixed(2)), at: Date.now() };
+      const rec = { id: d.id, items, p: d.p.map((x) => +x.toFixed(2)), at: this.now() };
       let count = 0;
       for (const row of this.sql.exec('SELECT COUNT(*) AS n FROM drops')) count = row.n;
       if (count >= MAX_DROPS) this.sql.exec('DELETE FROM drops WHERE id IN (SELECT id FROM drops ORDER BY at LIMIT 50)');
@@ -586,7 +622,7 @@ export class World extends DurableObject {
   gather(ws, me, msg) {
     if (!this.rateOk(ws, 'gather', 30)) return;
     if (typeof msg.id !== 'string' || !/^-?\d{1,3},-?\d{1,3},\d{1,4}$/.test(msg.id)) return;
-    const now = Date.now();
+    const now = this.now();
     for (const row of this.sql.exec('SELECT at FROM cut WHERE id = ?', msg.id)) if (now - row.at < REGROW_MS) return; // already gone
     this.sql.exec('INSERT INTO cut (id, at) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET at = excluded.at', msg.id, now);
     const out = JSON.stringify({ t: 'gather', id: msg.id, at: now, from: me.id });
@@ -687,7 +723,7 @@ export class World extends DurableObject {
   async webSocketError(ws) { this.left(ws); }
   left(ws) {
     const me = this.info(ws);
-    this.rate.delete(ws); this.lastSave.delete(ws);
+    this.rate.delete(ws); this.lastSave.delete(ws); this.heard.delete(ws);
     if (!me || me.gone) return;
     ws.serializeAttachment({ ...me, gone: true });
     let freed = false;
@@ -701,6 +737,7 @@ export class World extends DurableObject {
     if (freed) { const out = JSON.stringify({ t: 'seats', seats: Object.fromEntries(this.seats) }); for (const p of this.peers(ws)) p.send(out); }
     const msg = JSON.stringify({ t: 'leave', id: me.id, hostId });
     for (const p of this.peers(ws)) p.send(msg);
+    this.checkSleep(); // whoever is left may all be asleep
     try { ws.close(1000, 'bye'); } catch { /* already closed */ }
   }
 }

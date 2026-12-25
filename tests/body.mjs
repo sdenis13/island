@@ -171,6 +171,7 @@ else {
 const sleep = await page.evaluate(async () => {
   const g = window.__game, b = g.body, out = {};
   const O = H.openSpot(); await H.go(O.x, O.z);
+  g.sleepThreat = () => 'A test'; // the hours don't pass: tests/sleep.mjs does that part
   b.energy = 95; H.key('KeyZ'); out.notTired = !b.sleeping;
   b.energy = 40; H.key('KeyZ'); out.asleep = !!b.sleeping && !b.sleeping.bed; out.overlay = !document.getElementById('sleep').classList.contains('hidden');
   const x0 = g.player.pos.x; g.input.down.add('KeyW'); H.sim(1); g.input.down.delete('KeyW'); out.stays = Math.abs(g.player.pos.x - x0) < 0.01; out.eye = +(g.camera.position.y - g.player.pos.y).toFixed(2);

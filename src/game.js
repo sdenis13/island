@@ -25,6 +25,7 @@ import { Guide } from './guide.js';
 import { Inventory } from './inventory.js';
 import { solids } from './nav.js';
 import { Music } from './music.js';
+import { SLEEP_HOURS, phaseAhead } from './clock.js';
 import { Camp, TRAPS } from './camp.js';
 import { Fishing } from './fishing.js';
 import { SPECIES, SPECIES_BY_KIND, SPECIMEN_ITEMS, ENDINGS, rafflesiaBlooming } from './story.js';
@@ -333,6 +334,8 @@ export class Game {
     net.on('plant', (m, initial, from) => this.onPlant(m, initial, from));
     net.on('ending', (e, from) => this.setEnding(e, true, from));
     net.on('quest', (q, done, from) => this.quests.onQuest(q, done, from));
+    net.on('sleepers', (m) => this.onSleepers(m));
+    net.on('time', (m) => this.onTimePassed(m));
     net.on('notice', (text) => this.hud.toast(text, 4));
     net.on('msg', (msg, from) => {
       if (msg.t === 'p' && Array.isArray(msg.p) && msg.p.length === 3) this.avatars.push(from, net.peers.get(from), msg);
@@ -682,9 +685,39 @@ export class Game {
       }
     }
   }
+  // ----- sleep (src/survival.js; the server moves the clock on when everyone sleeps) -----
+  // What keeps the hours from passing while you sleep: a raid, or something that bites close by with nothing between you
+  // (behind your walls, or sea-folk held off by a burning fire, it can prowl all it likes).
+  sleepThreat() {
+    if ((this.raidT || 0) > this.time) return 'The sea-folk are raiding';
+    const p = this.player.pos, fire = this.nearFire(), eye = p.clone().setY(p.y + 0.6);
+    for (const m of this.mobs.list.values()) {
+      const def = MOB[m.type];
+      if (!def?.dmg || def.fish || def.water || m.pos.distanceTo(p) > 14 || (fire && (m.type === 'crawler' || m.type === 'brute'))) continue;
+      const to = m.pos.clone().setY(m.pos.y + 0.6).sub(eye), d = to.length();
+      if (d > 0.5 && this.build.raycast(eye, to.divideScalar(d), d)) continue; // a wall between you
+      return 'Something is prowling close by';
+    }
+    return '';
+  }
+  onSleepers(m) {
+    const me = this.net.id, was = this.body.others.ids, name = (id) => this.net.peers.get(id) || 'Someone';
+    const fresh = m.ids.filter((id) => id !== me && !was.includes(id));
+    this.body.others = { ids: m.ids.filter((id) => id !== me), awake: m.awake };
+    if (fresh.length && !this.body.sleeping) this.hud.toast(`${fresh.map(name).join(' and ')} ${fresh.length > 1 ? 'are' : 'is'} asleep (${m.ids.length} of ${m.ids.length + m.awake.length}). When everyone sleeps, ${SLEEP_HOURS} hours pass: E on a bed, or Z`, 6);
+  }
+  onTimePassed(m) {
+    const p = this.dayPhase();
+    if (this.fixedTime() !== null) this.timeSkip = (this.timeSkip || 0) + phaseAhead(p, m.hours); // (tests: ?time= holds the sun still)
+    this.body.others = { ids: [], awake: [] };
+    this.drops.timePassed(m.jump);
+    if (this.body.sleeping) { this.body.pass(m.jump / 1000, m.hours, HUNGER_MINUTES); this.saveNow(true); }
+    else this.hud.toast(`Everyone else slept: ${m.hours} hours have passed`, 4);
+  }
   announceRaid(name) {
     this.hud.toast(`A raid is coming! The sea-folk are gathering near ${name === this.net.peers.get(this.net.id) ? 'your' : `${name}'s`} camp, the Matriarch with them`, 6);
     this.audio.play('horn');
+    this.raidT = this.time + 120; // nobody sleeps through it
   }
   // ----- campfires -----
   addFire(pc) {
@@ -868,7 +901,7 @@ export class Game {
       if (door) this.raftHint = `E: ${door.o ? 'close' : 'open'} the ${door.l > 1.25 ? 'gate' : 'door'}`;
       else if (nutsHint) this.raftHint = `E: shake the palm (${nutsHint.length > 1 ? `${nutsHint.length} coconuts` : 'a coconut'} up there)`;
       else if ((raft = this.vehicles.aimed(this.camera.position, p.lookDir(), 5) || this.vehicles.nearest(p.pos))) this.raftHint = raft.land ? 'E: pick up the raft and carry it to the water' : 'E: sit down on the raft  ·  Shift+E: pick it up';
-      else if (this.nearBed()) this.raftHint = `E: sleep${this.body.energy > 90 ? ' (when you are tired)' : ''}, and wake up here after dying`;
+      else if (this.nearBed()) this.raftHint = `E: sleep ${SLEEP_HOURS} hours${this.body.canSleep() ? '' : ' (at night, or when you are tired)'}, and wake up here after dying`;
       if (!this.raftHint) this.raftHint = this.gardenHint();
       return;
     }
@@ -1048,9 +1081,10 @@ export class Game {
     }
   }
 
+  fixedTime() { const t = this.debug && this.params.get('time'); return t !== null && t !== false && t !== undefined && t !== '' ? t : null; }
   dayPhase() {
-    const t = this.debug && this.params.get('time');
-    if (t !== null && t !== false && t !== undefined && t !== '') return ((parseFloat(t) + (this.timeSkip || 0)) % 1 + 1) % 1;
+    const t = this.fixedTime();
+    if (t !== null) return ((parseFloat(t) + (this.timeSkip || 0)) % 1 + 1) % 1;
     return ((this.net.now() / 1000 / DAY_LENGTH + 0.05 + (this.timeSkip || 0)) % 1 + 1) % 1;
   }
 

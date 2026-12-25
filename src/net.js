@@ -1,6 +1,8 @@
 // Connection to the world server. send(payload) goes to everyone else,
 // send(payload, 'host') to the host, send(payload, id) to one player.
 // Terrain edits go through the server (sendEdit), which stores them and echoes them to everyone in order.
+import { msAhead, SLEEP_HOURS } from './clock.js';
+
 export class Net {
   constructor() {
     this.id = null; this.hostId = null;
@@ -55,6 +57,8 @@ export class Net {
           case 'plant': this.emit('plant', msg, false, msg.from); return;
           case 'notice': this.emit('notice', msg.text); return;
           case 'ending': this.emit('ending', msg.ending, msg.from); return;
+          case 'time': this.clockOffset = msg.now - Date.now(); this.emit('time', msg); return; // everyone slept: hours passed
+          case 'sleepers': this.emit('sleepers', msg); return;
           case 'quest': this.emit('quest', msg.q, msg.done, msg.from); return;
           case 'drop': this.emit('drop', msg, msg.from); return;
           case 'gather': this.emit('gather', msg.id, msg.at, msg.from); return;
@@ -107,6 +111,14 @@ export class Net {
       return;
     }
     this.ws.send(JSON.stringify({ t: 'build', ...op }));
+  }
+  // Asleep (or awake again). When everyone in the world is, the server moves the clock on. Offline: it's just us.
+  sendSleep(on) {
+    if (this.offline || !this.ws || this.ws.readyState !== 1) {
+      if (on) queueMicrotask(() => { const jump = msAhead(this.now(), SLEEP_HOURS); this.clockOffset += jump; this.emit('time', { now: this.now(), jump, hours: SLEEP_HOURS, ids: [this.id] }); });
+      return;
+    }
+    this.ws.send(JSON.stringify({ t: 'sleep', on: on ? 1 : 0 }));
   }
   // The ending of the story (offline: straight back to us).
   sendBrew(ending) {

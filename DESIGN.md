@@ -334,7 +334,7 @@ land predators. Venom: poison ticks until it wears off; salve (F; it was H until
    the water; +5 by a fire). Heat 0-100 rises above 33 °C felt (0.065/s per degree, +3 running) and falls below it; at 100:
    −1.5 hp/s, no running. Water 0-100 over 18 min (it was 30 until Dec 24, 2026; always quicker than food's 45) (×1 + heat/100, running more; 0 drinks: coconut +30, boiled water +40,
    tea +25; coconuts and boiled water leave a shell; Boil water = shell at a fire). Energy over 40 min awake (running
-   ×1.6); sleep: bed 30 s / ground (Z) 70 s to full, lying still, screen dark; at 0 you pass out; damage from outside
+   ×1.6); sleep: 7 hours pass (Dec 25, 2026, below); while waiting for others, bed 30 s / ground (Z) 70 s to full, lying still, screen dark; at 0 you pass out; damage from outside
    wakes you. Saved with the player (water, energy, heat). Coconuts: ~35% of palms get 1-3 (`palm.nuts`, items appended
    last in the cell so other ids stay put), E on the palm sends a gather per coconut, they fall and drop under the crown;
    a felled palm drops the ones still on it.
@@ -351,6 +351,21 @@ land predators. Venom: poison ticks until it wears off; salve (F; it was H until
 ## Decisions log
 - Digging: cubes once dug, half-cubes on slopes (Dec 2026). Then removed entirely (Dec 2026); compost replaces soil for gardens.
 - Default rotation step when placing pieces: 15° (Dec 2026).
+- Dec 25, 2026: the music is now four recordings Denis picked from 22 samples (7, 11, 12 by day, 15 at night; the nylon
+  ones, 17 to 22, sounded "underwater" to him): `public/music/*.mp3`, 128 kbit/s, 2.8 MB in all, each fetched when first
+  needed. `src/music.js` only plays them: 30 to 70 s of silence after a day piece, 45 to 100 s at night, gone when
+  something that bites is within 28 m. Their synthesis (Karplus-Strong ronroco, tremolo as one re-brushed string) is kept
+  in tools/music. This replaces the music made in code described below.
+- Dec 25, 2026: sleeping moves time. The world clock is `Date.now() + skip`, kept by the server (`World.now()`, meta
+  `skip`) and used for everything that grows, burns, catches, charges or grows back; real time is used only for rate
+  limits and saves. A client says `sleep on` once it has dropped off (3 s) and nothing is after it (`Game.sleepThreat`:
+  a raid in the last 2 minutes, or a creature that bites within 14 m with no wall between and, for sea-folk, no fire).
+  When every connected player who has sent something in the last 20 s is asleep, `World.checkSleep` adds 7 hours of the
+  clock to `skip` (252 s of night, 420 s of day, or a mix: src/clock.js `msAhead`), tells everyone (`time`) and moves
+  dropped things' timestamps along so they don't rot. Why everyone and not a majority: a jump into the night, with your
+  fire burnt out, shouldn't happen to someone who's awake and out exploring. Sleepers pay water and food for the hours
+  (never below 8), a bed gives full energy and health, the ground +65 and +50. Sleep is allowed at night, when energy is
+  90 or less, or when someone else is already asleep.
 - Dec 24, 2026: ambient music made in code (src/music.js): a plucked string with doubled strings in the spirit of the
   Andean ronroco (Karplus-Strong), original phrases from eight motifs in D minor with rests, slides and tremolo, a quiet
   drone and a long reverb; 15 to 40 s of silence between phrases by day, 28 to 68 at night (an octave lower); it fades

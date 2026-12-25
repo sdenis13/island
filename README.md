@@ -20,7 +20,7 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 | Survival | 9 eats the best food you have, 0 drinks (the hotbar shows what), F heals (a herbal salve first, then bandages), E on a bed sleeps there (and sets where you wake up), Z sleeps on the ground, E on a palm with coconuts shakes them down |
 | Axe | Chop trees, cut bushes (fibre), break rocks and ore, pick up driftwood, break open salvage crates, **break building pieces** |
 | Bow | Hold left click to draw (about a second for a full draw), let go to shoot; walk over your arrows to get them back |
-| Music | Quiet ambient music made in code: a plucked, ronroco-like string playing short phrases with long silences, darker at night; it steps aside when danger is near. Settings has its own Music volume |
+| Music | Four quiet original pieces for a ronroco (public/music, sources in tools/music): three by day, one at night, one at a time with long silences between; they step aside when danger is near. Settings has its own Music volume |
 | Inventory | I: everything you carry, in groups (building materials, crafting materials, food, drinks, medicine, tools, rafts, seeds, Mara's plants), with what each thing is for; a click on food, a drink or medicine uses it. What you pick up shows for a few seconds above the right end of the hotbar |
 | Helper | H: Mara's diary, her field notes (gathering, crafting, building, defence, gardening, food, diving, electricity, the islands, controls) and the quest log |
 | Crafting | Tab opens the crafting menu |
@@ -104,9 +104,13 @@ electricity (windmills, cable, batteries, an air compressor, lamps) and a shared
 - **Heat and the temperature:** the air is about 24 °C at night and 32 °C at midday (shown above the bars, with where you
   are: sun, shade, water, by the fire). The midday sun heats you up (full in about 2.5 minutes); shade (a roof, a tree's
   crown, a hill) and a swim cool you down. Overheated you lose health and can't run.
-- **Energy and sleep:** energy runs down over about two days and nights awake (faster running). Sleep in a bed (E, about
-  30 s to rested; you also wake there after dying) or on the ground (Z, slower). Exhausted you can't run; at empty you pass
-  out. Being attacked wakes you.
+- **Energy and sleep:** energy runs down over about two days and nights awake (faster running). Sleep in a bed (E; you also
+  wake there after dying) or on the ground (Z), at night any time, by day when tired: **7 hours pass** in the world. A bed
+  rests and heals you fully, the ground less; you wake hungrier and thirstier. Exhausted you can't run; at empty you pass out.
+- **Sleeping together:** time is shared, so the 7 hours pass once everyone in the world is asleep (a game left in a
+  background tab doesn't count after 20 s). The others are told who sleeps; until they do too, you just rest. Crops,
+  fires, traps and regrowing trees all move on with the clock. The hours don't pass during a raid, or with something
+  dangerous close by, unless a wall or a burning fire keeps it off. Being attacked wakes you.
   Bandages (fibre + resin) and herbal salve heal (F). If you die you wake up at your bed (or the beach) and lose half your resources, not your tools.
 - **The story:** you wash up with a waterlogged diary (H). Find the six rare plants of the islands (one per island,
   each with a catch: a Rafflesia that blooms one day in three, a ghost orchid you can only see at night, a silversword
@@ -233,6 +237,7 @@ node tests/stuck.mjs     # creatures among buildings: no bodies in walls, round 
 node tests/hotbar.mjs    # the ten slots, the hand (picks up, opens, presses), 9 eats and 0 drinks
 node tests/raftdeck.mjs  # standing on rafts: climb aboard from the water, jump, walk off, ride along (also while a friend paddles), the mast, one on the beach, sit and stand up
 node tests/world2.mjs    # forests, living fossils and boulders (older tree ids unchanged; boulders stop you and creatures), the music, the oval-ended arm
+node tests/sleep.mjs     # sleeping: 7 hours pass, alone and online (everyone asleep, background tabs, leaving), the world clock the server keeps
 node tests/buildmenu.mjs # the Building section of the Tab menu (door, window and the rest), cutting them into walls, hanging a new door
 node tests/inventory.mjs # nothing at the top left; I opens the inventory (groups, counts, what things are for, a click eats/drinks/heals), pickups above the hotbar, H the Helper, F heals, panels take turns
 node tests/stairs.mjs    # stairs fitted to a deck's height, feet on the ground, planks open underneath, maidens climb them, the server checks heights
@@ -294,6 +299,8 @@ src/player.js         first-person walking, swimming, diving and collisions
 src/avatars.js        other players as blob characters with name tags
 src/hud.js            clock, toasts, map and player list
 src/net.js            WebSocket connection to the world server
+src/clock.js          the day and its clock, shared with the server (day length, hours, how far 7 hours is)
+src/music.js          plays the pieces in public/music (made with tools/music)
 src/audio.js          synthesized sound (surf, wind, splashes, steps)
 src/post.js           bloom, light film grade, underwater tint
 src/shaders.js        wind sway and ground-detail shader tweaks

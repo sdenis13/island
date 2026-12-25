@@ -196,7 +196,8 @@ await C.evaluate(async () => { await H.wait(200); window.__step(2); });
 const putC = await C.evaluate(() => { const v = H.raft(); return { p: v.pos.toArray(), by: !!v.rec.by, vis: v.mesh.visible }; });
 ok(!put.carry && put.land && !putC.by && putC.vis && Math.hypot(put.p[0] - putC.p[0], put.p[2] - putC.p[2]) < 0.05, `put down, everyone sees it in its new place (${put.why || 'fits'})`);
 // leaving with it in hand: it's back where it was
-await B.evaluate(async () => { const v = H.raft(); H.look(v.pos.x, v.pos.y, v.pos.z); window.__step(1); await H.key('KeyE', true); });
+// (step up to it first: from where it was put down it's right at the edge of your reach)
+await B.evaluate(async () => { const g = window.__game, v = H.raft(), d = v.pos.clone().sub(g.player.pos).setY(0), k = 1 - 3.6 / d.length(); await H.at(g.player.pos.x + d.x * k, g.player.pos.z + d.z * k); H.look(v.pos.x, v.pos.y, v.pos.z); window.__step(1); await H.key('KeyE', true); });
 const heldC = await C.evaluate(async () => { for (let i = 0; i < 40 && !H.raft().rec.by; i++) await H.wait(100); return !!H.raft().rec.by; });
 await B.close();
 const freed = await C.evaluate(async () => { for (let i = 0; i < 60 && H.raft().rec.by; i++) await H.wait(100); window.__step(2); const v = H.raft(); return { by: !!v.rec.by, p: v.pos.toArray(), vis: v.mesh.visible }; });

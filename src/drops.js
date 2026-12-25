@@ -26,6 +26,8 @@ const mats = new Map();
 const matFor = (k) => { const c = COLOR[k] || lin(0.7, 0.6, 0.45); const key = c.getHexString(); if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color: c })); return mats.get(key); };
 
 export class Drops {
+  // Hours passed while everyone slept: things lying about keep the time they had left.
+  timePassed(ms) { for (const d of this.list.values()) d.at += ms; }
   constructor(game) {
     this.game = game;
     this.list = new Map();     // id -> { id, items, p, at, mesh, taking }

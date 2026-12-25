@@ -103,12 +103,16 @@ ok(/Cook pine/.test(guide) && /tree fern/i.test(guide) && /cycad/i.test(guide) &
 const mu = await page.evaluate(async () => {
   const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms)), M = g.music, out = {};
   g.audio.init(); window.__step(2, 0.05); out.ready = M.ready;
-  const p0 = M.played; for (let i = 0; i < 120; i++) { window.__step(10, 0.1); if (i % 20 === 0) await wait(5); } out.day = M.played - p0;
+  // (the pieces run in real time, the game here in fast steps: when one is due, let it load, then end it)
+  const run = async (secs) => { for (let i = 0; i < secs; i++) { window.__step(10, 0.1); if (M.next <= 0 && M.src) M.stop(); while (M.loading) await wait(20); } };
+  await run(600); out.day = [...M.log]; out.dur = M.src?.buffer.duration;
+  const skip = g.timeSkip; g.timeSkip = (skip || 0) + 0.45; const n0 = M.played; M.next = 0; M.stop(); await run(400); out.night = M.log.slice(n0); g.timeSkip = skip;
+  M.stop(); M.next = 0; await run(2); out.playing = !!M.src;
   out.level = +M.level.toFixed(2);
   // something that bites, close by: the music steps aside, then comes back when it's gone
   const pp = g.player.pos, m = g.mobs.make('w2', 'crawler', pp.x + 8, pp.y, pp.z);
   for (let i = 0; i < 30; i++) { g.hp = 100; window.__step(1, 0.1); m.pos.set(pp.x + 8, pp.y, pp.z); }
-  out.danger = +M.level.toFixed(2); const p1 = M.played;
+  out.danger = +M.level.toFixed(2); for (let i = 0; i < 30; i++) { g.hp = 100; window.__step(1, 0.1); m.pos.set(pp.x + 8, pp.y, pp.z); } out.stopped = !M.src; const p1 = M.played;
   for (let i = 0; i < 100; i++) { g.hp = 100; window.__step(1, 0.1); m.pos.set(pp.x + 8, pp.y, pp.z); }
   out.quiet = M.played - p1;
   g.mobs.clear(); for (let i = 0; i < 300; i++) window.__step(1, 0.1); out.back = +M.level.toFixed(2);
@@ -116,16 +120,17 @@ const mu = await page.evaluate(async () => {
   document.querySelector('.btn-settings').click(); document.getElementById('set-music').value = '0.2'; document.getElementById('btn-settings-close').click();
   out.saved = JSON.parse(localStorage.getItem('island-settings-v1') || '{}').music; out.vol = M.volume;
   document.querySelector('.btn-settings').click(); document.getElementById('set-music').value = '0'; document.getElementById('btn-settings-close').click();
-  const p2 = M.played; for (let i = 0; i < 100; i++) window.__step(10, 0.1); out.off = M.played - p2;
+  out.silent = !M.src; const p2 = M.played; await run(200); out.off = M.played - p2;
   document.querySelector('.btn-settings').click(); document.getElementById('set-music').value = '0.5'; document.getElementById('btn-settings-close').click();
   return out;
 });
 ok(mu.ready, 'the music starts with the sound');
-ok(mu.day >= 2 && mu.day <= 9, `about one phrase every half minute in the day (${mu.day} in 2 minutes)`);
-ok(mu.danger < 0.5 && mu.quiet === 0, `it fades away while a conch maiden is close (level ${mu.danger}, ${mu.quiet} phrases in 10 s)`);
+ok(mu.day.length >= 5 && mu.day.length <= 9 && mu.day.every((t) => /^day-[123]$/.test(t)) && new Set(mu.day).size === 3 && mu.day.every((t, i) => t !== mu.day[i - 1]) && mu.dur > 30, `by day the three day pieces in turn, with silences between, never one twice running (10 minutes: ${mu.day.join(' ')})`);
+ok(mu.night.length >= 2 && mu.night.every((t) => t === 'night-1'), `at night the night piece (${mu.night.join(' ')})`);
+ok(mu.playing && mu.danger < 0.5 && mu.stopped && mu.quiet === 0, `it fades away while a conch maiden is close (level ${mu.danger}, ${mu.quiet} pieces started)`);
 ok(mu.back > 0.6, `and comes back once it's gone (level ${mu.back})`);
 ok(mu.saved === 0.2 && mu.vol === 0.2, `the Music slider is saved and applied (${mu.saved}, ${mu.vol})`);
-ok(mu.off === 0, `Music at 0 plays nothing (${mu.off} phrases)`);
+ok(mu.off === 0 && mu.silent, `Music at 0 plays nothing (${mu.off} pieces)`);
 
 // ---------- the arm ----------
 const arm = await page.evaluate(() => {

@@ -164,9 +164,10 @@ export class Guide {
     </ol>
     <h3>Staying alive</h3>
     <p><b>Health</b> drops when the sea-folk hit you, when you fall from high up, starve, go thirsty, overheat or run out of air. It comes back slowly while you're fed and watered (faster asleep).
-    <b>Food</b> empties over about 45 minutes and <b>water</b> over about 30 (faster in the heat): ${key('9')} eats, ${key('0')} drinks.
-    <b>Energy</b> runs down over about two days: sleep in a bed (${key('E')}) or on the ground (${key('Z')}, slower). Exhausted, you can't run, and at empty you pass out.
-    <b>Heat</b> builds up in the midday sun (the temperature shows above the bars): get into the shade (a roof, a tree, a hill) or go for a swim to cool off. Overheated, you lose health. <b>Air</b> shows when you dive.</p>
+    <b>Food</b> empties over about 45 minutes and <b>water</b> over about 18 (faster in the heat): ${key('9')} eats, ${key('0')} drinks.
+    <b>Energy</b> runs down over about two days: sleep in a bed (${key('E')}) or on the ground (${key('Z')}), at night or when you're tired, and <b>7 hours pass</b>. A bed rests and heals you fully; you wake up hungrier and thirstier. Exhausted, you can't run, and at empty you pass out.
+    <b>Sleeping with friends:</b> the hours pass for the whole world once everyone is asleep; until then you just rest. They don't pass during a raid, or while something dangerous is close with no wall or burning fire to keep it off. Fires burn down and gardens grow in the meantime.</p>
+    <p><b>Heat</b> builds up in the midday sun (the temperature shows above the bars): get into the shade (a roof, a tree, a hill) or go for a swim to cool off. Overheated, you lose health. <b>Air</b> shows when you dive.</p>
     <p>If you die you lose half your resources (not tools or crafted gear) and wake at your bed, or on the beach.</p>
     <p class="note">Everything you build and plant is saved in the world. Your position and backpack are saved under your name.</p>`;
   }
