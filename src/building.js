@@ -1,6 +1,6 @@
 // Building: the placed pieces (BuildWorld) and the placement tool with its ghost preview (BuildTool).
 import * as THREE from 'three';
-import { BLUEPRINTS, PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_STEP, GRID, T, STAIR_MIN, STAIR_MAX, stairSteps, stairTop, stairUnder, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp, BUILD_GROUPS, groupOf, DOOR_W, DOOR_X } from './pieces.js';
+import { OPENING, BLUEPRINTS, PIECES, PIECE_KEYS, MATERIALS, MATERIAL_KEYS, LEN_MIN, LEN_STEP, GRID, T, STAIR_MIN, STAIR_MAX, stairSteps, stairTop, stairUnder, insideLocal, pieceGeometry, pieceMatrix, pieceCost, pieceCosts, supportLoss, maxHp, BUILD_GROUPS, groupOf, DOOR_W, DOOR_X } from './pieces.js';
 import { patchPiece } from './shaders.js';
 import { ghostMaterial } from './vehicles.js';
 import { hashString } from './noise.js';
@@ -712,6 +712,8 @@ export class BuildTool {
     this.marker = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe14a, depthTest: false, transparent: true }));
     this.marker.renderOrder = 4; this.marker.visible = false; scene.add(this.marker);
     this.removeBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.7, depthTest: false }));
+    this.cutGhost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.okMat); // the hole a window or door will make
+    this.cutGhost.matrixAutoUpdate = false; this.cutGhost.visible = false; this.cutGhost.renderOrder = 3; scene.add(this.cutGhost);
     this.removeBox.matrixAutoUpdate = false; this.removeBox.visible = false; this.removeBox.renderOrder = 4; scene.add(this.removeBox);
     this.extraGhosts = []; // posts and doors that come with a piece
     this.plan = null; this.cooldown = 0;
@@ -723,7 +725,7 @@ export class BuildTool {
   setActive(v, type) {
     this.active = v;
     if (type) this.type = type;
-    if (!v) { for (const g of [...Object.values(this.ghosts), ...this.extraGhosts]) g.visible = false; this.marker.visible = false; this.removeBox.visible = false; this.plan = null; }
+    if (!v) { for (const g of [...Object.values(this.ghosts), ...this.extraGhosts, this.cutGhost]) g.visible = false; this.marker.visible = false; this.removeBox.visible = false; this.plan = null; }
   }
   // Furniture keeps the way the last one stood; a cable starts out pointing away from you.
   resetRotation(camYaw) { this.yaw = PIECES[this.type].elec === 'cable' ? Math.round((THREE.MathUtils.RAD2DEG * camYaw) / 90) * 90 + 90 : this.side * 90; }
@@ -1178,7 +1180,7 @@ export class BuildTool {
   show(removeTarget) {
     for (const g of Object.values(this.ghosts)) g.visible = false;
     for (const g of this.extraGhosts) g.visible = false;
-    this.marker.visible = false; this.removeBox.visible = false;
+    this.marker.visible = false; this.removeBox.visible = false; this.cutGhost.visible = false;
     if (!this.active) return;
     if (removeTarget) {
       const pc = removeTarget, b = pc.box;
@@ -1188,6 +1190,13 @@ export class BuildTool {
     }
     const p = this.plan;
     if (!p || p.noGhost) return;
+    if (p.cut) { // only the hole is marked: the rest of the wall stays as it is
+      const o = OPENING[p.t], c = new THREE.Vector3((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 0).applyQuaternion(p.q).add(p.pos), m = this.cutGhost;
+      m.matrix.compose(c, p.q, new THREE.Vector3(o.x1 - o.x0, o.y1 - o.y0, 0.24));
+      m.material = p.valid ? this.okMat : this.badMat; m.visible = true;
+      this.removeBox.matrix.copy(m.matrix); this.removeBox.visible = true;
+      return;
+    }
     const g = this.ghosts[p.t];
     if (p.t === 'stairs') g.geometry = this.world.geo(this.world.shapeOf(p.t, p.r));
     pieceMatrix(p.t, p.l, p.pos, p.q, g.matrix, p.r);

@@ -153,7 +153,7 @@ ok(!res[0] && !res[1].has && res[1].fiber >= 1, `the friend's spear kills the ho
 // a bite on the friend
 await host.evaluate((p) => { const g = window.__game; g.mobs.make('test-c2', 'crawler', p[0], p[1], p[2] - 1.0); }, fpos);
 await fr.evaluate(() => { window.__game.hp = 100; });
-await pump(25);
-const fhp = await fr.evaluate(() => window.__game.hp);
+let fhp = 100;
+for (let k = 0; k < 24 && fhp >= 100; k++) { await pump(5); fhp = await fr.evaluate(() => window.__game.hp); } // (it may sing or hide in its shell first)
 ok(fhp < 100, `the host's crawler bites the friend (friend health ${fhp.toFixed(0)})`);
 await browser.close();

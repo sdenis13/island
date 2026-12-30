@@ -44,6 +44,7 @@ export class Music {
     }
     return this.bag.shift();
   }
+  putBack(name) { if (TRACKS.day.includes(name)) this.bag.unshift(name); } // it wasn't played: its turn is still to come
   async start() {
     const name = this.pick();
     this.loading = true;
@@ -51,13 +52,13 @@ export class Music {
       const res = await fetch(`/music/${name}.mp3`);
       if (!res.ok) throw new Error(`music ${res.status}`);
       const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
-      if (!this.ready || this.volume <= 0 || this.level < 0.5) { this.next = 10; return; } // (things changed while it loaded)
+      if (!this.ready || this.volume <= 0 || this.level < 0.5) { this.next = 10; this.putBack(name); return; } // (things changed while it loaded)
       const src = this.ctx.createBufferSource(), [lo, hi] = GAP[TRACKS.night.includes(name) ? 'night' : 'day'];
       src.buffer = buf; src.connect(this.tone); src.start();
       src.onended = () => { if (this.src === src) this.src = null; };
       this.src = src; this.last = name; this.log.push(name);
       this.next = buf.duration + lo + Math.random() * (hi - lo);
-    } catch { this.next = 60; /* no connection, say: try again in a while */ } finally { this.loading = false; }
+    } catch { this.putBack(name); this.next = 60; /* no connection, say: try again in a while */ } finally { this.loading = false; }
   }
   stop() { if (!this.src) return; try { this.src.stop(); } catch { /* already over */ } this.src = null; this.next = Math.min(this.next, 15); }
   // Every frame: what's going on in, music out.

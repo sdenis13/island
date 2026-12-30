@@ -98,7 +98,7 @@ export const BUILDS = [
   { t: 'floor', name: 'Floor', desc: 'Fills a 3 m square.' },
   { t: 'wall', name: 'Wall', desc: 'Stands on a square\'s edge.' },
   { t: 'doorway', name: 'Door', also: 'door', desc: 'A wall with a door in it (E opens). Aim at a wall you built to cut it in for free.' },
-  { t: 'window', name: 'Window', desc: 'A wall with a window. Aim at a wall you built to cut it in for free.' },
+  { t: 'window', name: 'Window', desc: 'A small window in a solid wall. Aim at a wall you built to cut one in for free.' },
   { t: 'halfwall', name: 'Half wall', desc: 'A railing or low wall.' },
   { t: 'stairs', name: 'Stairs', desc: 'Fit themselves to the floor you aim at.' },
   { t: 'roof', name: 'Roof', desc: 'Aim at the top of a wall.' },

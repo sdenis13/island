@@ -36,7 +36,9 @@ const quarters = (l) => [0, l / 4, l / 2, (3 * l) / 4, l];
 const box = (x0, y0, z0, x1, y1, z1) => ({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
 // Openings in a wall: a doorway (with a door hung in it) and a window.
 export const DOOR_W = 1.25, DOOR_H = 2.4, DOOR_X = (GRID - DOOR_W) / 2;
-const WIN = { x0: 0.9, x1: GRID - 0.9, y0: 1.0, y1: 2.1 };
+const WIN = { x0: 1.1, x1: GRID - 1.1, y0: 1.25, y1: 2.05 }; // small, at eye height
+// The hole itself, for the preview when one is cut into a wall that's already there.
+export const OPENING = { window: WIN, doorway: { x0: DOOR_X, x1: GRID - DOOR_X, y0: 0, y1: DOOR_H + 0.05 } };
 // A roof board climbs one storey over one square: 45 degrees, 3 * sqrt(2) long (rounded up to the 0.25 m length steps).
 export const ROOF_L = 4.25;
 // Hotbar slots for building and the pieces each one offers (the mouse wheel picks one).
@@ -352,6 +354,12 @@ export function pieceGeometry(type, solid = false, steps = STAIR_STEPS) { // ste
   solidBoards = solid;
   try { return pieceGeometryInner(type, steps); } finally { solidBoards = false; }
 }
+// A window's frame: boards round the hole on both sides, and a deeper sill.
+function windowFrame() {
+  const w = 0.08, d = T + 0.06, { x0, x1, y0, y1 } = WIN, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const b = (sx, sy, sz, x, y, tone) => colorize(strip(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, 0)), tone);
+  return [b(w, y1 - y0, d, x0 - w / 2, cy, 0.7), b(w, y1 - y0, d, x1 + w / 2, cy, 0.7), b(x1 - x0 + 2 * w, w, d, cx, y1 + w / 2, 0.7), b(x1 - x0 + 2 * w + 0.1, 0.07, T + 0.18, cx, y0 - 0.035, 0.78)];
+}
 function pieceGeometryInner(type, steps) {
   let g;
   switch (type) {
@@ -374,7 +382,7 @@ function pieceGeometryInner(type, steps) {
       g = mergeGeometries(PIECES[type].parts(GRID).map((b) => {
         const sz = b.max.clone().sub(b.min), c = b.min.clone().add(b.max).multiplyScalar(0.5);
         return colorize(strip(new THREE.BoxGeometry(sz.x, sz.y, sz.z).translate(c.x, c.y, c.z)), 0.93);
-      })).scale(1 / GRID, 1, 1);
+      }).concat(type === 'window' ? windowFrame() : [])).scale(1 / GRID, 1, 1);
       break;
     }
     case 'bench': {

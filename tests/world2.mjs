@@ -107,6 +107,8 @@ const mu = await page.evaluate(async () => {
   const run = async (secs) => { for (let i = 0; i < secs; i++) { window.__step(10, 0.1); if (M.next <= 0 && M.src) M.stop(); while (M.loading) await wait(20); } };
   await run(600); out.day = [...M.log]; out.dur = M.src?.buffer.duration;
   const skip = g.timeSkip; g.timeSkip = (skip || 0) + 0.45; const n0 = M.played; M.next = 0; M.stop(); await run(400); out.night = M.log.slice(n0); g.timeSkip = skip;
+  { // a piece that fails to load keeps its turn
+    const real = window.fetch, n = M.played; M.stop(); M.next = 0; M.bag = ['day-2', 'day-3']; M.last = 'day-1'; window.fetch = () => Promise.reject(new Error('offline')); await run(2); out.failed = [M.played - n, M.bag.join()]; window.fetch = real; M.next = 0; await run(2); out.retried = M.log.at(-1); }
   M.stop(); M.next = 0; await run(2); out.playing = !!M.src;
   out.level = +M.level.toFixed(2);
   // something that bites, close by: the music steps aside, then comes back when it's gone
@@ -127,6 +129,7 @@ const mu = await page.evaluate(async () => {
 ok(mu.ready, 'the music starts with the sound');
 ok(mu.day.length >= 5 && mu.day.length <= 9 && mu.day.every((t) => /^day-[123]$/.test(t)) && new Set(mu.day).size === 3 && mu.day.every((t, i) => t !== mu.day[i - 1]) && mu.dur > 30, `by day the three day pieces in turn, with silences between, never one twice running (10 minutes: ${mu.day.join(' ')})`);
 ok(mu.night.length >= 2 && mu.night.every((t) => t === 'night-1'), `at night the night piece (${mu.night.join(' ')})`);
+ok(mu.failed[0] === 0 && mu.failed[1] === 'day-2,day-3' && mu.retried === 'day-2', `a piece that doesn't load keeps its turn (${mu.failed}; then ${mu.retried})`);
 ok(mu.playing && mu.danger < 0.5 && mu.stopped && mu.quiet === 0, `it fades away while a conch maiden is close (level ${mu.danger}, ${mu.quiet} pieces started)`);
 ok(mu.back > 0.6, `and comes back once it's gone (level ${mu.back})`);
 ok(mu.saved === 0.2 && mu.vol === 0.2, `the Music slider is saved and applied (${mu.saved}, ${mu.vol})`);

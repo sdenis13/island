@@ -53,6 +53,8 @@ piece (`BUILD_GROUPS`), R turns stairs/roofs/roof ends/doorways a quarter, V the
   same direction (wide stairs from two). For walking, `BuildWorld.groundAt(..., ramp)` treats stairs as a smooth slope
   through the middle of each step (only the player asks for that), and `Player.stepOff` eases the eyes over any snap
   bigger than the ground's slope explains.
+- The window's hole is 0.8 × 0.8 m at eye height, in a frame with a sill (Dec 30, 2026; it was 1.2 × 1.1 m and bare).
+  When one is cut into a standing wall the preview marks just the hole (`OPENING`), not the whole wall.
 - Window wall / Doorway aimed at a plain wall's lower 80%: `planCut` → the `swap` op (server: wall → window/doorway in
   place, broadcast, saved; a doorway's door is added after). Same box and support, so nothing on the wall moves. Free.
 - Tab menu, Building section (Dec 24, 2026; `BUILDS` in crafting.js → `Game.pickPiece`): the eight pieces, doors and

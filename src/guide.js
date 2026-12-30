@@ -200,7 +200,7 @@ export class Guide {
     ${table(['Piece', 'Cost'], rows)}
     <h3>How to build</h3><ul>
       <li>${key('Wheel')} picks between the pieces of a slot: wall, doorway, window wall and half wall on ${key('6')}; roof and roof end on ${key('8')}. A doorway comes with its door (${key('E')} opens it). Or press ${key('Tab')}: every piece is at the top of the crafting menu, <b>Door</b> and <b>Window</b> too.</li>
-      <li><b>Doors and windows</b> can be cut into a wall that's already standing, for free: pick one and aim at the wall. If a door gets broken, aim at the empty doorway with a door to hang a new one.</li>
+      <li><b>Doors and windows</b> (a window is a small opening at eye height) can be cut into a wall that's already standing, for free: pick one and aim at the wall. If a door gets broken, aim at the empty doorway with a door to hang a new one.</li>
       <li><b>Floors on the ground</b> sit on a height level (every 0.5 m), so floors next to each other line up. On a slope a floor stays level, resting on the highest ground under it, and stands on <b>posts</b> wherever it would hang in the air. The posts are free, and they follow your deck as it grows.</li>
       <li>Standing on your floor, aim past its edge to carry on outwards at the same height.</li>
       <li><b>Walls:</b> look at the edge of a floor. Aim at the top half of a wall for the wall above it.</li>

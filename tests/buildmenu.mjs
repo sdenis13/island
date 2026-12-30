@@ -89,7 +89,8 @@ const built = await page.evaluate(async () => {
   p0 = g.inv.palm; pick('window'); H.look(s.x + 2.95, top + 0.02, s.z + 1.5); out.win = await H.click(); await H.wait(60); window.__step(20); out.winPaid = p0 - g.inv.palm; out.wins = n('window');
   // a plain wall, then a window cut into it from the menu
   pick('wall'); H.look(s.x + 0.05, top + 0.02, s.z + 1.5); out.wall = await H.click(); await H.wait(60); window.__step(20);
-  p0 = g.inv.palm; pick('window'); H.look(s.x, top + 1.5, s.z + 1.5); out.cut = await H.click(); await H.wait(60); window.__step(20); out.cutPaid = p0 - g.inv.palm; out.after = [n('wall'), n('window')];
+  p0 = g.inv.palm; pick('window'); H.look(s.x, top + 1.5, s.z + 1.5); window.__step(2); { const T = g.tool, e = T.cutGhost.matrix.elements; out.mark = { hole: T.cutGhost.visible, whole: T.ghosts.window.visible, w: Math.hypot(e[0], e[1], e[2]), h: Math.hypot(e[4], e[5], e[6]) }; } out.cut = await H.click(); await H.wait(60); window.__step(20); out.cutPaid = p0 - g.inv.palm; out.after = [n('wall'), n('window')];
+  { const w = H.all('window')[0], c = w.center, along = Math.abs(w.max.x - w.min.x) > 1, at = (a, y) => g.build.pointInside(c.x + (along ? a : 0), w.min.y + y, c.z + (along ? 0 : a)); out.solid = [at(0, 1.65), at(-0.55, 1.65), at(0.55, 1.65), at(0, 1.1), at(0, 2.2)]; }
   // E opens the door
   const d = H.all('door')[0]; g.selectSlot(0); H.look(s.x + 1.5, top + 1.2, s.z + 3); H.key('KeyE'); await H.wait(60); window.__step(2); out.opened = !!H.all('door')[0].o;
   g.selectSlot(5); pick('doorway'); H.look(s.x + 0.3, top + 1.2, s.z + 3); out.openDoor = H.plan(); g.selectSlot(0); H.look(s.x + 0.95, top + 1.2, s.z + 3.6); H.key('KeyE'); await H.wait(60); window.__step(2);
@@ -108,6 +109,8 @@ const built = await page.evaluate(async () => {
 ok(built.floor.valid && built.door.valid && built.doors.join() === '1,1' && built.doorPaid === 2, `Door from the menu: a doorway with its door, 2 palm wood (${built.door.why || 'ok'}, ${built.doors}, paid ${built.doorPaid})`);
 ok(built.win.valid && built.wins === 1 && built.winPaid === 1, `Window from the menu: 1 palm wood (${built.win.why || 'ok'}, paid ${built.winPaid})`);
 ok(built.wall.valid && built.cut.valid && built.cut.cut && built.cutPaid === 0 && built.after.join() === '0,2', `Window aimed at a wall cuts into it for free (${built.cut.why || 'ok'}, walls,windows ${built.after})`);
+ok(built.mark.hole && !built.mark.whole && built.mark.w < 1 && built.mark.h < 1, `the preview marks only the small hole, not the whole wall (${built.mark.w.toFixed(1)} x ${built.mark.h.toFixed(1)} m of 3 x 3)`);
+ok(built.solid.join() === 'false,true,true,true,true', `the window is a small opening with wall on all sides (inside, left, right, below, above: ${built.solid})`);
 ok(built.opened, 'E opens the door');
 ok(!built.openDoor.valid && built.openDoor.why === 'Already built', `a door standing open still counts as its doorway's door (${built.openDoor.why || 'would hang another'})`);
 ok(built.broken.join() === '1,0' && built.hang.valid && built.hung.join() === '1,1' && built.inHole && built.hangPaid === 1, `a broken door can be replaced: the new one hangs in the old doorway for 1 palm wood ("${built.info}", paid ${built.hangPaid})`);
